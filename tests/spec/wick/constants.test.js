@@ -153,7 +153,7 @@ test('constants are usable wherever a constant int is required', () => {
   )
 })
 
-test('constants must be declared before use and cannot refer to themselves', () => {
+test('at top level constants must be declared before use and cannot refer to themselves', () => {
   expectErrorAt('const A = «B» + 1\nconst B = 2', 'E_UNDEFINED')
   expectErrorAt('const A = «A» + 1', 'E_UNDEFINED')
   expectErrorAt('var a: int[«N»]\nconst N = 4', 'E_UNDEFINED')

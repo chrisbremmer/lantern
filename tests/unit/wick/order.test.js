@@ -167,6 +167,8 @@ test('ref S names any struct of the program; sizes do not depend on the order', 
     ['cur', 0x8000, 4, 'ref Mob'], ['all', 0x8004, 12, 'ref Mob[3]'], ['tail', 0x8010, 1, 'byte'],
   ])
   assert.equal(c.debug.structs[0].size, 12)
+  // and such a global may start out as nil
+  good('var cur: ref Mob = nil\nstruct Mob { hp: int }\nfn init() { trace(cur == nil) }')
 })
 
 test('mutually referring structs run', () => {
