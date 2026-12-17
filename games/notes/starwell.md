@@ -4,13 +4,19 @@
 
 A lander. A small lamp-ship drops into a well of stars; A thrusts along the ship's
 up, LEFT/RIGHT turn it, B swings it back upright. Fuel is the lamp's starlight: every
-frame of thrust burns one unit, and the stars floating in the well refill it (+70) and
-score at the landing. The ship must touch down on the lit pad with only its feet,
+frame of thrust burns one unit, and the stars floating in the well refill it (+70,
+shown by "+FUEL" rising from the star and the fuel bar flashing in the star's cyan)
+and score at the landing. The ship must touch down on the lit pad with only its feet,
 falling slower than 0.62 px/frame (0.40 with glass cargo), sliding slower than 0.45
 px/frame relative to the pad, tilted less than 18 degrees, and with its centre over
-the deck. Anything else is a crash, and the crash screen says which rule was broken
-(TOO FAST, TOO TILTED, OFF THE EDGE, NOT ON THE PAD, HIT THE WALL, HIT A ROCK, SLID
-TOO FAST, TOO STEEP, CARGO SHATTERED). Two signals teach the limits without words: the
+the deck. Anything else is a crash, and the crash screen says which rule was broken:
+TOO FAST, TOO TILTED, OFF THE EDGE, SLID TOO FAST, CARGO SHATTERED for a bad
+touchdown on the pad; NOT ON THE PAD for a set-down on flat ground elsewhere; HIT THE
+WALL, HIT A ROCK, HIT THE PAD (its side or underside, fast) for flying into things.
+A gentle touch on the side of the pad is not a crash: the pad nudges the ship away
+(that is how the drifting pads of wells 7 and 10 treat a ship hovering in their way).
+The ship cannot rise above y = 8, so it never hides under the HUD. Two signals teach
+the limits without words: the
 ship's lamp flashes red whenever it is falling too fast to land, and when the ship is
 above the pad the deck lights and post lamps turn green (a touchdown now would hold)
 or red (it would not). When the lamp runs dry it goes dark. At touchdown a word rises
@@ -28,7 +34,12 @@ ships; a PERFECT landing (fall <= 0.26, near upright, within 3 px of the centre)
 
 Score per landing: 200 + 50 x well number, fuel left / 2, 150 per star collected on
 that attempt, +500 for PERFECT. Save slot 0 is the best score, slot 1 the deepest well
-reached (11 = all ten landed).
+reached (11 = all ten landed), slot 2 the best grade landed in each well (2 bits a
+well, well 1 in the lowest bits: 0 never, 1 FIRM, 2 SOFT, 3 PERFECT; saved at the
+touchdown). The title shows BEST (000000 on the first boot) and ten small lamps, one
+per well: dark until landed, dim orange for FIRM, bright for SOFT, bright with a
+twinkle above for PERFECT. Lighting all ten with twinkles is the long goal after the
+first clear.
 
 ## Controls
 
@@ -36,7 +47,8 @@ reached (11 = all ten landed).
   after a landing.
 - LEFT / RIGHT: turn. A tap is a nudge (0.004 turn); holding speeds up to about 1.6 s
   per revolution.
-- B: level the ship (turns it toward upright at full turning speed).
+- B: upright (turns the ship toward upright at full turning speed). The title and
+  the pause card say "B UPRIGHT".
 - START: pause / resume. Also starts the game.
 
 At the start of each well the ship hangs at the mouth for 75 frames (or until the
@@ -78,19 +90,22 @@ The ship is drawn from 32 pre-rendered 16 x 16 sprites (blocks at 128 + (k>>3)*3
 | `safe_now`, `over_pad` | drive the lamp and pad signals |
 | `hold_t`, `banner_t` | hang at the mouth; well-name banner |
 | `crash_reason`, `grade` | the text shown after a crash; the touchdown grade |
+| `grades` | save slot 2, the best grade per well; read it with `well_grade(w)` |
+| `bump_t` | after the pad nudges the ship, a few quiet frames (the bump sounds once) |
+| `pop_t`, `pop_x`, `pop_y`, `fuel_flash` | the "+FUEL" text over a collected star; the fuel bar's flash |
 | `tally_land`, `tally_fuel`, `tally_stars`, `tally_perfect`, `tally_ship`, `tally_shown` | the landing tally |
 | `parts[128]` | particles (ring buffer): exhaust, sparks, dust, wind streaks, glints, debris, smoke |
 | `freeze`, `shake`, `flash`, `fade`, `fade_dir`, `after_fade` | hit-stop, camera shake, white flash, palette fade and what follows it |
 | `cam_y` | camera (follows the ship with look-ahead on its fall speed) |
 
 Tuning constants are at the top of the code: `GRAV`, `THRUST`, `TURN_*`, `SAFE_*`,
-`SOFT_VY`, `STAR_FUEL`.
+`SOFT_VY`, `STAR_FUEL`, `CEIL_Y`.
 
 ## Cost
 
-`lantern profile` over the whole winning run (8,400 ticks): average 7.6% of the budget,
-peak 24.4% on the tick that builds well 10 (wall profiles for 452 rows). No lag.
-Drawing the rock walls row by row is the biggest cost (about 21,000 cycles a frame).
+`lantern profile` over the whole winning run (8,400 ticks): average 7.7% of the budget,
+peak 24.5% on the tick that builds well 10 (wall profiles for 452 rows). No lag.
+Drawing the rock walls row by row is the biggest cost (about 20,500 cycles a frame).
 
 ## Input scripts
 
@@ -118,6 +133,40 @@ fourth ship):
 
 ```
 0:- 30:A 32:-
+```
+
+**The ceiling** — start and hold A: the ship rises to y = 8 and stays in sight under
+the HUD until the lamp runs dry (`--ticks 320 --shot 300 --watch sy,fuel` gives sy 8):
+
+```
+0:- 60:A 62:- 130:A
+```
+
+**A foot scrapes a wall** — drift upright and slowly into the right wall of well 1; the
+crash says HIT THE WALL (it said NOT ON THE PAD before the playtest fixes). Crash on
+tick 292, `--ticks 340 --text 330`:
+
+```
+0:- 30:A 32:- 106:RIGHT 115:A 152:A+B 153:B 158:- 188:A 189:- 191:A 192:- 193:A 194:- 196:A
+197:- 199:A 200:- 201:A 202:- 204:A 205:- 206:A 207:- 209:A 210:- 211:A 212:- 214:A 215:-
+217:A 218:- 219:A 220:- 222:A 223:- 224:A 225:- 227:A 228:- 229:A 230:- 232:A 233:- 235:A
+236:- 237:A 238:- 240:A 241:- 242:A 243:- 245:A 246:- 247:A 248:- 250:A 251:- 253:A 254:-
+255:A 256:- 258:A 259:- 260:A 261:- 263:A 264:- 265:A 266:- 268:A 269:- 271:A 272:- 273:A
+274:- 276:A 277:- 278:A 279:- 281:A 282:- 283:A 284:- 286:A 287:- 289:A 290:- 291:A 292:-
+```
+
+**The drifting pad nudges a hovering ship** (the playtester's reproduction, well 7): the
+Win script up to well 7, then a hover beside the pad's path. The pad slides into the
+ship on tick 4555; the ship is pushed aside with a bump and flies on (it crashed with
+TOO STEEP before the playtest fixes):
+
+```bash
+awk '/^\*\*Win\*\*/{f=1} f&&/^```$/{c++;next} f&&c==1' games/notes/starwell.md \
+  | tr -s ' \n' '\n' | awk -F: '$1<3916' | tr '\n' ' ' > out/padram.txt
+echo "4027:A 4030:- 4033:A 4036:- 4042:A 4045:- 4048:A 4051:- 4057:A 4060:- 4063:A 4066:- 4072:A 4075:- 4081:A 4084:- 4087:A 4090:- 4096:A 4099:- 4102:A 4105:- 4111:A 4114:- 4117:A 4120:- 4126:A 4147:- 4180:A 4183:- 4189:A 4192:- 4195:A 4198:- 4204:A 4207:- 4210:A 4213:- 4219:A 4222:- 4225:A 4249:- 4288:A 4291:- 4297:A 4300:- 4303:A 4306:- 4312:A 4315:- 4318:A 4321:- 4324:A 4345:- 4348:A 4357:- 4360:A 4363:- 4366:A 4372:- 4375:A 4378:- 4384:A 4387:- 4390:A 4393:- 4396:A 4399:- 4402:A 4405:- 4411:A 4414:- 4417:A 4420:- 4426:A 4429:- 4432:A 4435:- 4441:A 4444:- 4447:A 4450:- 4456:A 4459:- 4465:A 4468:- 4471:A 4474:- 4480:A 4483:- 4486:A 4489:- 4495:A 4498:- 4501:A 4504:- 4510:A 4513:- 4516:A 4519:- 4525:A 4528:- 4531:A 4534:- 4540:A 4543:- 4549:A 4552:- 4555:A 4556:-" >> out/padram.txt
+node src/cli/lantern.js run games/starwell.lantern --input out/padram.txt --ticks 4620 \
+  --strip 4548:4580:4 --watch state,crash_reason,sx,svx --out out/padram
+# state 1 (still flying), crash_reason empty, the ship has slid right of the pad
 ```
 
 **Win** — the run below was recorded by an autopilot (waypoints per well and a simple
@@ -397,3 +446,50 @@ win.txt`. The cart's `demo:` line is the first 3,700 ticks of the same autopilot
 7975:RIGHT+A 7976:LEFT 7977:RIGHT+A 7978:LEFT 7979:RIGHT+A 7980:A 7981:- 8010:A 8011:- 8040:A 8041:-
 8070:A 8071:- 8100:A 8101:-
 ```
+
+## Changes after playtest
+
+From `notes/playtest/starwell.md` (verdict: ship). Each bug was reproduced with its
+script before the fix and again after it (the scripts are above or in the playtest).
+
+Fixed:
+
+1. **Pad ram said TOO STEEP** (bug 1, ranked change 1). A body point inside the pad is no
+   longer one message for everything. If the ship is beside the pad, near deck height,
+   and slow relative to it, the pad nudges it away (a small bump sound and sparks; the
+   ship takes the pad's speed plus 0.12 px/frame away from it). A ship over the deck
+   whose body touches it is TOO TILTED; anything else is HIT THE PAD. The playtester's
+   script now keeps flying.
+2. **"B LEVEL"** (bug 4, change 2) is "B UPRIGHT" on the title and the pause card.
+3. **The well 9 star inside a rock** (bug 2, change 3) moved from (40,112) to (48,102),
+   15 px from the rock's centre, in clear air under the shelf. The Win script still
+   collects it.
+4. **The ship hid under the HUD** (bug 3, change 4): the ceiling is y = 8 (was −6), so
+   the sprite stays below the HUD at the camera's top.
+5. **Star refill was invisible** (change 5): "+FUEL" rises from the star and the fuel
+   bar flashes in the star's cyan for half a second.
+6. **A reason to come back** (change 6, the part that fits): the best grade of every
+   well is saved (slot 2) and the title shows it as ten lamps, with a twinkle for a
+   PERFECT. Clearing the game with ten PERFECTs is now a visible goal.
+7. **Cosmetics** (bug 6, change 7): the well 1 star moved up to (96,38), clear of the
+   banner; the title's shooting star crosses the very top of the sky; far stars are not
+   drawn inside lines of text on the title, game-over and win screens (one sat after
+   "YOU REACHED WELL 1" like a full stop); the title shows "BEST 000000" from the first
+   boot.
+8. **Foot on a wall far from the pad said NOT ON THE PAD** (bug 5, change 8): a foot
+   crash is NOT ON THE PAD only when it is a set-down on flat ground (solid 3 px either
+   side under the foot, near upright, slow sideways); a foot on a round rock is HIT A
+   ROCK and a scrape on a wall is HIT THE WALL.
+
+Left, and why:
+
+- **A "deep" second loop** (harder wells after the win). It would need new well data
+  or modifiers and a second balancing pass over all ten wells; the per-well grade lamps
+  give the after-the-win goal at a fraction of the risk. The wells are still fixed.
+- **Well 9's fuel** (the playtester's planner landed it with 13 of 560). Not changed:
+  the moved star is now a reachable +70, and the Win script lands it with 253 left.
+
+Gravity, thrust, turning and the landing limits are unchanged. The new ceiling and the
+pad nudge only act where the old game would have pinned or crashed the ship, which the
+recorded runs never do, so the Win script, the `demo:` line and the poster are
+unchanged and still land every well on the same ticks (score 11914).

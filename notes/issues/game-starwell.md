@@ -17,3 +17,7 @@ Observations, not bugs:
   other composers.
 - The `demo:` header is one line of about 1,200 input tokens (9 KB), recorded by an
   autopilot. Nothing in the spec limits its length and every tool accepts it.
+
+After the playtest (takeover, 2026-12-17): no new console, compiler or tool bugs. The
+fixes used `continue` in a `for` loop, `~` and shifts on ints, and a third save slot;
+all behaved as documented.
