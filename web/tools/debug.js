@@ -211,25 +211,26 @@ export function mount(el, ctx) {
       if (!r.ok) return say(r.error, 'error')
       breakpointsChanged()
     },
+    /** Add a breakpoint typed as a line or an address: null when done, else what is wrong. */
     addBreakpoint(text) {
       const t = String(text).trim()
       if (/^(0x|\$)[0-9a-f]+$/i.test(t)) {
-        if (!program) return say('There is no build yet to put an address breakpoint in.', 'error'), false
+        if (!program) return 'There is no build yet to put an address breakpoint in.'
         const pc = parseInteger(t.replace(/^\$/, '0x'))
         const i = program.indexOfPc(pc)
-        if (pc >= program.code.length || i < 0) return say(`${t} is outside the program's ${program.code.length} bytes of code.`, 'error'), false
+        if (pc >= program.code.length || i < 0) return `${t} is outside the program's ${program.code.length} bytes of code.`
         const start = program.instrs[i].pc
         if (!resolved.at.has(start)) session.togglePc(start)
         disasm.focusPc(start)
-        return true
+        return null
       }
       const line = parseInteger(t.replace(/^line\s*/i, ''))
-      if (line === null || line < 1) return say('Type a line number, or an address such as 0x0040.', 'error'), false
+      if (line === null || line < 1) return 'Type a line number, or an address such as 0x0040.'
       const target = program ? program.breakableLine(line) : line
-      if (target === null) return say(`Line ${line} has no code to stop on.`, 'error'), false
+      if (target === null) return `Line ${line} has no code to stop on.`
       if (!resolved.lines.has(target)) session.toggleLine(target)
       source.show(target, 'center')
-      return true
+      return null
     },
     removeBreakpoint(id) {
       breakpoints.remove(id)
@@ -265,6 +266,14 @@ export function mount(el, ctx) {
     },
     revealCode(line) {
       app.reveal?.('code', { line: toCodeLine(line) ?? line })
+    },
+    /** The text of a line of the code being edited (breakpoints keep these line numbers). */
+    codeLineText(line) {
+      return (normalizeCode(workspace.cart.code).split('\n')[line - 1] ?? '').trim()
+    },
+    /** True when a line of the edited code has no counterpart in the build on show. */
+    lineEdited(line) {
+      return stale && toBuildLine(line) === null
     },
     addWatch(text) {
       const name = String(text ?? '').trim()
@@ -544,6 +553,8 @@ export function mount(el, ctx) {
     syncStale()
     source.refresh()
     disasm.refresh()
+    // The panel quotes the edited code, so any code edit can change what it shows.
+    bpPanel.invalidate()
     bpPanel.refresh()
   }
 

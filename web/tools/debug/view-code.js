@@ -108,9 +108,12 @@ export function sourceView(session) {
     },
     /** Bring a line into view (1-based). */
     show(line, how = 'nearest') {
-      if (line >= 1) list.scrollTo(line - 1, list.isVisible(line - 1) ? 'nearest' : how)
+      if (line < 1) return
+      list.measure()
+      list.scrollTo(line - 1, list.isVisible(line - 1) ? 'nearest' : how)
     },
     focusLine(line) {
+      list.measure()
       setCursor(line - 1)
       list.scrollTo(line - 1, 'center')
       list.el.focus()
@@ -247,11 +250,13 @@ export function disasmView(session) {
     show(pc) {
       const i = rowOfPc(pc)
       if (i < 0) return
+      list.measure()
       list.scrollTo(i, list.isVisible(i) ? 'nearest' : 'center')
     },
     focusPc(pc) {
       const i = rowOfPc(pc)
       if (i < 0) return
+      list.measure()
       setCursor(i)
       list.scrollTo(i, 'center')
       list.el.focus()

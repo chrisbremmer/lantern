@@ -143,8 +143,11 @@ export function breakpointsPanel(session) {
     placeholder: 'Line number or address (0x…)',
     mono: true,
     onEnter: (text) => {
-      if (session.addBreakpoint(text)) add.set('')
+      const error = session.addBreakpoint(text)
+      add.setError(error)
+      if (!error) add.set('')
     },
+    onInput: () => add.setError(null),
   })
   const clear = button({ label: 'Remove all', size: 'sm', kind: 'ghost', icon: 'trash', onClick: () => session.clearBreakpoints() })
   const list = h('div.debug-bps', { role: 'list', 'aria-label': 'Breakpoints' })
@@ -169,15 +172,16 @@ export function breakpointsPanel(session) {
         const places = resolved.places.get(b.id) ?? []
         const where = b.kind === 'line' ? `Line ${b.line}` : b.fn ? `${b.fn}+${b.offset}` : hex4(b.offset)
         let detail = ''
-        if (b.kind === 'line') detail = (program?.sourceLines[b.line - 1] ?? '').trim()
+        if (b.kind === 'line') detail = session.codeLineText(b.line)
         else if (program && places.length) detail = `${hex4(places[0])}  ${program.instrAt(places[0])?.text ?? ''}`
         const nowhere = program && places.length === 0
+        const edited = b.kind === 'line' && session.lineEdited(b.line)
         const check = checkbox({ label: `Enable breakpoint at ${where}`, hideLabel: true, checked: b.enabled, onChange: (on) => session.enableBreakpoint(b.id, on) })
         return h('div', { class: ['debug-bps__item', !b.enabled && 'is-disabled', nowhere && 'is-nowhere'], role: 'listitem', dataset: { id: String(b.id), kind: b.kind } },
           check.el,
           h('button.debug-bps__go', { type: 'button', onClick: () => session.goToBreakpoint(b), title: 'Show it' },
             h('span.debug-bps__where', null, where),
-            h('span.debug-bps__detail', null, nowhere ? 'no code here in this build' : detail)
+            h('span.debug-bps__detail', null, !nowhere ? detail : edited ? `${detail} · edited since this build: Run to use it` : 'no code here in this build')
           ),
           iconButton({ icon: 'close', label: `Remove the breakpoint at ${where}`, size: 'sm', onClick: () => session.removeBreakpoint(b.id) })
         )

@@ -15,7 +15,7 @@ import { h } from '../../lib/ui.js'
  * @param {number} [o.overscan]            extra rows drawn above and below
  * @returns {{ el: HTMLElement, viewport: HTMLElement, count: number, setCount(n: number, same?: boolean): void,
  *             refresh(): void, scrollTo(i: number, how?: 'center' | 'nearest' | 'top' | 'bottom'): void,
- *             isVisible(i: number): boolean, setWidth(css: string): void, rowAt(i: number): HTMLElement | null,
+ *             measure(): void, isVisible(i: number): boolean, setWidth(css: string): void, rowAt(i: number): HTMLElement | null,
  *             atBottom(): boolean, destroy(): void }}
  */
 export function virtualList({ rowHeight, render, label, class: className, role = 'list', onClick, onDblClick, overscan = 6 }) {
@@ -133,6 +133,16 @@ export function virtualList({ rowHeight, render, label, class: className, role =
         viewport.scrollTop = target
       }
       draw(false)
+    },
+    /**
+     * Read the viewport's size again now. The resize observer reports a change only
+     * after the next layout, so a caller that has just changed the layout around the
+     * list (a banner shown above it) and then reveals a row must measure first, or the
+     * row is judged against the old height and can end up hidden.
+     */
+    measure() {
+      height = viewport.clientHeight
+      top = viewport.scrollTop
     },
     isVisible(i) {
       const y = i * rowHeight
