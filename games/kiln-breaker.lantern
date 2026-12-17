@@ -112,7 +112,7 @@ var brick_spr: int[6] = [0, 16, 18, 20, 24, 26]
 var shard_a: int[6] = [0, 11, 10, 4, 1, 14]
 var shard_b: int[6] = [0, 4, 11, 5, 8, 15]
 // Per heat (0 cold .. 4 blazing): speed and colours.
-var tier_speed: fix[5] = [1.15, 1.4, 1.7, 2.0, 2.35]
+var tier_speed: fix[5] = [1.15, 1.45, 1.75, 2.05, 2.4]
 var core_col: int[5] = [3, 8, 7, 6, 5]
 var hot_col: int[5] = [8, 7, 6, 5, 5]
 var glow_col: int[5] = [1, 9, 9, 8, 8]
@@ -140,6 +140,7 @@ var new_best = false
 var intro_t = 0
 var serving = true
 var serve_t = 0
+var serve_req = false
 var lost_t = 0
 
 var pad_x = 84.0
@@ -289,6 +290,7 @@ fn reset_round() {
   for k in 0..MAX_DROPS { drops[k].alive = false }
   serving = true
   serve_t = 0
+  serve_req = false
   lost_t = 0
   wide_t = 0
   let e = &embers[0]
@@ -415,7 +417,9 @@ fn update_serve() {
   e.x = pad_x + fix(pad_w) / 2
   e.y = fix(PAD_Y - RAD - 1)
   trail_reset(e)
-  if pressed(BTN_A) || serve_t > 200 { launch(e) }
+  // A during the bricks' entrance is remembered and acts as soon as they are in
+  if pressed(BTN_A) { serve_req = true }
+  if intro_t >= 24 && (serve_req || serve_t > 200) { launch(e) }
 }
 
 fn launch(e: ref Ember) {
@@ -441,7 +445,7 @@ fn update_embers() {
     e.heat -= COOL + COOL_TIER * tier
     if e.heat < 0.0 { e.heat = 0.0 }
     tier = int(e.heat)
-    e.speed = lerp(e.speed, tier_speed[tier] + fix(level) * 0.02, 0.06)
+    e.speed = lerp(e.speed, tier_speed[tier] + fix(level) * 0.035, 0.06)
     steer(e)
     move_ember(e)
     if !e.alive { continue }
@@ -655,7 +659,7 @@ fn spawn_drop(x: int, y: int) {
       d.kind = D_HEAT
       if r >= 35 { d.kind = D_WIDE }
       if r >= 65 { d.kind = D_SPLIT }
-      if r >= 90 && lives < 6 { d.kind = D_LIFE }
+      if r >= 94 && lives < 5 { d.kind = D_LIFE }
       d.x = fix(x)
       d.y = fix(y)
       d.alive = true
@@ -698,7 +702,7 @@ fn collect(kind: int) {
   } else if kind == D_SPLIT {
     split()
   } else {
-    lives = min(lives + 1, 6)
+    lives = min(lives + 1, 5)
   }
 }
 
@@ -747,7 +751,15 @@ fn update_heat_hud() {
     if embers[k].alive && embers[k].heat > h { h = embers[k].heat }
   }
   hud_heat = h
-  hud_tier = int(h)
+  let t = int(h)
+  // bricks that the ember is now hot enough for catch the light
+  if t > hud_tier && !serving {
+    for i in 0..NB {
+      let n = need[btype[i]]
+      if btype[i] != 0 && btype[i] != T_COAL && n > hud_tier && n <= t { bflash[i] = 4 }
+    }
+  }
+  hud_tier = t
   glow = lerp(glow, fix(hud_tier), 0.04)
 }
 
