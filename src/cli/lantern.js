@@ -321,9 +321,15 @@ function wholeNumber(name, text, min, max) {
   return n
 }
 
-/** Exactly one positional argument, or a usage error that says what is missing. */
-function onePositional(args, what, command) {
-  if (args.positionals.length === 0) throw new UsageError(`"${command}" needs ${what}`)
+/**
+ * Exactly one positional argument, or a usage error that says what is missing.
+ * @param {{ positionals: string[] }} args
+ * @param {string} what what the argument is, e.g. "a cart file"
+ * @param {string} usage the command's usage line, e.g. "lantern check <cart>"
+ * @param {string} command
+ */
+function onePositional(args, what, usage, command) {
+  if (args.positionals.length === 0) throw new UsageError(`"${command}" needs ${what}: ${usage}`)
   if (args.positionals.length > 1) {
     throw new UsageError(
       `"${command}" takes one ${what.replace(/^an? /, '')}, but got ${args.positionals.length}: ${args.positionals.join(' ')}`
@@ -463,7 +469,7 @@ function commandHelp(args, io) {
 }
 
 function commandCheck(args, io) {
-  const file = onePositional(args, 'a cart file: lantern check <cart>', 'check')
+  const file = onePositional(args, 'a cart file', 'lantern check <cart>', 'check')
   const game = loadGame(file, io)
   if (!game.ok) return 1
   const { rom } = game
@@ -477,7 +483,7 @@ function commandCheck(args, io) {
 }
 
 function commandBuild(args, io) {
-  const file = onePositional(args, 'a cart file: lantern build <cart> -o <file.rom>', 'build')
+  const file = onePositional(args, 'a cart file', 'lantern build <cart> -o <file.rom>', 'build')
   const out = args.options.out
   if (out === undefined) {
     const example = path.basename(file).replace(/\.lantern$/i, '') + '.rom'
@@ -498,7 +504,7 @@ function commandBuild(args, io) {
 }
 
 function commandRun(args, io) {
-  const file = onePositional(args, 'a cart or ROM file: lantern run <cart|rom>', 'run')
+  const file = onePositional(args, 'a cart or ROM file', 'lantern run <cart|rom>', 'run')
   const o = args.options
 
   const shots = new Set((o.shot ?? []).map((s) => wholeNumber('--shot', s, 0, MAX_TICKS)))
@@ -647,7 +653,7 @@ function commandRun(args, io) {
 }
 
 function commandDisasm(args, io) {
-  const file = onePositional(args, 'a cart or ROM file: lantern disasm <cart|rom>', 'disasm')
+  const file = onePositional(args, 'a cart or ROM file', 'lantern disasm <cart|rom>', 'disasm')
   const game = loadGame(file, io, { quiet: true })
   if (!game.ok) return 1
   io.out(formatListing(game.rom, { code: game.source.code, codeStartLine: game.source.codeStartLine }))
@@ -655,7 +661,7 @@ function commandDisasm(args, io) {
 }
 
 function commandSheet(args, io) {
-  const file = onePositional(args, 'a cart or ROM file: lantern sheet <cart> -o <file.png>', 'sheet')
+  const file = onePositional(args, 'a cart or ROM file', 'lantern sheet <cart> -o <file.png>', 'sheet')
   const out = args.options.out
   if (out === undefined) {
     const example = path.basename(file).replace(/\.(lantern|rom)$/i, '') + '-sheet.png'
@@ -714,7 +720,7 @@ function ranges(numbers) {
 }
 
 function commandNew(args, io) {
-  const name = onePositional(args, 'a name: lantern new <name>', 'new')
+  const name = onePositional(args, 'a name', 'lantern new <name>', 'new')
   const file = /\.lantern$/i.test(name) ? name : name + '.lantern'
   const base = path.basename(file).replace(/\.lantern$/i, '')
   if (base === '' || base.startsWith('.')) throw new UsageError(`"${name}" is not a usable cart name; try: lantern new my-game`)
