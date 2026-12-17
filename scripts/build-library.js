@@ -93,7 +93,7 @@ export function buildLibrary(opts = {}) {
     .readdirSync(dir)
     .filter((name) => name.endsWith('.lantern'))
     .sort()
-  const shown = path.relative(process.cwd(), dir) || '.'
+  const shown = shownPath(dir)
   const reports = files.map((file) => {
     const label = path.join(shown, file)
     let text
@@ -119,6 +119,12 @@ export function buildLibrary(opts = {}) {
 
   const entries = sortEntries(reports.flatMap((r) => (r.entry ? [r.entry] : [])))
   return { dir, reports, entries, text: formatIndex(entries), ok: reports.every((r) => r.errors.length === 0) }
+}
+
+/** A path as messages show it: relative to where the command was run when it is inside, absolute otherwise. */
+function shownPath(file) {
+  const relative = path.relative(process.cwd(), file)
+  return relative === '' ? '.' : relative.startsWith('..') || path.isAbsolute(relative) ? file : relative
 }
 
 /** "line:col" of a build diagnostic within the cart file. */
@@ -202,7 +208,7 @@ export function main(argv, io = {}) {
     return 1
   }
   const indexFile = path.resolve(opts.out ?? path.join(result.dir, 'index.json'))
-  const shownIndex = path.relative(process.cwd(), indexFile) || indexFile
+  const shownIndex = shownPath(indexFile)
 
   for (const report of result.reports) {
     for (const line of report.warnings) err(`warning: ${line}`)
