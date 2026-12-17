@@ -119,6 +119,7 @@ var w_next: int[WAVES] = [230, 190, 200, 120, 180, 170, 200, 60, 200, 150, 220, 
 var state = S_TITLE
 var state_t = 0
 var paused = false
+var cur_song = -1          // the song playing (-1 none), restarted on resume from pause
 var score = 0
 var best = 0
 var new_best = false
@@ -223,6 +224,13 @@ fn print_at_center(s: str, cx: int, y: int, c: int, o: int) {
 
 fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
 
+// start a song (or stop the music with -1), remembering it so that resuming from pause
+// can start it again
+fn song(n: int) {
+  cur_song = n
+  if n < 0 { music() } else { music(n) }
+}
+
 fn go(s: int) {
   state = s
   state_t = 0
@@ -247,7 +255,7 @@ fn init() {
     if i > 56 { h = (h * 3 + 14) / 4 }           // ease back so the wrap is seamless
     hills[i] = h
   }
-  music(SONG_TITLE)
+  song(SONG_TITLE)
 }
 
 // Print a word, keep its lit pixels, clear: big lettering for the title.
@@ -269,6 +277,7 @@ fn capture(word: str, which: int) {
 
 // --- starting a run -----------------------------------------------------------------
 fn new_game() {
+  paused = false
   score = 0
   new_best = false
   light = LIGHT_MAX
@@ -303,7 +312,7 @@ fn new_game() {
   start_wave(0)
   w_wait = 90                     // a breath before the first moths arrive
   w_cd = 90
-  music(SONG_PLAY)
+  song(SONG_PLAY)
 }
 
 // --- pools ---------------------------------------------------------------------------
@@ -602,7 +611,7 @@ fn lantern_out() {
   light = 0
   go(S_DYING)
   fade = 1.0
-  music()
+  song(-1)
   play(SND_BOOM)
   shake = 20
 }
@@ -765,11 +774,12 @@ fn start_boss() {
   boss.dying = 0
   banner = "THE DRAGONFLY"
   banner_t = 150
-  music(SONG_BOSS)
+  song(SONG_BOSS)
   play(SND_WARN)
 }
 
 fn hurt_boss(dmg: int) {
+  if state != S_PLAY { return }
   boss.hp -= dmg
   boss.flash = 2
   if boss.t % 4 == 0 { play(SND_BOSSHIT) }
@@ -801,7 +811,7 @@ fn hurt_boss(dmg: int) {
     freeze = 14
     shake = 20
     whiten = 6
-    music()
+    song(-1)
     play(SND_BOOM)
   }
 }
@@ -988,6 +998,15 @@ fn update_world() {
 
 // --- update -------------------------------------------------------------------------
 fn update() {
+  // pause first, so that banners, flashes, fades and the music all hold while paused
+  if state == S_PLAY {
+    if pressed(BTN_START) {
+      paused = !paused
+      play(SND_PICK)
+      if paused { music() } else if cur_song >= 0 { music(cur_song) }
+    }
+    if paused { return }
+  }
   state_t += 1
   if fade < 1.0 { fade = min(fade + 0.07, 1.0) }
   if whiten > 0 { whiten -= 1 }
@@ -1005,11 +1024,6 @@ fn update() {
       banner_t = 110
     }
   } else if state == S_PLAY {
-    if pressed(BTN_START) {
-      paused = !paused
-      play(SND_PICK)
-    }
-    if paused { return }
     if freeze > 0 { freeze -= 1; return }
     update_world()
     if chain_t > 0 {
@@ -1018,10 +1032,14 @@ fn update() {
     }
     update_player()
     run_waves()
+    // once the lantern goes out, nothing else in this tick may score or move
     update_enemies()
+    if state != S_PLAY { return }
     update_boss()
+    if state != S_PLAY { return }
     update_shots()
     update_bullets()
+    if state != S_PLAY { return }
     update_pickups()
     if burst_r >= 0.0 {
       burst_r += 7.0
@@ -1048,7 +1066,7 @@ fn update() {
     if state == S_WIN && dawn < 1.0 { dawn = min(dawn + 0.01, 1.0) }
     if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) {
       play(SND_START)
-      music(SONG_TITLE)
+      song(SONG_TITLE)
       moon_x = 46
       dawn = 0.0
       go(S_TITLE)
@@ -1071,9 +1089,9 @@ fn finish(won: bool) {
     new_best = true
     save(SLOT_BEST, best)
   }
-  music()
+  song(-1)
   if won {
-    music(SONG_TITLE)
+    song(SONG_TITLE)
     go(S_WIN)
   } else {
     go(S_OVER)
@@ -1363,7 +1381,7 @@ fn draw_banner() {
 }
 
 fn draw_scene() {
-  if shake > 0 {
+  if shake > 0 && !paused {
     shake -= 1
     let a = shake / 4 + 1
     camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
@@ -1439,8 +1457,14 @@ fn draw_title() {
   if won_before > 0 { sprite(12, 140, 101) }
 }
 
+// the game-over screen: the dark scenery only; the creatures have flown off
 fn draw_over() {
-  draw_scene()
+  draw_sky()
+  draw_hills()
+  draw_trees()
+  draw_lantern()
+  draw_reeds()
+  draw_sparks()
   fill(20, 30, 152, 70, 0)
   rect(20, 30, 152, 70, 2)
   print_outlined("THE LANTERN WENT OUT", 38, 8, 1)
