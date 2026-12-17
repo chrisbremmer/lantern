@@ -86,7 +86,10 @@ title (`srand(frame())`), so each script reproduces exactly one game.
 ```
 `lantern run games/night-market.lantern --ticks 60 --shot 10`
 
-**First move** — start, walk to a pair, lift, push: a line of three clears at about tick 245.
+**First moves** — start, walk to a lantern, lift, push. The swap at tick 145 lines up
+five: the line lights (152), a festival lantern is left behind (162) and a ×2 chain
+follows (180). The second move (swap at 241) pushes the festival lantern into a
+neighbour and every lantern of that colour lights (266).
 
 ```input
 0:- 60:A 62:- 136:LEFT 138:- 140:LEFT 141:A 142:- 144:RIGHT 145:- 232:LEFT 233:DOWN 234:- 236:DOWN 237:A 238:- 240:RIGHT 241:- 260:-
@@ -100,7 +103,8 @@ title (`srand(frame())`), so each script reproduces exactly one game.
 
 **Mid-game, chains and sparklers** — the cart's own `demo:` line (`--demo`). A sparkler
 row-and-column blast with a ×3–×6 chain happens at ticks 600–720 (the poster is 676);
-a festival lantern is made at about 150 and used at about 225.
+its first two moves are the "first moves" script above (festival lantern made at 162,
+used at 241).
 
 **TIME! and game over by doing nothing** — the candle burns out (TIME! banner at ~3790),
 the tally shows SHORT OF GOAL, A goes to the CLOSED screen (~3990), A again to the title.
