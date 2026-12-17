@@ -85,7 +85,9 @@ export function screenText(front) {
   const flush = () => {
     if (!run) return
     const solid = run.text.replace(/ /g, '')
-    if (solid.length > 1 || !LONE_NOISE.has(solid)) lines.push(run)
+    // Lone punctuation, or a couple of punctuation marks, is noise far more often than text.
+    const words = /[A-Za-z0-9]/.test(solid)
+    if (words ? solid.length > 1 || !LONE_NOISE.has(solid) : solid.length >= 3) lines.push(run)
     run = null
   }
   for (const h of hits) {
@@ -101,8 +103,22 @@ export function screenText(front) {
     run = { x: h.x, y: h.y, colour: h.c, text: h.ch, end: h.x + FONT_W }
   }
   flush()
-  lines.sort((a, b) => a.y - b.y || a.x - b.x)
-  return lines.map(({ x, y, colour, text }) => ({ x, y, colour, text }))
+  // Some glyphs are others shifted by a row ('p' is 'P' one row lower), so text can
+  // also be "found" a row or two off. Of runs of one colour that overlap, keep the longest.
+  const kept = lines.filter(
+    (a) =>
+      !lines.some(
+        (b) =>
+          b !== a &&
+          b.colour === a.colour &&
+          Math.abs(b.y - a.y) < FONT_H &&
+          b.x < a.end &&
+          a.x < b.end &&
+          (b.text.length > a.text.length || (b.text.length === a.text.length && b.y > a.y))
+      )
+  )
+  kept.sort((a, b) => a.y - b.y || a.x - b.x)
+  return kept.map(({ x, y, colour, text }) => ({ x, y, colour, text }))
 }
 
 /**

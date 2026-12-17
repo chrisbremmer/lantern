@@ -1,0 +1,253 @@
+lantern cart v1
+title: States
+author: Lantern examples
+desc: Title, play, pause and game over as a state machine, with a best score kept in save memory.
+genre: Example
+poster: 520
+demo: 0:- 40:A 41:- 71:RIGHT 104:- 222:RIGHT 224:- 269:LEFT 312:RIGHT 351:- 354:LEFT 400:START 401:- 460:START 461:LEFT 463:RIGHT 478:- 495:LEFT 510:- 532:RIGHT 557:- 568:RIGHT 592:- 605:RIGHT 615:- 639:LEFT 687:RIGHT 702:LEFT 746:- 748:RIGHT 757:- 760:RIGHT 769:- 788:LEFT 809:- 814:RIGHT 853:- 943:A 944:- 1150:A 1151:- 1551:A 1552:-
+
+== code ==
+// STATES — a game's screens as a state machine.
+//
+// `state` says which screen is showing; update() and draw() each pick the code for it.
+// go() is the only way to change state: it resets the state's clock and starts a
+// wipe, so every screen change looks the same. The best score lives in battery-backed
+// save slot 0: load(0) on boot, save(0, …) when it is beaten.
+//
+// The game: catch falling embers in the jar. Three misses and it is over.
+
+const TITLE = 0
+const PLAY = 1
+const OVER = 2
+
+const SLOT_BEST = 0
+const JAR_Y = 106
+const MAX_EMBERS = 6
+
+struct Ember { x: fix, y: fix, alive: bool }
+
+var state = TITLE
+var state_t = 0              // frames since the state began
+var wipe = 0                 // frames of screen wipe left
+var paused = false
+
+var best = 0
+var score = 0
+var lives = 3
+var new_best = false
+var jar_x = 88.0
+var embers: Ember[MAX_EMBERS]
+var drop_in = 0
+
+fn init() {
+  best = load(SLOT_BEST)
+}
+
+fn go(next: int) {
+  state = next
+  state_t = 0
+  wipe = 12
+}
+
+fn start_game() {
+  srand(frame())             // vary each game by how long the title was shown
+  score = 0
+  lives = 3
+  new_best = false
+  paused = false
+  jar_x = 88.0
+  drop_in = 30
+  for i in 0..MAX_EMBERS { embers[i].alive = false }
+  go(PLAY)
+}
+
+fn end_game() {
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  play(2)
+  go(OVER)
+}
+
+// --- update, one function per state -----------------------------------------
+
+fn update_title() {
+  if pressed(BTN_A) || pressed(BTN_START) { start_game() }
+}
+
+fn update_play() {
+  if pressed(BTN_START) { paused = !paused }
+  if paused { return }
+
+  if held(BTN_LEFT) { jar_x -= 2.0 }
+  if held(BTN_RIGHT) { jar_x += 2.0 }
+  jar_x = clamp(jar_x, 0, 176)
+
+  // Embers fall faster as the score rises.
+  let speed = 0.7 + fix(score) * 0.05
+  drop_in -= 1
+  if drop_in <= 0 {
+    for i in 0..MAX_EMBERS {
+      if !embers[i].alive {
+        embers[i].alive = true
+        embers[i].x = 8 + rnd(176)
+        embers[i].y = -6
+        break
+      }
+    }
+    drop_in = max(14, 50 - score * 2)
+  }
+  for i in 0..MAX_EMBERS {
+    let e = &embers[i]
+    if !e.alive { continue }
+    e.y += speed
+    // Caught: the ember's middle is over the jar's mouth.
+    if e.y > fix(JAR_Y - 6) && e.y < fix(JAR_Y + 2) && e.x + 2 > jar_x && e.x + 2 < jar_x + 16 {
+      e.alive = false
+      score += 1
+      play(0)
+    } else if e.y > 120.0 {
+      e.alive = false
+      lives -= 1
+      play(1)
+      if lives == 0 { end_game() }
+    }
+  }
+}
+
+fn update_over() {
+  // Ignore buttons for a moment, so a player still hammering A does not skip the
+  // result; then A goes back to the title, or it goes by itself after 8 seconds.
+  if state_t > 40 && (pressed(BTN_A) || pressed(BTN_START)) { go(TITLE) }
+  if state_t > 480 { go(TITLE) }
+}
+
+fn update() {
+  state_t += 1
+  if wipe > 0 { wipe -= 1 }
+  if state == TITLE {
+    update_title()
+  } else if state == PLAY {
+    update_play()
+  } else {
+    update_over()
+  }
+}
+
+// --- draw, one function per state -------------------------------------------
+
+// Text centred on the screen: each character is 6 pixels wide.
+fn centre(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - len(s) * 6) / 2, y, c)
+}
+
+fn draw_title() {
+  clear(1)
+  // A row of embers bobbing behind the title.
+  for i in 0..8 {
+    sprite(2, 20 + i * 20, 30 + sin(fix(state_t + i * 8) / 60) * 3)
+  }
+  fill(30, 46, 132, 22, 0)
+  rect(30, 46, 132, 22, 6)
+  centre("EMBER JAR", 53, 6)
+  centre("CATCH THE EMBERS. MISS 3 AND", 78, 3)
+  centre("THE JAR GOES DARK.", 87, 3)
+  print("BEST", 72, 100, 4)
+  print(best, 102, 100, 5)
+  // Blink "PRESS A": on for 40 frames, off for 20.
+  if state_t % 60 < 40 { centre("PRESS A", 114, 6) }
+}
+
+fn draw_play() {
+  clear(0)
+  fill(0, JAR_Y + 8, SCREEN_W, 14, 1)
+  for i in 0..MAX_EMBERS {
+    if embers[i].alive { sprite(2, embers[i].x, embers[i].y) }
+  }
+  sprite(16, jar_x, JAR_Y, 0, 2, 1)
+  print(score, 4, 4, 6)
+  for i in 0..lives { sprite(2, 180 - i * 10, 3) }
+  if paused {
+    fill(60, 54, 72, 18, 1)
+    rect(60, 54, 72, 18, 3)
+    centre("PAUSED", 60, 5)
+  }
+}
+
+fn draw_over() {
+  clear(0)
+  centre("THE JAR IS DARK", 34, 9)
+  centre("SCORE", 56, 3)
+  let x = (SCREEN_W - 6 * digits(score)) / 2
+  print(score, x, 66, 6)
+  if new_best && state_t % 30 < 20 { centre("NEW BEST!", 82, 7) }
+  if state_t > 40 { centre("PRESS A", 108, 4) }
+}
+
+// How many characters print() will use for a number.
+fn digits(n: int) -> int {
+  let count = 1
+  if n < 0 { count += 1; n = -n }
+  while n >= 10 {
+    n /= 10
+    count += 1
+  }
+  return count
+}
+
+fn draw() {
+  if state == TITLE {
+    draw_title()
+  } else if state == PLAY {
+    draw_play()
+  } else {
+    draw_over()
+  }
+  // The wipe: two bars that open from the middle after every change of state.
+  if wipe > 0 {
+    let h = wipe * 6
+    fill(0, 64 - h, SCREEN_W, h * 2, 0)
+  }
+}
+== sprites ==
+; 2: an ember
+# 2
+...7....
+..778...
+.76778..
+.766678.
+.766678.
+..7668..
+...88...
+........
+; 16-17: the jar, two sprites wide
+# 16 2x1
+.3333333333333..
+..3........3....
+.3..........3...
+.3....6.....3...
+.3...676....3...
+.3....6.....3...
+.3..........3...
+..3333333333....
+== instruments ==
+0: wave=3 attack=0 decay=6 sustain=0 release=3
+1: wave=5 attack=0 decay=10 sustain=0 release=3
+2: wave=2 attack=2 decay=20 sustain=4 release=20
+== patterns ==
+; 0: caught
+# 0 speed=2
+C-5 0 c
+G-5 0 c
+; 1: missed
+# 1 speed=3
+D-3 1 c
+...
+; 2: game over, a falling line
+# 2 speed=10
+E-4 2 a
+C-4 2 a
+A-3 2 a
+off
