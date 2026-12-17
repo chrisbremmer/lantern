@@ -112,10 +112,14 @@ test('a byte patch covers from the first changed byte to the last, and owns its 
   after[100] = 1 // later changes to the cart must not reach into the history
   assert.equal(patch.inserted[0], 7)
 
-  const one = before.slice()
-  one[8191] = 1
-  assert.equal(diffSection('map', before, one).at, 8191)
-  assert.equal(diffSection('map', before, one).inserted.length, 1)
+  for (const index of [0, 5, 4000, 8191]) {
+    const one = before.slice()
+    one[index] = 1
+    const single = diffSection('map', before, one)
+    assert.equal(single.at, index)
+    assert.equal(single.inserted.length, 1, `one changed byte at ${index} is a one-byte patch`)
+    assert.equal(single.removed.length, 1)
+  }
 })
 
 test('random byte edits patch forwards and backwards', () => {
@@ -141,6 +145,7 @@ test('a meta patch notices values, added and removed keys, and order', () => {
   assert.notEqual(diffSection('meta', base, [...base, ['genre', 'Demo']]), null)
   assert.notEqual(diffSection('meta', [...base, ['genre', 'Demo']], base), null)
   assert.notEqual(diffSection('meta', [['a', '1'], ['b', '2']], [['b', '2'], ['a', '1']]), null)
+  assert.notEqual(diffSection('meta', [...base, ['genre', 'x']], [...base, ['kind', 'x']]), null, 'a renamed key')
   const patch = diffSection('meta', base, [...base, ['genre', 'Demo']])
   assert.deepEqual(patchValue(base, patch, true), [...base, ['genre', 'Demo']])
   assert.deepEqual(patchValue([...base, ['genre', 'Demo']], patch, false), base)

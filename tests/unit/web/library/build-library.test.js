@@ -51,6 +51,26 @@ test('checkDemo accepts input scripts and explains bad ones', () => {
   assert.match(checkDemo('hello'), /hello/)
 })
 
+test('the cart format keeps the header keys the index is made from', async () => {
+  // docs/spec/06-cart.md §1: "other keys are kept as extra metadata". The index
+  // depends on it, and on values that contain colons (the demo script) staying whole.
+  const { parseCart, serializeCart } = await import('../../../../src/cart/text.js')
+  const text = cart({ ...FULL, 'x-notes': 'kept: as it is' })
+  const parsed = parseCart(text)
+  assert.equal(parsed.ok, true)
+  assert.deepEqual(Object.entries(parsed.cart.meta), [
+    ['title', 'Glow Worm'],
+    ['author', 'Lantern Team'],
+    ['desc', 'Eat the fireflies.'],
+    ['genre', 'Arcade'],
+    ['poster', '40'],
+    ['demo', '0:- 10:RIGHT 30:RIGHT+A'],
+    ['x-notes', 'kept: as it is'],
+  ])
+  assert.deepEqual(parseCart(serializeCart(parsed.cart)).cart.meta, parsed.cart.meta)
+  assert.equal(serializeCart(parsed.cart), text, 'and the header is written back in the same order')
+})
+
 describe('checkCart', () => {
   test('a good cart gives its index entry and nothing to say', () => {
     assert.deepEqual(checkCart('glow-worm.lantern', cart(FULL)), {

@@ -267,6 +267,21 @@ describe('edit, undo and redo', () => {
     assert.deepEqual(Object.entries(ws.cart.meta), after)
   })
 
+  test('meta: renaming a key that keeps its value is a change', () => {
+    const { ws } = fresh()
+    ws.edit('meta', 'Add', (cart) => (cart.meta.kind = 'Demo'))
+    assert.equal(
+      ws.edit('meta', 'Rename key', (cart) => {
+        delete cart.meta.kind
+        cart.meta.genre = 'Demo'
+      }),
+      true
+    )
+    assert.match(ws.toText(), /\ngenre: Demo\n/)
+    ws.undo()
+    assert.match(ws.toText(), /\nkind: Demo\n/)
+  })
+
   test('several steps undo in reverse order and redo in order', () => {
     const { ws } = fresh()
     const states = [ws.toText()]
