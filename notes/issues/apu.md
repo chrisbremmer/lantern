@@ -70,8 +70,8 @@ busy)".
 
 The spec's 12.5 % and 25 % pulses average −0.75 and −0.5, so each such note shifts the
 whole signal by up to 0.19 while it sounds. The level ramp turns that into a 1/60 s
-slide rather than a step, which keeps it below anything I would call a thump, but it is
-still a low bump at every note start and end. Zero-mean pulses (12.5 %: +1.75 / −0.25,
+slide rather than a step, but it is still a low-frequency bump at every note start and
+end (judged from the numbers; nobody has listened to it yet). Zero-mean pulses (12.5 %: +1.75 / −0.25,
 same swing) remove it completely; I built that first and took it out because it
 contradicts "+1 for the duty fraction of the cycle, −1 for the rest" and
 `tests/spec/audio/render.test.js` pins the plateaus to ±0.25. If the architect prefers
