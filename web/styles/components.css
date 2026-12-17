@@ -399,9 +399,12 @@
   height: 2px;
 }
 
-/* In a toolbar the tabs stand on the toolbar's own rule rather than drawing a second. */
+/* In a toolbar the tabs stand on the toolbar's own rule rather than drawing a second:
+   they fill the bar's height, padding included, so the lamp sits on the rule (and,
+   when the bar wraps, in the gap above the second row rather than under it). */
 .lt-toolbar > .lt-tabs {
   align-self: stretch;
+  min-height: calc(var(--strip-h) - var(--border));
   margin: calc(var(--sp-1) * -1) 0;
   box-shadow: none;
 }
