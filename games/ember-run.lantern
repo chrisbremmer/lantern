@@ -547,6 +547,7 @@ fn update_player() {
   if jump_buf > 0 && held(BTN_DOWN) && grounded && on_ledge() {
     drop_t = 10
     jump_buf = 0
+    coyote = 0
     grounded = false
     py += 1.0
   }
