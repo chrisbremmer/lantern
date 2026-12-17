@@ -194,6 +194,8 @@ test('round trip: text sections keep every character', () => {
   assert.equal(rom.source, source)
   assert.deepEqual(rom.debug, debug)
   assert.deepEqual(rom.meta, meta)
+  // a byte order mark at the very start of the source is kept too
+  assert.equal(decodeRom(encodeRom({ ...minimalRom(), source: '\ufeff' + source })).source, '\ufeff' + source)
 })
 
 test('round trip: 200 random ROMs come back byte for byte', () => {

@@ -64,6 +64,7 @@ test('only one \\r before the line end is ignored; others are text', () => {
   const c = parsed('lantern cart v1\r\ntitle: a\rb\r\n== code ==\r\nx\ry\r\n')
   assert.equal(c.meta.title, 'a\rb')
   assert.equal(c.code, 'x\ry')
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\r\r\ny\n').code, 'x\r\ny')
 })
 
 test('a byte order mark before the first line is ignored', () => {
