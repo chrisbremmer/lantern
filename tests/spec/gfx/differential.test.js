@@ -2,14 +2,12 @@
 // Gpu and on the reference model (model.js), with the whole 64 KB of RAM compared after
 // every call. A failure prints a script that reproduces it (see harness.js).
 //
-// Arguments stay inside the ranges where docs/spec/02-graphics.md is unambiguous:
-//  - positions (x, y) use the full 32-bit range (the spec clamps them to 16 bits);
-//  - sizes and radii stay within −32768 … 32767, because the spec does not say plainly
-//    whether w, h and r count as "coordinate arguments" for clamping;
-//  - tiles() never asks for an in-map cell whose pixel position passes 32767;
-//  - print() positions stay within 16 bits, because the pen value returned for a clamped
-//    x is not pinned down.
-// See notes/issues/spec-gfx.md.
+// Arguments use the full 32-bit range, including the corners that
+// docs/spec/02-graphics.md leaves open and notes/issues/gpu-reconcile.md settles:
+//  - every `coord`-kind argument is clamped to 16 bits: positions, and also the sizes
+//    of fill/rect and the radii of disc/ring;
+//  - only arguments are clamped: tiles() cells and print's pen may pass 32767;
+//  - print() returns clamp(x) + 6 per character on the last line.
 import { test } from 'node:test'
 import { SCREEN_W, SCREEN_H, MAP_W, MAP_H, MEM } from '../../../src/spec/memory.js'
 import { clamp16 } from './model.js'
@@ -90,8 +88,10 @@ function size(rng) {
   if (roll < 55) return rng.int(1, 40)
   if (roll < 70) return rng.int(-3, 3)
   if (roll < 85) return rng.int(40, 260)
-  if (roll < 95) return rng.int(1000, 32767)
-  return rng.pick([32767, -32768, 0, -1, 30000])
+  if (roll < 93) return rng.int(1000, 32767)
+  if (roll < 96) return rng.pick([32767, -32768, 0, -1, 30000])
+  // beyond 16 bits: clamped to 32767 (or to −32768, which draws nothing), never wrapped
+  return rng.pick([32768, 32769, 40000, 65535, 65536, 65537, 65536 + rng.int(1, 40), 100000, INT_MAX, -32769, -65535, -65536, INT_MIN, rng.int(INT_MIN, INT_MAX)])
 }
 
 function radius(rng) {
@@ -100,7 +100,9 @@ function radius(rng) {
   if (roll < 70) return rng.int(13, 80)
   if (roll < 80) return rng.int(-3, 0)
   if (roll < 90) return rng.int(81, 400)
-  return rng.pick([32767, 30000, 1000, 5000, -32768, 181, 182, 23170, 23171])
+  if (roll < 96) return rng.pick([32767, 30000, 1000, 5000, -32768, 181, 182, 23170, 23171])
+  // beyond 16 bits: clamped to 32767 (or to −32768, which draws nothing), never wrapped
+  return rng.pick([32768, 40000, 46341, 65535, 65536, 65536 + rng.int(0, 12), INT_MAX, -32769, -65536, INT_MIN, rng.int(INT_MIN, INT_MAX)])
 }
 
 /**
@@ -217,7 +219,9 @@ function boxCase(name) {
     let y = s.y()
     const w = size(rng)
     const h = size(rng)
-    // sometimes put the far corner on screen instead of the near one
+    // sometimes put the far corner on screen instead of the near one (the far corner
+    // the size as given would have: for a size beyond 16 bits the clamped rectangle
+    // must then stop short of the screen)
     if (rng.chance(0.2) && w > 0) x = s.camX + rng.int(s.win.x0, s.win.x1) - (w - 1)
     if (rng.chance(0.2) && h > 0) y = s.camY + rng.int(s.win.y0, s.win.y1) - (h - 1)
     s.steps.push(call(name, x, y, w, h, s.c))
@@ -289,23 +293,15 @@ function tilesArgs(rng, camX, camY, win = FULL) {
   const maskRoll = rng.int(0, 99)
   const mask = maskRoll < 70 ? 0 : maskRoll < 87 ? 1 << rng.int(0, 7) : maskRoll < 95 ? rng.int(1, 255) : rng.pick([256, -1, 0x101, INT_MIN, 0xff00])
 
-  for (let tries = 0; tries < 30; tries++) {
-    const mx = cell(MAP_W)
-    const my = cell(MAP_H)
-    const w = count()
-    const h = count()
-    const x = position(rng, camX, win.x0, win.x1) - rng.int(0, 24)
-    const y = position(rng, camY, win.y0, win.y1) - rng.int(0, 24)
-    // Keep clear of the one unspecified corner: a cell inside the map whose pixel
-    // position would pass 32767 (would sprite() clamp it again?).
-    const lastCol = Math.min(w, MAP_W - mx) - 1
-    const lastRow = Math.min(h, MAP_H - my) - 1
-    if (lastCol >= 0 && clamp16(x) + 8 * lastCol > 32767) continue
-    if (lastRow >= 0 && clamp16(y) + 8 * lastRow > 32767) continue
-    return [mx, my, x, y, w, h, mask]
-  }
-  // (only reached when the camera sits at the very end of the range) 4 × 4 cells that end at the camera origin
-  return [0, 0, camX - 24, camY - 24, 4, 4, mask]
+  // Cells whose pixel position passes 32767 are included on purpose (a camera at the
+  // end of the range puts them on screen): they keep their 8-pixel spacing.
+  const mx = cell(MAP_W)
+  const my = cell(MAP_H)
+  const w = count()
+  const h = count()
+  const x = position(rng, camX, win.x0, win.x1) - rng.int(0, 24)
+  const y = position(rng, camY, win.y0, win.y1) - rng.int(0, 24)
+  return [mx, my, x, y, w, h, mask]
 }
 
 function tilesCase(rng) {
@@ -329,7 +325,7 @@ function text(rng) {
 
 function printCase(rng) {
   const s = scene(rng)
-  s.steps.push(call('print', text(rng), clamp16(s.x() - rng.int(0, 20)), clamp16(s.y() - rng.int(0, 7)), s.c))
+  s.steps.push(call('print', text(rng), s.x() - rng.int(0, 20), s.y() - rng.int(0, 7), s.c))
   return s.steps
 }
 
@@ -446,7 +442,7 @@ function mixedCase(rng) {
         steps.push(call('tiles', ...tilesArgs(rng, camX, camY)))
         break
       case 15:
-        steps.push(call('print', text(rng), clamp16(px()), clamp16(py()), colour(rng)))
+        steps.push(call('print', text(rng), px(), py(), colour(rng)))
         break
       case 16:
         steps.push(call('tileSet', rng.int(-2, MAP_W + 1), rng.int(-2, MAP_H + 1), rng.int(0, 300)))
@@ -474,7 +470,7 @@ test('differential: line — 1500 random lines, near and far, clamped ends inclu
   differential('line', 0x0a11ce03, 1500, lineCase)
 })
 
-test('differential: fill — 1500 random rectangles, zero, negative and huge sizes included', () => {
+test('differential: fill — 1500 random rectangles: zero, negative, huge and beyond-16-bit sizes included', () => {
   differential('fill', 0x0a11ce04, 1500, boxCase('fill'))
 })
 
@@ -482,7 +478,7 @@ test('differential: rect — 1500 random outlines', () => {
   differential('rect', 0x0a11ce05, 1500, boxCase('rect'))
 })
 
-test('differential: disc — 1200 random discs, radius −32768 … 32767', () => {
+test('differential: disc — 1200 random discs, any 32-bit radius', () => {
   differential('disc', 0x0a11ce06, 1200, roundCase('disc'))
 })
 
@@ -494,11 +490,11 @@ test('differential: sprite — 2500 random sprites: every flip, block sizes, key
   differential('sprite', 0x0a11ce08, 2500, spriteCase)
 })
 
-test('differential: tiles — 1200 random map regions with random maps, flags and masks', () => {
+test('differential: tiles — 1200 random map regions with random maps, flags and masks, cells past 32767 included', () => {
   differential('tiles', 0x0a11ce09, 1200, tilesCase)
 })
 
-test('differential: print — 1000 random strings with newlines and codes outside 32–126', () => {
+test('differential: print — 1000 random strings with newlines and codes outside 32–126, at any 32-bit position', () => {
   differential('print', 0x0a11ce0a, 1000, printCase)
 })
 

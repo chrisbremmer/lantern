@@ -218,8 +218,11 @@ export class SlowGpu {
   }
 
   sprite(n, x, y, flip, w, h) {
-    x = clampCoord(x)
-    y = clampCoord(y)
+    this.spriteAt(n, clampCoord(x), clampCoord(y), flip, w, h)
+  }
+
+  /** sprite() once its position arguments have been clamped. */
+  spriteAt(n, x, y, flip, w, h) {
     n &= 255
     const left = (n % 16) * 8
     const top = (n >> 4) * 8
@@ -247,7 +250,10 @@ export class SlowGpu {
         const t = this.ram[MEM.MAP + cy * MAP_W + cx]
         if (t === 0) continue
         if (mask !== 0 && (this.ram[MEM.FLAGS + t] & mask) === 0) continue
-        this.sprite(t, x + 8 * col, y + 8 * row, 0, 1, 1)
+        // §1: "Coordinate arguments are clamped" — x and y above. The cell position
+        // x + 8·col is derived, not an argument, so it is not clamped a second time
+        // (notes/issues/gpu-reconcile.md item 2).
+        this.spriteAt(t, x + 8 * col, y + 8 * row, 0, 1, 1)
       }
     }
   }

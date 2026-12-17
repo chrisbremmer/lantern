@@ -23,7 +23,19 @@ import {
   DEFAULT_PALETTE,
 } from '../../../src/spec/memory.js'
 
-/** 02-graphics.md §1: "Coordinate arguments are clamped to the range −32768 … 32767". */
+/**
+ * 02-graphics.md §1: "Coordinate arguments are clamped to the range −32768 … 32767
+ * before use."
+ *
+ * Which arguments: every parameter whose kind is `coord` in src/spec/isa.js (05-syscalls.md
+ * names `coord` as the kind of "coordinate arguments"). That is the positions of every
+ * drawing call and also `w`, `h` of fill/rect and `r` of disc/ring. `int`-kind parameters
+ * (sprite's w/h, everything of tiles but x/y, all of clip) are used as given.
+ *
+ * Only arguments are clamped. Positions worked out from them — the far edge of a fill, the
+ * later sprites of a block, the later cells of tiles(), print's pen — are not clamped again.
+ * (Settled in notes/issues/gpu-reconcile.md, items 1 and 2.)
+ */
 export const clamp16 = (v) => Math.max(-32768, Math.min(32767, v))
 
 /** 01-machine.md §5: clamp(x, lo, hi) = max(lo, min(x, hi)). */
@@ -158,6 +170,8 @@ export class Model {
   fill(x, y, w, h, c) {
     x = clamp16(x)
     y = clamp16(y)
+    w = clamp16(w) // w and h are `coord` parameters too
+    h = clamp16(h)
     if (w <= 0 || h <= 0) return
     this.eachVisible((px, py) => {
       if (px >= x && px <= x + w - 1 && py >= y && py <= y + h - 1) this.put(px, py, c)
@@ -167,6 +181,8 @@ export class Model {
   rect(x, y, w, h, c) {
     x = clamp16(x)
     y = clamp16(y)
+    w = clamp16(w)
+    h = clamp16(h)
     if (w <= 0 || h <= 0) return
     this.eachVisible((px, py) => {
       const inside = px >= x && px <= x + w - 1 && py >= y && py <= y + h - 1
@@ -178,6 +194,7 @@ export class Model {
   disc(x, y, r, c) {
     x = clamp16(x)
     y = clamp16(y)
+    r = clamp16(r) // r is a `coord` parameter too
     if (r < 0) return
     this.eachVisible((px, py) => {
       if (inDisc(px - x, py - y, r)) this.put(px, py, c)
@@ -187,6 +204,7 @@ export class Model {
   ring(x, y, r, c) {
     x = clamp16(x)
     y = clamp16(y)
+    r = clamp16(r)
     if (r < 0) return
     this.eachVisible((px, py) => {
       if (onRing(px - x, py - y, r)) this.put(px, py, c)
@@ -248,8 +266,11 @@ export class Model {
   }
 
   sprite(n, x, y, flip, w, h) {
-    x = clamp16(x)
-    y = clamp16(y)
+    this.spriteAt(n, clamp16(x), clamp16(y), flip, w, h)
+  }
+
+  /** sprite() after its position arguments have been clamped. */
+  spriteAt(n, x, y, flip, w, h) {
     if (w <= 0 || h <= 0) return
     n &= 255
     const left = (n % 16) * SPRITE_SIZE
@@ -302,7 +323,11 @@ export class Model {
         const t = this.mem[MEM.MAP + cellY * MAP_W + cellX]
         if (t === 0) continue
         if (mask !== 0 && (this.mem[MEM.FLAGS + t] & mask) === 0) continue
-        this.sprite(t, x + SPRITE_SIZE * col, y + SPRITE_SIZE * row, 0, 1, 1)
+        // "sprite `t` is drawn at (x + 8·col, y + 8·row) exactly as sprite(t, …) would":
+        // same key test, remap and pipeline. The cell position is derived from the
+        // already clamped x and y; it is not an argument and is not clamped a second
+        // time, so cells keep their 8-pixel spacing past 32767.
+        this.spriteAt(t, x + SPRITE_SIZE * col, y + SPRITE_SIZE * row, 0, 1, 1)
       }
     }
   }

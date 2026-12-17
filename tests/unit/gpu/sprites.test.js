@@ -486,3 +486,29 @@ test('tiles: enormous regions draw just the visible cells', () => {
   gpu.tiles(-2000000000, -2000000000, 0, 0, 2000000000, 2000000000) // ends before the map starts
   assert.equal(countLit(ram), 0)
 })
+
+test('tiles: cells past 32767 keep their 8-pixel spacing (only the x and y arguments are clamped)', () => {
+  // 02-graphics.md §1: "Coordinate arguments are clamped to the range −32768 … 32767
+  // before use." A cell position x + 8·col is worked out from the clamped argument and is
+  // not clamped again — otherwise every later cell would pile up at 32767.
+  const { ram, gpu } = fresh()
+  gpu.key(-1)
+  for (let t = 1; t <= 3; t++) {
+    paint(ram, t, Array(8).fill(String(t).repeat(8)))
+    setTile(ram, t - 1, 0, t)
+    setTile(ram, 0, t - 1, t)
+  }
+  gpu.camera(32767 - 100, 0) // logical 32767 is screen x = 100
+  gpu.tiles(0, 0, 32760, 0, 3, 1) // cells at 32760, 32768, 32776 → screen 93, 101, 109
+  assert.deepEqual(grab(ram, 92, 0, 26, 1), ['.' + '1'.repeat(8) + '2'.repeat(8) + '3'.repeat(8) + '.'])
+  assert.equal(countLit(ram), 3 * 64)
+
+  gpu.clear(0)
+  gpu.camera(0, 32767 - 100)
+  gpu.tiles(0, 0, 0, 99999, 1, 3) // y clamps to 32767 → screen rows 100, 108, 116
+  assert.equal(px(ram, 0, 99), 0)
+  for (let j = 0; j < 24; j++) assert.equal(px(ram, 0, 100 + j), 1 + (j >> 3), `row ${100 + j}`)
+  assert.equal(px(ram, 0, 124), 0)
+  assert.equal(countLit(ram), 3 * 64)
+})
+

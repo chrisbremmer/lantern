@@ -145,3 +145,54 @@ test('fuzz: print matches the model (newlines, odd characters, clipping)', () =>
     return ['print', [text, r.int(-60, 220), r.int(-40, 150), r.int(0, 31)]]
   })
 })
+
+test('fuzz: every call matches the model at both ends of the coordinate range', () => {
+  // 02-graphics.md §1: "Coordinate arguments are clamped to the range −32768 … 32767
+  // before use." With the camera parked next to a limit, positions that clamp, and
+  // pixels, sprite cells, tile cells and text that run past 32767, are all on screen.
+  const r = rng(27)
+  const ram = randomWorld(r)
+  const gpu = new Gpu(ram)
+  for (let i = 0; i < 2500; i++) {
+    randomRegisters(r, ram)
+    const high = r.oneIn(2)
+    const camX = high ? 32767 - r.int(0, 230) : -32768 + r.int(0, 60)
+    const camY = high ? 32767 - r.int(0, 160) : -32768 + r.int(0, 60)
+    gpu.camera(camX, camY)
+    const x = () => (r.oneIn(12) ? r.pick([40000, 65536 + r.int(0, 191), 2147483647, -40000, -65536, -2147483648]) : camX + nearX(r))
+    const y = () => (r.oneIn(12) ? r.pick([40000, 65536 + r.int(0, 127), 2147483647, -40000, -65536, -2147483648]) : camY + nearY(r))
+    const c = r.int(0, 31)
+    switch (r.int(0, 8)) {
+      case 0:
+        compare(ram, 'plot', [x(), y(), c])
+        break
+      case 1: {
+        const x0 = camX + nearX(r)
+        const y0 = camY + nearY(r)
+        compare(ram, 'line', [x0, y0, x0 + r.int(-150, 150), y0 + r.int(-150, 150), c])
+        break
+      }
+      case 2:
+        compare(ram, 'fill', [x(), y(), r.int(-3, 120), r.int(-3, 90), c])
+        break
+      case 3:
+        compare(ram, 'rect', [x(), y(), r.int(-3, 120), r.int(-3, 90), c])
+        break
+      case 4:
+        compare(ram, 'disc', [x(), y(), r.int(-2, 60), c])
+        break
+      case 5:
+        compare(ram, 'ring', [x(), y(), r.int(-2, 60), c])
+        break
+      case 6:
+        compare(ram, 'sprite', [r.int(0, 255), x(), y(), r.int(0, 3), r.int(1, 4), r.int(1, 4)])
+        break
+      case 7:
+        compare(ram, 'tiles', [r.int(-3, 120), r.int(-3, 60), x() - r.int(0, 60), y() - r.int(0, 60), r.int(1, 30), r.int(1, 22), r.oneIn(2) ? 0 : r.int(1, 255)])
+        break
+      default:
+        compare(ram, 'print', [r.pick(['Lantern', 'a\nbc', 'gjpqy 0189', '~!|\n\nzz', '']), x() - r.int(0, 30), y(), c])
+    }
+  }
+})
+
