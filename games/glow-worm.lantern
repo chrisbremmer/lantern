@@ -1049,7 +1049,11 @@ fn draw_title() {
   draw_parts()
   clip()
   draw_logo(15, 12)
-  outline_centre("EAT FIREFLIES, FIND THE EXIT", 46, 4)
+  if (state_t / 210) % 2 == 0 {
+    outline_centre("EAT FIREFLIES, FIND THE EXIT", 46, 4)
+  } else {
+    outline_centre("A: FLARE, ONE IN EACH CAVE", 46, 4)
+  }
   if best > 0 || deepest > 0 {
     let w = 6 * (5 + digits(best) + 10 + digits(deepest))
     let x = outline_print("BEST ", (SCREEN_W - w) / 2, 100, 3)
@@ -2470,7 +2474,7 @@ E-6 2 5
 C-3 3 7
 ...
 ...
-B-5 2 4
+G-5 2 4
 ...
 ...
 E-6 2 2
