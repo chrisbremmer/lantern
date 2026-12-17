@@ -170,6 +170,7 @@ var kill_snd = 0
 var banner_t = 0
 var banner_kind = 0
 var banner_v = 0
+var wave_h0 = 0           // hearths when the wave began: HELD! only if none went out
 
 // cursor and menu
 var sel = 0
@@ -424,8 +425,14 @@ fn update_title() {
 fn update_play() {
   if ending > 0 {
     ending -= 1
+    tick_n += 1
     move_parts()
+    move_floaters()
+    for i in 0..plot_n {
+      if towers[i].fx > 0 { towers[i].fx -= 1 }
+    }
     if shake > 0 { shake -= 1 }
+    if flash_white > 0 { flash_white -= 1 }
     if ending == 0 { go_soon(end_to) }
     return
   }
@@ -448,6 +455,8 @@ fn update_play() {
   cur_x = lerp(cur_x, fix(plot_x[sel] * 8), 0.35)
   cur_y = lerp(cur_y, fix(plot_y[sel] * 8), 0.35)
   if menu_t < 100 { menu_t += 1 }
+  // a banner never sits over an open menu: it slides away at once
+  if menu && banner_t > 14 { banner_t = 14 }
   if deny_t > 0 { deny_t -= 1 }
   if banner_t > 0 { banner_t -= 1 }
   if kill_snd > 0 { kill_snd -= 1 }
@@ -633,6 +642,7 @@ fn start_wave() {
   banner_t = 100
   banner_kind = 0
   banner_v = wave
+  wave_h0 = hearths
   play(SFX_HORN, 3)
 }
 
@@ -662,14 +672,17 @@ fn wave_cleared() {
   let bonus = 4 + wave
   kindling += bonus
   score += wave * 25
-  banner_t = 100
-  banner_kind = 1
-  banner_v = bonus
-  play(SFX_CHIME, 3)
   if wave >= WAVES {
+    // the last wave: no banner, the dawn is the reward
+    banner_t = 0
     win()
     return
   }
+  banner_t = 100
+  banner_kind = 1
+  if hearths < wave_h0 { banner_kind = 2 }
+  banner_v = bonus
+  play(SFX_CHIME, 3)
   wave += 1
   countdown = WAVE_WAIT
   countdown_max = WAVE_WAIT
@@ -926,9 +939,10 @@ fn win() {
 
 fn record_result(cleared: int) {
   if score > best {
+    // the very first game sets a best quietly; after that, beating it is news
+    new_best = best > 0
     best = score
     save(SLOT_BEST, best)
-    new_best = true
   }
   if cleared > best_wave {
     best_wave = cleared
@@ -1023,6 +1037,10 @@ fn apply_palette() {
   if state == ST_OVER { red = 0.5 }
   if state == ST_PLAY && ending > 0 && end_to == ST_OVER { red = fix(90 - ending) / 180 }
   let white = fix(flash_white) / 14
+  if paused {
+    red = 0.0
+    white = 0.0
+  }
   for i in 0..16 {
     let r = fix(base_pal[i * 3])
     let g = fix(base_pal[i * 3 + 1])
@@ -1291,12 +1309,12 @@ fn draw_floaters() {
 
 fn draw_play() {
   draw_world()
+  draw_banner()
   draw_floaters()
   draw_cursor()
   draw_hud()
   draw_bottom()
   if menu { draw_menu() }
-  draw_banner()
   if paused { draw_paused() }
 }
 
@@ -1304,7 +1322,7 @@ fn sel_x() -> int { return plot_x[sel] * 8 + 4 }
 fn sel_y() -> int { return plot_y[sel] * 8 + 4 }
 
 fn draw_cursor() {
-  if ending > 0 { return }
+  if ending > 0 || trans_out > 0 { return }
   let t = &towers[sel]
   // range rings, clipped to the field
   clip(0, 8, SCREEN_W, 112)
@@ -1340,7 +1358,9 @@ fn draw_cursor() {
   // before the first fire is lit, an A button bobs over the cursor
   if !built_any && !menu {
     let bob = (state_t >> 3) & 1
-    sprite(87, x, top - 10 - bob)
+    let hy = top - 10 - bob
+    if hy < 9 { hy = b + 2 + bob }
+    sprite(87, x, hy)
   }
 }
 
@@ -1402,6 +1422,10 @@ fn draw_bottom() {
         print("press A twice", x + 8, 120, 3)
       }
     }
+    return
+  }
+  if ending > 0 || trans_out > 0 {
+    if end_to == ST_WIN { center("THE LAST SHADOW FALLS", 120, 6) } else { center("THE LAST HEARTH GOES OUT", 120, 8) }
     return
   }
   // the wave preview: who comes next
@@ -1497,8 +1521,9 @@ fn draw_banner() {
     if boss { shadow_text(" GLOOM!", px, 53, 8) }
   } else {
     let w = 66 + 6 * digits(banner_v)
+    if banner_kind == 2 { w += 12 }
     let px = x + (SCREEN_W - w) / 2
-    px = shadow_text("HELD!", px, 53, 6)
+    if banner_kind == 1 { px = shadow_text("HELD!", px, 53, 6) } else { px = shadow_text("SURVIVED", px, 53, 4) }
     sprite(80, px + 6, 53)
     px = shadow_text("+", px + 16, 53, 5)
     shadow_num(banner_v, px, 53, 5)
@@ -1514,8 +1539,8 @@ fn wave_has(w: int, kind: int) -> bool {
 }
 
 fn draw_paused() {
-  fill(52, 44, 88, 34, 13)
-  rect(52, 44, 88, 34, 3)
+  fill(42, 42, 108, 36, 13)
+  rect(42, 42, 108, 36, 3)
   center("PAUSED", 50, 6)
   center("START to go on", 64, 4)
 }
@@ -1569,7 +1594,7 @@ fn draw_over() {
   fill(24, 26, 144, 76, 13)
   rect(24, 26, 144, 76, 8)
   center("THE VILLAGE WENT DARK", 32, 8)
-  let x = print("Held", 46, 48, 4)
+  let x = print("Lasted", 46, 48, 4)
   x = print(wave - 1, x + 6, 48, 6)
   print("of 20 waves", x + 6, 48, 4)
   x = print("SCORE", 46, 60, 3)
