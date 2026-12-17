@@ -18,7 +18,11 @@ const hex4 = (n) => '0x' + (n & 0xffff).toString(16).padStart(4, '0')
  */
 export function locate(debug, pc) {
   if (!debug) return null
-  const fn = (debug.functions ?? []).find((f) => pc >= f.addr && pc < f.end) ?? null
+  const functions = debug.functions ?? []
+  const fn = functions.find((f) => pc >= f.addr && pc < f.end) ?? null
+  // A pc outside every known function (a wild jump, say) has no source position; the
+  // nearest earlier statement would be a misleading answer.
+  if (!fn && functions.length > 0) return null
   const lines = debug.lines ?? []
   let lo = 0
   let hi = lines.length - 1
