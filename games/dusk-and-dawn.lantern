@@ -3,8 +3,8 @@ title: Dusk & Dawn
 author: Lantern Launch Team
 desc: Night and day fight over an 8 x 8 board. Trap a line of the other side's discs to turn them to yours, against a friend or a machine that thinks ahead.
 genre: Board game
-poster: 600
-demo: 0:- 70:RIGHT 71:- 74:A 75:- 105:UP 106:- 111:RIGHT 112:- 117:A 118:- 222:RIGHT 223:- 228:RIGHT 229:- 234:A 235:- 343:UP 344:- 349:UP 350:- 355:UP 356:- 361:UP 362:- 367:A 368:- 472:DOWN 473:- 478:DOWN 479:- 484:RIGHT 485:- 490:RIGHT 491:- 496:RIGHT 497:- 502:A 503:- 611:DOWN 612:- 617:DOWN 618:- 623:LEFT 624:- 629:A 630:- 734:UP 735:- 740:UP 741:- 746:UP 747:- 752:LEFT 753:- 758:A 759:- 867:DOWN 868:- 873:DOWN 874:- 879:DOWN 880:- 885:DOWN 886:- 891:DOWN 892:- 897:A 898:- 1006:UP 1007:- 1012:UP 1013:- 1018:UP 1019:- 1024:RIGHT 1025:- 1030:RIGHT 1031:- 1036:A 1037:- 1141:DOWN 1142:- 1147:DOWN 1148:- 1153:DOWN 1154:- 1159:LEFT 1160:- 1165:LEFT 1166:- 1171:LEFT 1172:- 1177:A 1178:- 1286:UP 1287:- 1292:UP 1293:- 1298:RIGHT 1299:- 1304:RIGHT 1305:- 1310:RIGHT 1311:- 1316:RIGHT 1317:- 1322:RIGHT 1323:- 1328:A 1329:- 1437:DOWN 1438:- 1443:DOWN 1444:- 1449:A 1450:- 1558:UP 1559:- 1564:UP 1565:- 1570:RIGHT 1571:- 1576:A 1577:- 1681:DOWN 1682:- 1687:DOWN 1688:- 1693:DOWN 1694:- 1699:DOWN 1700:- 1705:DOWN 1706:- 1711:DOWN 1712:- 1717:LEFT 1718:- 1723:LEFT 1724:- 1729:LEFT 1730:- 1735:LEFT 1736:- 1741:LEFT 1742:- 1747:A 1748:- 1852:UP 1853:- 1858:UP 1859:- 1864:UP 1865:- 1870:A 1871:- 1975:UP 1976:- 1981:UP 1982:- 1987:UP 1988:- 1993:RIGHT 1994:- 1999:RIGHT 2000:- 2005:A 2006:- 2114:DOWN 2115:- 2120:DOWN 2121:- 2126:DOWN 2127:- 2132:DOWN 2133:- 2138:DOWN 2139:- 2144:LEFT 2145:- 2150:A 2151:- 2259:DOWN 2260:- 2265:RIGHT 2266:- 2271:RIGHT 2272:- 2277:RIGHT 2278:- 2283:RIGHT 2284:- 2289:RIGHT 2290:- 2295:RIGHT 2296:- 2301:A 2302:- 2410:UP 2411:- 2416:UP 2417:- 2422:UP 2423:- 2428:UP 2429:- 2434:UP 2435:- 2440:UP 2441:- 2446:LEFT 2447:- 2452:A 2453:- 2569:DOWN 2570:- 2575:DOWN 2576:- 2581:DOWN 2582:- 2587:DOWN 2588:- 2593:DOWN 2594:- 2599:DOWN 2600:- 2605:LEFT 2606:- 2611:LEFT 2612:- 2617:A 2618:- 2726:DOWN 2727:- 2732:RIGHT 2733:- 2738:RIGHT 2739:- 2744:RIGHT 2745:- 2750:A 2751:- 2867:UP 2868:- 2873:UP 2874:- 2879:UP 2880:- 2885:UP 2886:- 2891:LEFT 2892:- 2897:LEFT 2898:- 2903:LEFT 2904:- 2909:LEFT 2910:- 2915:LEFT 2916:- 2921:LEFT 2922:- 2927:A 2928:- 3040:DOWN 3041:- 3046:DOWN 3047:- 3052:DOWN 3053:- 3058:LEFT 3059:- 3064:A 3065:- 3177:UP 3178:- 3183:UP 3184:- 3189:RIGHT 3190:- 3195:RIGHT 3196:- 3201:RIGHT 3202:- 3207:RIGHT 3208:- 3213:A 3214:- 3322:DOWN 3323:- 3328:DOWN 3329:- 3334:LEFT 3335:- 3340:LEFT 3341:- 3346:LEFT 3347:- 3352:LEFT 3353:- 3358:LEFT 3359:- 3364:A 3365:- 3473:UP 3474:- 3479:UP 3480:- 3485:UP 3486:- 3491:UP 3492:- 3497:UP 3498:- 3503:A 3504:- 3608:DOWN 3609:- 3614:RIGHT 3615:- 3620:RIGHT 3621:- 3626:RIGHT 3627:- 3632:RIGHT 3633:- 3638:RIGHT 3639:- 3644:A 3645:-
+poster: 2790
+demo: 0:- 70:RIGHT 71:- 74:A 75:- 105:UP 106:- 111:RIGHT 112:- 117:A 118:- 222:RIGHT 223:- 228:RIGHT 229:- 234:A 235:- 343:UP 344:- 349:UP 350:- 355:UP 356:- 361:UP 362:- 367:A 368:- 472:DOWN 473:- 478:DOWN 479:- 484:RIGHT 485:- 490:RIGHT 491:- 496:RIGHT 497:- 502:A 503:- 611:DOWN 612:- 617:DOWN 618:- 623:LEFT 624:- 629:A 630:- 734:UP 735:- 740:UP 741:- 746:UP 747:- 752:LEFT 753:- 758:A 759:- 867:DOWN 868:- 873:DOWN 874:- 879:DOWN 880:- 885:DOWN 886:- 891:DOWN 892:- 897:A 898:- 1006:UP 1007:- 1012:UP 1013:- 1018:UP 1019:- 1024:RIGHT 1025:- 1030:RIGHT 1031:- 1036:A 1037:- 1141:DOWN 1142:- 1147:DOWN 1148:- 1153:DOWN 1154:- 1159:LEFT 1160:- 1165:LEFT 1166:- 1171:LEFT 1172:- 1177:A 1178:- 1286:UP 1287:- 1292:UP 1293:- 1298:RIGHT 1299:- 1304:RIGHT 1305:- 1310:RIGHT 1311:- 1316:RIGHT 1317:- 1322:RIGHT 1323:- 1328:A 1329:- 1437:DOWN 1438:- 1443:DOWN 1444:- 1449:A 1450:- 1558:UP 1559:- 1564:UP 1565:- 1570:RIGHT 1571:- 1576:A 1577:- 1681:DOWN 1682:- 1687:DOWN 1688:- 1693:DOWN 1694:- 1699:DOWN 1700:- 1705:DOWN 1706:- 1711:DOWN 1712:- 1717:LEFT 1718:- 1723:LEFT 1724:- 1729:LEFT 1730:- 1735:LEFT 1736:- 1741:LEFT 1742:- 1747:A 1748:- 1852:UP 1853:- 1858:UP 1859:- 1864:UP 1865:- 1870:A 1871:- 1975:UP 1976:- 1981:UP 1982:- 1987:UP 1988:- 1993:RIGHT 1994:- 1999:RIGHT 2000:- 2005:A 2006:- 2114:DOWN 2115:- 2120:DOWN 2121:- 2126:DOWN 2127:- 2132:DOWN 2133:- 2138:DOWN 2139:- 2144:LEFT 2145:- 2150:A 2151:- 2259:DOWN 2260:- 2265:RIGHT 2266:- 2271:RIGHT 2272:- 2277:RIGHT 2278:- 2283:RIGHT 2284:- 2289:RIGHT 2290:- 2295:RIGHT 2296:- 2301:A 2302:- 2410:UP 2411:- 2416:UP 2417:- 2422:UP 2423:- 2428:UP 2429:- 2434:UP 2435:- 2440:UP 2441:- 2446:LEFT 2447:- 2452:A 2453:- 2569:DOWN 2570:- 2575:DOWN 2576:- 2581:DOWN 2582:- 2587:DOWN 2588:- 2593:DOWN 2594:- 2599:DOWN 2600:- 2605:LEFT 2606:- 2611:LEFT 2612:- 2617:A 2618:- 2726:DOWN 2727:- 2732:RIGHT 2733:- 2738:RIGHT 2739:- 2744:RIGHT 2745:- 2750:A 2751:- 2871:UP 2872:- 2877:UP 2878:- 2883:UP 2884:- 2889:UP 2890:- 2895:LEFT 2896:- 2901:LEFT 2902:- 2907:LEFT 2908:- 2913:LEFT 2914:- 2919:LEFT 2920:- 2925:LEFT 2926:- 2931:A 2932:- 3044:DOWN 3045:- 3050:DOWN 3051:- 3056:DOWN 3057:- 3062:LEFT 3063:- 3068:A 3069:- 3181:UP 3182:- 3187:UP 3188:- 3193:RIGHT 3194:- 3199:RIGHT 3200:- 3205:RIGHT 3206:- 3211:RIGHT 3212:- 3217:A 3218:- 3326:DOWN 3327:- 3332:DOWN 3333:- 3338:LEFT 3339:- 3344:LEFT 3345:- 3350:LEFT 3351:- 3356:LEFT 3357:- 3362:LEFT 3363:- 3368:A 3369:- 3477:UP 3478:- 3483:UP 3484:- 3489:UP 3490:- 3495:UP 3496:- 3501:UP 3502:- 3507:A 3508:- 3619:DOWN 3620:- 3625:RIGHT 3626:- 3631:RIGHT 3632:- 3637:RIGHT 3638:- 3643:RIGHT 3644:- 3649:RIGHT 3650:- 3655:A 3656:-
 
 == code ==
 // DUSK & DAWN — a disc-flipping board game for two sides of the sky.
@@ -140,7 +140,7 @@ var cpu_mobility = false            // BLAZE: values having moves, and denying t
 var cpu_greedy = false              // GLIMMER: counts discs instead of judging squares
 var nodes = 0
 
-const WORK_PER_FRAME = 340
+const WORK_PER_FRAME = 300
 
 // ---------------------------------------------------------------- game state
 var state = ST_TITLE
@@ -161,6 +161,8 @@ var passed_side = 0
 var anim_wait = 0
 var moves_made = 0
 var count_rows = 8                  // the end-of-game tally counts this many rows
+var pop: int[3]                     // frames left of a score's "pop" when it changes
+var shown: int[3]                   // the count last seen, per side
 
 var hist_turn: byte[NHIST]
 var hist_last: int[NHIST]
@@ -183,6 +185,7 @@ var rep_t: int[4]
 
 // feel
 var shake = 0
+var freeze = 0                      // frames the board holds still after a big moment
 var flash = 0
 var flash_side = 0
 var fade = 0.0                      // 0 = black, 1 = full
@@ -481,6 +484,8 @@ fn new_game() {
   mood = 0.0
   count_rows = 8
   count_discs()
+  shown[DUSK] = n_dusk
+  shown[DAWN] = n_dawn
   music(1)
   start_turn()
 }
@@ -617,6 +622,10 @@ fn update_play() {
     paused = true
     pause_sel = 0
     sfx(26)
+    return
+  }
+  if freeze > 0 {
+    freeze -= 1
     return
   }
   phase_t += 1
@@ -814,6 +823,12 @@ fn update_anims() {
     }
   }
   count_discs()
+  if n_dusk != shown[DUSK] { pop[DUSK] = 8 }
+  if n_dawn != shown[DAWN] { pop[DAWN] = 8 }
+  shown[DUSK] = n_dusk
+  shown[DAWN] = n_dawn
+  if pop[DUSK] > 0 { pop[DUSK] -= 1 }
+  if pop[DAWN] > 0 { pop[DAWN] -= 1 }
   if tick {
     sfx(21 + min(tick_n, 3))
     tick_n += 1
@@ -831,11 +846,13 @@ fn landed(s: int) {
     flash = 8
     flash_side = p
     shake = 8
+    freeze = 7
   } else {
     sfx(20)
     burst(x, y, 6, p, 0.8)
     if flips_this >= 5 {
       shake = 6 + min(flips_this, 10)
+      freeze = 4
       flash = 5
       flash_side = p
       sfx(33)
@@ -924,6 +941,11 @@ fn update_over() {
   if res_winner == DUSK { target = -1.0 }
   if res_winner == DAWN { target = 1.0 }
   mood = lerp(mood, target, 0.03)
+  // the winning side's colours go up like fireworks
+  if res_winner != 0 && state_t >= 16 && state_t < 200 && state_t % 22 == 0 {
+    burst(BX + 12 + rnd(88), BY + 10 + rnd(20) + rnd(2) * 70, 16, res_winner, 1.3)
+    if state_t % 44 == 0 { sfx(21 + rnd(4)) }
+  }
   if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) {
     sfx(31)
     fade_go(ST_TITLE)
@@ -939,10 +961,6 @@ fn update_think() {
     if !think_done && think_t >= cpu_hard { abort_search() }
   }
   if think_done && think_t >= cpu_min {
-    trace(depth_done)
-    trace(nodes)
-    trace(think_t)
-    trace(s_empty[0])
     let s = best_move
     if s < 0 || !legal[s] { s = r_moves[0] }
     place(s)
@@ -1062,6 +1080,13 @@ fn search_step() -> bool {
     let k = sp
     nodes += 1
     if s_empty[k] == 0 {
+      s_ret = final_score(k)
+      s_up = true
+      return false
+    }
+    // a side with no discs left has lost, whatever the depth
+    let total = 64 - s_empty[k]
+    if s_disc[k] == total || s_disc[k] == -total {
       s_ret = final_score(k)
       s_up = true
       return false
@@ -1296,7 +1321,15 @@ fn leaf_eval(k: int) -> int {
   let bb = SB + k * BS
   let e = s_ev[k] + corner_fix(bb)
   let em = s_empty[k]
-  if cpu_mobility { e += mobility(bb, em) * 9 }
+  if cpu_mobility {
+    e += mobility(bb, em) * 9
+    // keeping few discs is good play, but not so few that one move can wipe you out
+    let total = 64 - em
+    let dusk = (total + s_disc[k]) / 2
+    let dawn = total - dusk
+    if dusk < 6 { e -= (6 - dusk) * 45 }
+    if dawn < 6 { e += (6 - dawn) * 45 }
+  }
   if em < 24 { e += s_disc[k] * (24 - em) / 3 }
   if s_side[k] == DUSK { return e }
   return -e
@@ -1697,8 +1730,11 @@ fn draw_side_row(v: int, y: int) {
   let tc = 3
   if v == DAWN { tc = 7 }
   print(side_label(v), PX + 19, y + 7, tc)
-  if v == DUSK { draw_big_num(n, PX + 61, y + 4, 2, 15, 4, 0) }
-  else { draw_big_num(n, PX + 61, y + 4, 2, 6, 7, 0) }
+  let py = y + 4
+  if pop[v] > 4 { py -= 1 }
+  if pop[v] > 0 { draw_big_num(n, PX + 61, py, 2, 5, 5, 0) }
+  else if v == DUSK { draw_big_num(n, PX + 61, py, 2, 15, 4, 0) }
+  else { draw_big_num(n, PX + 61, py, 2, 6, 7, 0) }
 }
 
 fn side_label(v: int) -> str {
@@ -1740,8 +1776,8 @@ fn draw_status(y: int) {
     return
   }
   if phase == PH_PASS {
-    center_in("NO MOVE:", y + 6, 8)
-    if passed_side == DUSK { center_in("DUSK PASSES", y + 16, 4) } else { center_in("DAWN PASSES", y + 16, 4) }
+    if passed_side == DUSK { center_in("DUSK", y + 6, 15) } else { center_in("DAWN", y + 6, 6) }
+    center_in("PASSES", y + 16, 4)
     return
   }
   if phase == PH_END {
@@ -1856,10 +1892,10 @@ fn draw_results() {
   if level < 3 {
     let nm = opp_names[level]
     let x2 = cx - 6 * (len(nm) + 10 + digits(res_wins)) / 2
-    x2 = print("WINS VS ", x2, y + 40, 2)
-    x2 = print(nm, x2, y + 40, 3)
-    x2 = print(": ", x2, y + 40, 2)
-    print(res_wins, x2, y + 40, 4)
+    x2 = print("WINS VS ", x2, y + 40, 3)
+    x2 = print(nm, x2, y + 40, 4)
+    x2 = print(": ", x2, y + 40, 3)
+    print(res_wins, x2, y + 40, 5)
     if res_new_best && (state_t / 10) % 4 != 0 {
       let x3 = cx - 6 * (10 + digits(res_margin)) / 2
       x3 = print("NEW BEST +", x3, y + 51, 6)
