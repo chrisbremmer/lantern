@@ -23,6 +23,8 @@ const RAM_SIZE = 0x10000
 const CODE_MAX = 0x10000
 const SAVE_BYTES = SAVE_SLOTS * 4
 const PALETTE_BYTES = 48
+/** memcpy, memset, len and trace of a string cost one extra cycle per 32 bytes (01-machine.md §2). */
+const BYTES_PER_CYCLE_SHIFT = 5
 
 /** Bytes of each instruction, opcode included; 1 for bytes that are not opcodes. */
 const INSTR_SIZE = new Uint8Array(256).fill(1)
@@ -73,19 +75,18 @@ function copySection(ram, base, size, src) {
   for (let i = 0; i < n; i++) ram[base + i] = src[i]
 }
 
-/** ram[start … end) as a string, one character per byte. */
-function bytesToString(ram, start, end) {
-  let text = ''
-  if (end - start <= 32) {
-    for (let i = start; i < end; i++) text += String.fromCharCode(ram[i])
-    return text
-  }
-  // Long strings in chunks: flat strings, and no argument-count limits.
-  for (let i = start; i < end; i += 4096) {
-    text += String.fromCharCode.apply(null, ram.subarray(i, Math.min(end, i + 4096)))
-  }
-  return text
-}
+// Turning the bytes of a long string into text is the one thing a traced string costs
+// the host, and trace is charged only one cycle per 32 bytes, so it has to be a bulk
+// operation. The platform's decoders are the only ones there are: plain ASCII goes
+// through the UTF-8 decoder (ASCII is the same in both), anything else is widened to
+// 16-bit units and goes through the UTF-16 decoder (one character per byte, like
+// String.fromCharCode, and about twice as fast as calling that in chunks).
+const SHORT_STRING = 32
+const HAS_DECODER = typeof TextDecoder === 'function'
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
+const asciiDecoder = HAS_DECODER ? new TextDecoder('utf-8') : null
+const wideDecoder = HAS_DECODER && LITTLE_ENDIAN ? new TextDecoder('utf-16le') : null
+const wideUnits = wideDecoder === null ? null : new Uint16Array(RAM_SIZE)
 
 function checkSection(rom, name, max) {
   const s = rom[name]
@@ -183,6 +184,10 @@ export class Machine {
 
     this._hostError = null
     this._scratch = null
+    // Extra cycles of the syscall being performed (01-machine.md §2); set by _sys().
+    this._extra = 0
+    // The same RAM four bytes at a time, for scanning strings.
+    this._words = new Uint32Array(this.ram.buffer)
 
     const m = this
     /** Live view of the CPU registers. @type {CpuView} */
@@ -319,8 +324,10 @@ export class Machine {
   // Running
 
   /**
-   * One 1/60 s step: up to 500,000 CPU cycles (ending early when a frame is
-   * presented), then one step of the sound chip. Never throws.
+   * One 1/60 s step: a budget of 500,000 CPU cycles (ending early when a frame is
+   * presented), then one step of the sound chip. Never throws. A costly syscall that
+   * starts inside the budget may overrun it; the next tick starts with a full budget
+   * all the same.
    *
    * While `paused` is true (a breakpoint was hit) tick() does nothing; call resume()
    * or step() first.
@@ -515,9 +522,11 @@ export class Machine {
   /**
    * Execute instructions of the current entry until the budget is used up, the entry
    * returns to the firmware, the machine halts or faults, or a breakpoint is reached.
+   * An instruction starts only while cycles are left; a syscall's extra cycles can take
+   * the count below zero (01-machine.md §3).
    * @param {number} budget cycles available
    * @param {boolean} useBreakpoints
-   * @returns {number} cycles left
+   * @returns {number} cycles left; zero or less when the budget is used up
    */
   _run(budget, useBreakpoints) {
     const code = this._code
@@ -1027,12 +1036,17 @@ export class Machine {
           }
           sp -= a
           this._pc = pc // so a trace listener sees where the call is
+          this._extra = 0
           stack[sp] = this._sys(code[pc + 1], sp)
           if (this._hostError !== null) {
             sp += a
             fault = F_INTERNAL
             break run
           }
+          // 01-machine.md §2: "The extra cycles are added to `cycles` when the SYS
+          // instruction completes." They may take n below zero: the overrun ends the
+          // tick and is not carried into the next one (§3).
+          n -= this._extra
           sp++
           pc += 2
           break
@@ -1159,6 +1173,7 @@ export class Machine {
         // ---- graphics ----
         case 0: // clear(c)
           gpu.clear(a0)
+          this._extra = gpu.cost | 0
           return 0
         case 1: // plot(x, y, c)
           gpu.plot(coord(a0), coord(a1), a2)
@@ -1167,24 +1182,31 @@ export class Machine {
           return gpu.point(coord(a0), coord(a1)) | 0
         case 3: // line(x0, y0, x1, y1, c)
           gpu.line(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
+          this._extra = gpu.cost | 0
           return 0
         case 4: // rect(x, y, w, h, c)
           gpu.rect(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
+          this._extra = gpu.cost | 0
           return 0
         case 5: // fill(x, y, w, h, c)
           gpu.fill(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
+          this._extra = gpu.cost | 0
           return 0
         case 6: // ring(x, y, r, c)
           gpu.ring(coord(a0), coord(a1), coord(a2), s[base + 3])
+          this._extra = gpu.cost | 0
           return 0
         case 7: // disc(x, y, r, c)
           gpu.disc(coord(a0), coord(a1), coord(a2), s[base + 3])
+          this._extra = gpu.cost | 0
           return 0
         case 8: // sprite(n, x, y, flip, w, h)
           gpu.sprite(a0, coord(a1), coord(a2), s[base + 3], s[base + 4], s[base + 5])
+          this._extra = gpu.cost | 0
           return 0
         case 9: // tiles(mx, my, x, y, w, h, mask)
           gpu.tiles(a0, a1, coord(a2), coord(s[base + 3]), s[base + 4], s[base + 5], s[base + 6])
+          this._extra = gpu.cost | 0
           return 0
         case 10: // tile(mx, my)
           return gpu.tile(a0, a1) | 0
@@ -1197,11 +1219,11 @@ export class Machine {
           gpu.flagSet(a0, a1)
           return 0
         case 14: // print_str(v, x, y, c)
-          return gpu.print(this._readString(a0), coord(a1), coord(a2), s[base + 3]) | 0
+          return this._print(this._readString(a0), base)
         case 15: // print_int(v, x, y, c)
-          return gpu.print(String(a0), coord(a1), coord(a2), s[base + 3]) | 0
+          return this._print(String(a0), base)
         case 16: // print_fix(v, x, y, c)
-          return gpu.print(formatFix(a0, 2), coord(a1), coord(a2), s[base + 3]) | 0
+          return this._print(formatFix(a0, 2), base)
         case 17: // camera(x, y)
           gpu.camera(coord(a0), coord(a1))
           return 0
@@ -1297,27 +1319,40 @@ export class Machine {
         case 47: // poke32(addr, v)
           this._write32(a0 & 0xffff, a1)
           return 0
-        case 48: // memcpy(dst, src, n)
-          this._memcpy(a0 & 0xffff, a1 & 0xffff, a2)
+        case 48: { // memcpy(dst, src, n)
+          const n = a2 <= 0 ? 0 : a2 > RAM_SIZE ? RAM_SIZE : a2
+          this._extra = n >> BYTES_PER_CYCLE_SHIFT
+          this._memcpy(a0 & 0xffff, a1 & 0xffff, n)
           return 0
-        case 49: // memset(dst, v, n)
-          this._memset(a0 & 0xffff, a1 & 0xff, a2)
+        }
+        case 49: { // memset(dst, v, n)
+          const n = a2 <= 0 ? 0 : a2 > RAM_SIZE ? RAM_SIZE : a2
+          this._extra = n >> BYTES_PER_CYCLE_SHIFT
+          this._memset(a0 & 0xffff, a1 & 0xff, n)
           return 0
+        }
 
         // ---- system ----
         case 50: // frame()
           return this._read32(REG.FRAME)
         case 51: // trace_int(v)
-          this._trace(String(a0))
+          if (this._traceWanted()) this._trace(String(a0))
           return 0
         case 52: // trace_fix(v)
-          this._trace(formatFix(a0, 4))
+          if (this._traceWanted()) this._trace(formatFix(a0, 4))
           return 0
-        case 53: // trace_str(v)
-          this._trace(this._readString(a0))
+        case 53: { // trace_str(v)
+          const n = a0 === 0 ? 0 : this._stringLength(a0 & 0xffff)
+          this._extra = n >> BYTES_PER_CYCLE_SHIFT
+          // Building the text is the expensive part; skip it when nobody will see it.
+          if (this._traceWanted()) this._trace(this._text(a0 & 0xffff, n))
           return 0
-        case 54: // len(s)
-          return a0 === 0 ? 0 : this._stringLength(a0 & 0xffff)
+        }
+        case 54: { // len(s)
+          const n = a0 === 0 ? 0 : this._stringLength(a0 & 0xffff)
+          this._extra = n >> BYTES_PER_CYCLE_SHIFT
+          return n
+        }
         case 55: // char_at(s, i)
           return a0 === 0 ? 0 : ram[(a0 + a1) & 0xffff]
         case 56: // save(slot, v)
@@ -1332,6 +1367,15 @@ export class Machine {
       this._hostError = err === null || err === undefined ? new Error('unknown error') : err
       return 0
     }
+  }
+
+  /** print(text, x, y, c) with x, y, c at stack[base + 1 …]: 16 extra cycles per character. */
+  _print(text, base) {
+    const s = this._stack
+    const gpu = this.gpu
+    const penX = gpu.print(text, coord(s[base + 1]), coord(s[base + 2]), s[base + 3]) | 0
+    this._extra = gpu.cost | 0
+    return penX
   }
 
   /** Little-endian signed 32-bit read; the address wraps to 16 bits. */
@@ -1359,11 +1403,33 @@ export class Machine {
    * search wraps past the top of memory and gives up after one lap (65,536).
    */
   _stringLength(addr) {
-    const ram = this.ram
-    let end = ram.indexOf(0, addr)
+    let end = this._findZero(addr, RAM_SIZE)
     if (end >= 0) return end - addr
-    end = ram.indexOf(0)
+    end = this._findZero(0, addr)
     return end >= 0 ? RAM_SIZE - addr + end : RAM_SIZE
+  }
+
+  /**
+   * Address of the first zero byte in ram[from … to), or −1.
+   *
+   * len and trace are charged one cycle per 32 bytes, so the scan may not look at
+   * bytes one by one (Uint8Array.indexOf does, at over a nanosecond each): it reads
+   * eight at a time and uses the classic test for "some byte of this word is zero".
+   */
+  _findZero(from, to) {
+    const ram = this.ram
+    let i = from
+    for (; i < to && (i & 7) !== 0; i++) if (ram[i] === 0) return i
+    const words = this._words
+    const stop = (to >> 3) << 1
+    let w = i >> 2
+    for (; w < stop; w += 2) {
+      const lo = words[w]
+      const hi = words[w + 1]
+      if ((((lo - 0x01010101) & ~lo) | ((hi - 0x01010101) & ~hi)) & 0x80808080) break
+    }
+    for (i = w << 2; i < to; i++) if (ram[i] === 0) return i
+    return -1
   }
 
   /**
@@ -1373,17 +1439,55 @@ export class Machine {
   _readString(addr) {
     if (addr === 0) return ''
     addr &= 0xffff
-    const n = this._stringLength(addr)
-    if (n === 0) return ''
-    const ram = this.ram
-    const first = Math.min(n, RAM_SIZE - addr)
-    const text = bytesToString(ram, addr, addr + first)
-    return first < n ? text + bytesToString(ram, 0, n - first) : text
+    return this._text(addr, this._stringLength(addr))
   }
 
+  /** The n bytes at `addr` (0 … 65,535; the range may wrap) as a string, one character per byte. */
+  _text(addr, n) {
+    if (n === 0) return ''
+    const first = Math.min(n, RAM_SIZE - addr)
+    const text = this._bytesToString(addr, addr + first)
+    return first < n ? text + this._bytesToString(0, n - first) : text
+  }
+
+  /** ram[start … end) as a string, one character per byte. */
+  _bytesToString(start, end) {
+    const ram = this.ram
+    const n = end - start
+    if (n <= SHORT_STRING) {
+      let text = ''
+      for (let i = start; i < end; i++) text += String.fromCharCode(ram[i])
+      return text
+    }
+    if (asciiDecoder !== null && this._isAscii(start, end)) return asciiDecoder.decode(ram.subarray(start, end))
+    if (wideDecoder !== null) {
+      wideUnits.set(ram.subarray(start, end))
+      return wideDecoder.decode(wideUnits.subarray(0, n))
+    }
+    // No decoder on this host: in chunks, to stay inside argument-count limits.
+    let text = ''
+    for (let i = start; i < end; i += 4096) {
+      text += String.fromCharCode.apply(null, ram.subarray(i, Math.min(end, i + 4096)))
+    }
+    return text
+  }
+
+  /** True if every byte of ram[from … to) is below 0x80 (read eight bytes at a time). */
+  _isAscii(from, to) {
+    const ram = this.ram
+    let i = from
+    for (; i < to && (i & 7) !== 0; i++) if (ram[i] > 0x7f) return false
+    const words = this._words
+    const stop = (to >> 3) << 1
+    let w = i >> 2
+    for (; w < stop; w += 2) if ((words[w] | words[w + 1]) & 0x80808080) return false
+    for (i = w << 2; i < to; i++) if (ram[i] > 0x7f) return false
+    return true
+  }
+
+  /** Copy n bytes (0 … 65,536) as if through a temporary buffer; addresses wrap. */
   _memcpy(dst, src, n) {
     if (n <= 0) return
-    if (n > RAM_SIZE) n = RAM_SIZE
     const ram = this.ram
     if (dst + n <= RAM_SIZE && src + n <= RAM_SIZE) {
       ram.copyWithin(dst, src, src + n)
@@ -1401,9 +1505,9 @@ export class Machine {
     if (dstHead < n) ram.set(tmp.subarray(dstHead, n), 0)
   }
 
+  /** Fill n bytes (0 … 65,536) with v; the range wraps past the top of memory. */
   _memset(dst, v, n) {
     if (n <= 0) return
-    if (n > RAM_SIZE) n = RAM_SIZE
     const ram = this.ram
     const end = dst + n
     if (end <= RAM_SIZE) {
@@ -1412,6 +1516,11 @@ export class Machine {
       ram.fill(v, dst, RAM_SIZE)
       ram.fill(v, 0, end - RAM_SIZE)
     }
+  }
+
+  /** Will a trace made now reach the log or a listener? If not, its text need not be built. */
+  _traceWanted() {
+    return this.traceLog.length < TRACE_LIMIT || typeof this.onTrace === 'function'
   }
 
   _trace(text) {
