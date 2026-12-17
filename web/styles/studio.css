@@ -31,12 +31,13 @@
   pointer-events: none;
 }
 
-/* The preview never takes the room the tool area needs (568 px with the divider, as
- * MIN_TOOL_WIDTH in studio.js), whatever size was remembered or dragged and however
- * narrow the window became since; it keeps at least the 288 px of its smallest
- * layout. Two classes, so that this wins over the kit's split columns. */
+/* However wide the preview was dragged or remembered (on a bigger window), the tool
+ * area keeps 408 px — the narrowest the tools are laid out for (tests/ui/tool-code/
+ * contract.mjs) — when the window is narrower now; the preview keeps its 288 px
+ * minimum. Without this a remembered 864 px preview left 28 px of editor on a 900 px
+ * window. Two classes, so that this wins over the kit's split columns. */
 .studio > .studio-split {
-  grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--split-size), max(288px, calc(100% - 568px))));
+  grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--split-size), max(288px, calc(100% - 416px))));
 }
 
 .studio-work {

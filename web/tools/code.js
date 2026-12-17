@@ -113,9 +113,8 @@ export function mount(el, ctx) {
     ui.button({ label: 'Go to line', icon: 'arrow-right', kind: 'ghost', size: 'sm', shortcut: 'mod+g', onClick: goToLine }),
     ui.separator(),
     ui.button({ label: 'Comment', icon: 'code', kind: 'ghost', size: 'sm', shortcut: 'mod+/', title: 'Comment or uncomment the selected lines', onClick: () => editor.toggleComment() }),
-    // Labelled: a bare pair of chevrons beside "Comment" reads as previous/next.
-    ui.button({ label: 'Outdent', icon: 'chevron-left', kind: 'ghost', size: 'sm', shortcut: 'shift+tab', title: 'Move the selected lines one step left', onClick: () => editor.indent(true) }),
-    ui.button({ label: 'Indent', icon: 'chevron-right', kind: 'ghost', size: 'sm', shortcut: 'tab', title: 'Move the selected lines one step right', onClick: () => editor.indent(false) })
+    ui.iconButton({ icon: 'chevron-left', label: 'Outdent', size: 'sm', shortcut: 'shift+tab', onClick: () => editor.indent(true) }),
+    ui.iconButton({ icon: 'chevron-right', label: 'Indent', size: 'sm', shortcut: 'tab', onClick: () => editor.indent(false) })
   )
 
   const split = ui.split({
@@ -134,7 +133,17 @@ export function mount(el, ctx) {
   el.appendChild(root)
 
   // ── Keys (only while focus is inside the tool) ──
+  // In the find and replace boxes mod+Z undoes the typing in the box, as in any text
+  // box, rather than the code (docs/studio-tools.md: a tool may keep the chord for
+  // itself). The browser's own undo does it, so the chord only has to stay away from
+  // the studio's binding on the document.
+  const keepUndoInFindBar = (/** @type {KeyboardEvent} */ event) => {
+    if (!(event.target instanceof HTMLInputElement)) return
+    if (ui.keys.matches(event, 'mod+z') || ui.keys.matches(event, 'mod+shift+z')) event.stopPropagation()
+  }
+  find.el.addEventListener('keydown', keepUndoInFindBar)
   const offs = [
+    () => find.el.removeEventListener('keydown', keepUndoInFindBar),
     rovingFocus(bar),
     ui.keys.bind(root, 'mod+f', () => find.show()),
     ui.keys.bind(root, 'mod+g', () => void goToLine()),

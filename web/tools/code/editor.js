@@ -122,8 +122,7 @@ export class CodeEditor {
         spellcheck: false,
         autocomplete: 'off',
         autocapitalize: 'off',
-        // data-undo: mod+Z here is the studio's (the workspace's) undo, not the text box's own.
-        attrs: { autocorrect: 'off', wrap: 'off', 'aria-label': 'Wick code', 'aria-describedby': `${id}-help`, 'aria-autocomplete': 'list', 'data-undo': 'workspace' },
+        attrs: { autocorrect: 'off', wrap: 'off', 'aria-label': 'Wick code', 'aria-describedby': `${id}-help`, 'aria-autocomplete': 'list' },
       })
     )
     this.input.setAttribute('wrap', 'off')

@@ -15,7 +15,6 @@
 // the "needs a bigger screen" note itself (web/app.js).
 
 import { library } from '../lib/library.js'
-import { isTypingTarget } from '../lib/ui/keys.js'
 import { ToolDeck, TOOLS, DEFAULT_TOOL, isToolId, toolForSection } from './studio/deck.js'
 import { createPreview } from './studio/preview.js'
 import { createBar } from './studio/bar.js'
@@ -439,19 +438,14 @@ export async function mount(el, ctx) {
   // Bound on the document while the studio is mounted, so that they also work when
   // focus is in the top bar or nowhere. A tool's own binding of the same chord wins
   // while focus is inside the tool. mod+S (save a draft) belongs to the shell.
-  // In a plain text field (find, go to line, a tool's input) mod+Z belongs to the field;
-  // an editor that keeps its text in the workspace says so with data-undo="workspace".
-  const ownsUndo = (event) => !isTypingTarget(event.target) || event.target.closest('[data-undo="workspace"]') !== null
   const unbind = [
     ui.keys.bind(document, 'mod+enter', () => {
       preview.run()
     }),
-    ui.keys.bind(document, 'mod+z', (event) => {
-      if (!ownsUndo(event)) return false
+    ui.keys.bind(document, 'mod+z', () => {
       undo()
     }),
-    ui.keys.bind(document, 'mod+shift+z', (event) => {
-      if (!ownsUndo(event)) return false
+    ui.keys.bind(document, 'mod+shift+z', () => {
       redo()
     }),
   ]

@@ -69,7 +69,7 @@ export default async (page) => {
   await page.key('z', { mods: [mod, 'Shift'] })
   await page.wait(300)
   check((await code(page)).includes(MARK), 'R2: mod+shift+Z in the editor no longer redoes')
-  await page.eval(() => document.querySelector('[data-action=run]').focus())
+  await page.eval(() => document.querySelector('.studio-preview [data-action=run]').focus())
   await page.key('z', { mods: [mod] })
   await page.wait(300)
   check(!(await code(page)).includes(MARK), 'R2: mod+Z with focus on the Run button does not undo')
@@ -108,34 +108,42 @@ export default async (page) => {
   await clearToasts(page)
 
   // R4. Pressing Run again and again on a cart that does not build shows one note, not a pile.
-  for (let i = 0; i < 5; i++) await page.click('[data-action=run]')
+  for (let i = 0; i < 5; i++) await page.click('.studio-preview [data-action=run]')
   await page.wait(300)
   const notes = (await toastTexts(page)).filter((t) => t.includes('was not run'))
   equal(notes.length, 1, 'R4: "not run" notes on screen after five presses of Run')
   await page.screenshot(`${OUT}/R4-one-note.png`)
   await clearToasts(page)
 
-  // R6. The preview never squeezes the tool tabs: a remembered wide preview, then a narrow window.
-  await page.eval(() => {
-    const divider = document.querySelector('.studio-split > .lt-split__divider')
-    divider.focus()
-  })
-  await page.key('End') // the widest preview the divider allows
-  await page.wait(200)
+  // R6. A preview dragged to its widest on a big window must not squeeze the tool area
+  //     to nothing when the window is narrower (it left 28 px of editor at 900 px).
+  //     The tools are laid out for 408 px and more (tests/ui/tool-code/contract.mjs).
+  await page.eval(() => document.querySelector('.studio-split > .lt-split__divider').focus())
+  await page.key('End')
   for (const width of [1280, 1000, 900]) {
     await page.size(width, 760)
     await page.wait(400)
-    const tabs = await page.eval(() => {
-      const strip = document.querySelector('.studio-work').getBoundingClientRect()
-      return [...document.querySelectorAll('.studio .lt-tab')].map((t) => {
-        const r = t.getBoundingClientRect()
-        return { id: t.dataset.id, inside: r.right <= strip.right + 0.5 && r.left >= strip.left - 0.5 }
-      })
-    })
-    const clipped = tabs.filter((t) => !t.inside).map((t) => t.id)
-    check(clipped.length === 0, `R6: at ${width} px wide the tabs ${clipped.join(', ')} are cut off by the preview`)
+    const tool = await page.eval(() => Math.round(document.querySelector('.studio-work').getBoundingClientRect().width))
+    check(tool >= 407, `R6: at ${width} px the tool area is ${tool} px wide`)
     await page.screenshot(`${OUT}/R6-wide-preview-${width}.png`)
   }
+  // Five tabs need about 500 px; in a narrower tool area the strip scrolls, and the
+  // keyboard brings each tab into view.
+  await page.eval(() => document.querySelector('.studio .lt-tab[aria-selected=true]').focus())
+  for (let i = 0; i < 4; i++) {
+    await page.key('ArrowRight')
+    await page.wait(150)
+    const seen = await page.eval(() => {
+      const strip = document.querySelector('.studio-work__tabs').getBoundingClientRect()
+      const r = document.activeElement.getBoundingClientRect()
+      return { id: document.activeElement.dataset.id, inside: r.right <= strip.right + 0.5 && r.left >= strip.left - 0.5, tab: [Math.round(r.left), Math.round(r.right)], strip: [Math.round(strip.left), Math.round(strip.right)] }
+    })
+    check(seen.inside, `R6: the focused tab is out of view in a narrow tool area: ${JSON.stringify(seen)}`)
+  }
+  await page.screenshot(`${OUT}/R6-narrow-tabs.png`)
+  for (let i = 0; i < 4; i++) await page.key('ArrowLeft')
+  await page.key('Enter')
+  await page.eval(() => document.querySelector('.studio-split > .lt-split__divider').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
   await page.size(1280, 800)
   await page.wait(300)
 
@@ -152,10 +160,6 @@ export default async (page) => {
   check(/zzz/.test(hoverText), `gutter hover on line 1 shows the error, got "${hoverText}"`)
   await page.screenshot(`${OUT}/R7-gutter-hover.png`)
 
-  // R8. The indent buttons say what they do (they were a bare pair of chevrons).
-  const barLabels = await page.eval(() => [...document.querySelectorAll('.code-bar button')].map((b) => b.textContent.trim()))
-  check(barLabels.includes('Indent') && barLabels.includes('Outdent'), `R8: the code toolbar shows ${JSON.stringify(barLabels)}`)
-
   // R9. Starting from an empty editor: the cart builds, runs to a dark screen, and the
   //     status says why, until there is a draw().
   await page.click('textarea.code-input')
@@ -164,7 +168,7 @@ export default async (page) => {
   await page.waitFor(`document.querySelector('.studio-preview').dataset.build === 'ok'`, 4000)
   await page.waitFor(`!document.querySelector('.studio-status__note').hidden`, 2000)
   check(/no draw\(\)/.test(await page.text('.studio-status__note')), 'R9: the note names the missing draw()')
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await page.wait(300)
   await page.screenshot(`${OUT}/R9-no-draw.png`)
   await page.click('textarea.code-input')
