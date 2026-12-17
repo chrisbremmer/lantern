@@ -1,0 +1,2068 @@
+lantern cart v1
+title: Lumen Racer
+author: Lantern Launch Team
+desc: A night drive through lantern country: beat the clock to every checkpoint.
+genre: Racing
+poster: 600
+demo: 0:- 40:A 42:- 60:A
+
+== code ==
+// LUMEN RACER: a night drive through lantern country.
+//
+// The road is a list of segments (curve, height, roadside objects). Each frame the
+// next DRAW_N segment edges are projected (project), the road is filled row by row
+// from near to far with a crest line `maxy` that hides what is behind a hill
+// (draw_road), then objects and traffic are drawn from far to near as scaled
+// "billboards": runs of sprite pixels drawn with fill() at any size (bb_draw).
+//
+// Screens: TITLE -> COUNT -> PLAY -> CLEAR -> COUNT ... -> WIN, or PLAY -> OVER.
+// Units: positions along the road are in segments (fix); lateral position px is in
+// road half-widths (0 centre, +-1 the road edges).
+
+// ---------------------------------------------------------------- projection
+const HOR = 48                 // horizon row on flat ground
+const FOCAL = 96.0
+const CAM_H = 1.0
+const ROAD_W = 1.5             // half width of the road, world units
+const SEG = 0.4                // segment length, world units
+const DRAW_N = 90              // segments drawn ahead
+const RUMBLE = 2               // segments per colour stripe
+const PLAYER_DZ = 3.25         // segments from the camera to the player's car
+const BB_UNIT = 0.01354        // world units per sprite pixel (scale 1 at the car)
+const CAR_Y = 99               // top of the player's car sprite
+
+// ---------------------------------------------------------------- driving
+const MAX_SPEED = 0.75
+const ACCEL = 0.0042
+const BRAKE = 0.016
+const COAST = 0.0018
+const OFF_MAX = 0.32           // top speed on the verge
+const OFF_DRAG = 0.009
+const STEER = 0.034
+const CENTRIFUGAL = 2.3
+const KMH = 320                // speed 1.0 is shown as this many km/h
+
+// ---------------------------------------------------------------- states
+const TITLE = 0
+const COUNT = 1
+const PLAY = 2
+const CLEAR = 3
+const OVER = 4
+const WIN = 5
+
+const SLOT_BEST = 0
+const SLOT_STAGE = 1
+
+// ---------------------------------------------------------------- track
+const MAX_SEG = 2800
+var trk_curve: byte[MAX_SEG]   // curve * 4096 + 128
+var trk_y: fix[MAX_SEG]
+var trk_obj: byte[MAX_SEG]     // low nibble: left object, high nibble: right object
+var trk_len = 0
+var finish_seg = 0
+var cur_y = 0.0
+var scn = 0                    // scenery flags while building
+
+const SC_PINES = 1
+const SC_COTTAGES = 2
+const SC_ROCKS = 4
+const SC_DENSE = 8
+
+const OB_LANTERN = 1
+const OB_PINE = 2
+const OB_COTTAGE = 3
+const OB_ROCK = 4
+const OB_CHEV = 5
+const OB_ARCH = 6
+const OB_FINISH = 7
+
+const MAX_CP = 4
+var cp_seg: int[MAX_CP]
+var cp_time: int[MAX_CP]       // seconds awarded on reaching the previous mark
+var n_cp = 0
+var next_cp = 0
+
+// ---------------------------------------------------------------- billboards
+const NBB = 7
+const BB_BEETLE = 0
+const BB_VAN = 1
+const BB_LANTERN = 2
+const BB_PINE = 3
+const BB_COTTAGE = 4
+const BB_ROCK = 5
+const BB_CHEV = 6
+var bb_sx: int[NBB] = [80, 0, 40, 48, 72, 104, 112]
+var bb_sy: int[NBB] = [0, 24, 24, 24, 24, 24, 0]
+var bb_w: int[NBB] = [32, 40, 8, 24, 32, 24, 16]
+var bb_h: int[NBB] = [24, 32, 40, 40, 18, 14, 16]
+var bb_row0: int[NBB * 3]
+var bb_lw: int[NBB * 3]
+var bb_lh: int[NBB * 3]
+const MAX_ROWS = 330
+const MAX_RUNS = 1150
+var n_runs = 0
+var n_rows = 0
+var rr_start: int[MAX_ROWS + 1]
+var run_x: byte[MAX_RUNS]
+var run_l: byte[MAX_RUNS]
+var run_c: byte[MAX_RUNS]
+
+// colour maps: 0 full colour, 1 dim, 2 silhouette (lights always shine)
+var dim_map: int[16] = [0, 1, 1, 2, 3, 5, 6, 7, 8, 1, 1, 10, 13, 1, 13, 14]
+var sil_map: int[16] = [0, 1, 1, 1, 2, 4, 6, 7, 8, 1, 1, 1, 1, 1, 1, 2]
+
+// ---------------------------------------------------------------- projection buffers
+var ex: fix[DRAW_N + 2]
+var ey: fix[DRAW_N + 2]
+var ew: fix[DRAW_N + 2]        // half road width on screen
+var es: fix[DRAW_N + 2]        // scale (pixels per world unit)
+var eclip: int[DRAW_N + 2]
+var seg_car: int[DRAW_N + 2]   // first traffic car in each drawn segment, -1 none
+
+// ---------------------------------------------------------------- player
+var pos = 0.0                  // camera position, segments
+var px = 0.0
+var pvx = 0.0                  // lateral velocity
+var speed = 0.0
+var steer_dir = 0
+var offroad = false
+var cam_y = 0.0
+var bg_x = 0.0                 // background scroll from curves
+
+// ---------------------------------------------------------------- traffic
+struct Car { z: fix, x: fix, tx: fix, spd: fix, kind: int, col: int, passed: bool, next: int, alive: bool }
+const MAX_CARS = 10
+var cars: Car[MAX_CARS]
+var n_traffic = 4
+var car_cols: int[5] = [9, 13, 14, 10, 2]   // body colours for remap
+var car_hi: int[5] = [8, 12, 15, 11, 3]
+
+// ---------------------------------------------------------------- game
+var state = TITLE
+var state_t = 0
+var stage = 0
+var score = 0
+var best = 0
+var best_stage = 0
+var time_left = 0              // frames
+var passes = 0
+var paused = false
+var new_best = false
+
+// ---------------------------------------------------------------- feel
+var shake = 0
+var freeze = 0
+var flash = 0
+var flash_c = 5
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, c: int }
+const MAX_PARTS = 48
+var parts: Part[MAX_PARTS]
+var part_i = 0
+struct Pop { x: int, y: int, t: int, v: int }
+const MAX_POPS = 4
+var pops: Pop[MAX_POPS]
+var banner_t = 0               // "CHECKPOINT" banner timer
+var bonus_shown = 0
+
+// ---------------------------------------------------------------- helpers
+fn ease_in(t: fix) -> fix { return t * t }
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+fn ease_io(t: fix) -> fix { return t * t * (3.0 - 2.0 * t) }
+
+fn curve_at(i: int) -> fix {
+  return fix(trk_curve[clamp(i, 0, MAX_SEG - 1)] - 128) / 4096
+}
+
+fn hash(i: int) -> int {
+  let h = i * 1103 + 12345
+  h = (h ^ (h >> 7)) * 71
+  return (h >> 3) & 255
+}
+
+// ---------------------------------------------------------------- track building
+fn push_seg(c: fix, y: fix) {
+  if trk_len >= MAX_SEG { return }
+  let i = trk_len
+  trk_curve[i] = clamp(int(c * 4096) + 128, 1, 255)
+  trk_y[i] = y
+  let l = 0
+  let r = 0
+  let h = hash(i)
+  if i % 8 == 0 {
+    l = OB_LANTERN
+    r = OB_LANTERN
+  } else if abs(c) >= 0.0075 && i % 4 == 2 {
+    if c > 0.0 { l = OB_CHEV } else { r = OB_CHEV }
+  } else if scn & SC_COTTAGES != 0 && i % 64 == 36 {
+    if h & 1 == 0 { l = OB_COTTAGE } else { r = OB_COTTAGE }
+  } else if scn & SC_ROCKS != 0 && h % 9 == 0 {
+    if h & 16 == 0 { l = OB_ROCK } else { r = OB_ROCK }
+  } else if scn & SC_PINES != 0 {
+    let every = 6
+    if scn & SC_DENSE != 0 { every = 3 }
+    if h % every == 0 {
+      if h & 32 == 0 { l = OB_PINE } else { r = OB_PINE }
+    }
+  }
+  trk_obj[i] = l | (r << 4)
+  trk_len += 1
+}
+
+// A section of road: the curve eases in over `enter` segments, holds, and eases out
+// over `leave`; the height moves by dy over the whole section, eased in and out.
+fn road(enter: int, hold: int, leave: int, curve: fix, dy: fix) {
+  let y0 = cur_y
+  let total = enter + hold + leave
+  for n in 0..total {
+    let c = curve
+    if n < enter { c = curve * ease_in(fix(n) / enter) }
+    else if n >= enter + hold { c = curve * ease_out(1.0 - fix(n - enter - hold) / leave) }
+    push_seg(c, y0 + dy * ease_io(fix(n) / total))
+  }
+  cur_y = y0 + dy
+}
+
+// Mark the current end of the road as a checkpoint (or the finish, if last).
+fn mark(finish: bool) {
+  let i = trk_len - 1
+  if n_cp < MAX_CP {
+    cp_seg[n_cp] = i
+    n_cp += 1
+  }
+  if finish {
+    trk_obj[i] = OB_FINISH
+    finish_seg = i
+  } else {
+    trk_obj[i] = OB_ARCH
+  }
+}
+
+fn start_track() {
+  trk_len = 0
+  cur_y = 0.0
+  n_cp = 0
+  next_cp = 0
+}
+
+fn end_track() {
+  scn = SC_PINES
+  road(0, DRAW_N + 40, 0, 0.0, 0.0)
+}
+
+// Stage 1, Meadow Lane: gentle bends, low hills, cottages.
+fn build_stage1() {
+  start_track()
+  scn = SC_PINES | SC_COTTAGES
+  road(0, 60, 0, 0.0, 0.0)
+  road(30, 60, 30, 0.004, 1.5)
+  road(20, 40, 20, 0.0, -1.5)
+  road(30, 70, 30, -0.006, 0.0)
+  road(20, 60, 20, 0.0, 3.0)
+  mark(false)
+  road(30, 80, 30, 0.007, -2.0)
+  road(20, 40, 20, -0.004, 0.0)
+  road(20, 60, 20, 0.0, -1.0)
+  road(30, 60, 30, -0.008, 2.0)
+  road(10, 30, 10, 0.0, 0.0)
+  mark(false)
+  scn = SC_PINES | SC_DENSE
+  road(30, 50, 30, 0.006, 0.0)
+  road(30, 50, 30, -0.006, 2.0)
+  road(30, 60, 30, 0.008, -3.0)
+  road(20, 40, 20, 0.0, 0.0)
+  mark(false)
+  scn = SC_PINES | SC_COTTAGES
+  road(30, 90, 30, -0.007, 1.0)
+  road(20, 50, 20, 0.0, -2.0)
+  road(30, 70, 30, 0.009, 0.0)
+  road(20, 80, 20, 0.0, 1.0)
+  mark(true)
+  end_track()
+}
+
+// Stage 2, Moonlit Hills: big crests that hide the road beyond them.
+fn build_stage2() {
+  start_track()
+  scn = SC_PINES
+  road(0, 50, 0, 0.0, 0.0)
+  road(30, 40, 30, 0.0, 6.0)
+  road(30, 40, 30, 0.005, -7.0)
+  road(30, 60, 30, -0.008, 4.0)
+  road(20, 40, 20, 0.0, -3.0)
+  mark(false)
+  scn = SC_PINES | SC_DENSE
+  road(30, 50, 30, 0.009, 7.0)
+  road(20, 30, 20, 0.0, -6.0)
+  road(30, 60, 30, -0.010, 3.0)
+  road(20, 40, 20, 0.006, -4.0)
+  mark(false)
+  scn = SC_PINES | SC_ROCKS
+  road(20, 30, 20, 0.0, 8.0)
+  road(30, 40, 30, -0.009, -8.0)
+  road(30, 40, 30, 0.011, 5.0)
+  road(20, 30, 20, 0.0, -5.0)
+  road(30, 50, 30, -0.007, 2.0)
+  mark(false)
+  scn = SC_PINES | SC_COTTAGES
+  road(30, 50, 30, 0.010, -2.0)
+  road(20, 40, 20, 0.0, 6.0)
+  road(30, 50, 30, -0.012, -6.0)
+  road(20, 60, 20, 0.0, 0.0)
+  mark(true)
+  end_track()
+}
+
+// Stage 3, Cinder Pass: hairpins and S-bends among the rocks; brake or lose the road.
+fn build_stage3() {
+  start_track()
+  scn = SC_ROCKS
+  road(0, 50, 0, 0.0, 0.0)
+  road(20, 40, 20, 0.012, 2.0)
+  road(20, 40, 20, -0.014, 2.0)
+  road(20, 30, 20, 0.0, -2.0)
+  road(30, 50, 30, 0.016, 3.0)
+  mark(false)
+  scn = SC_ROCKS | SC_PINES
+  road(20, 30, 20, -0.012, -3.0)
+  road(20, 30, 20, 0.012, 0.0)
+  road(20, 30, 20, -0.014, 4.0)
+  road(20, 50, 20, 0.0, -4.0)
+  road(30, 40, 30, 0.018, 2.0)
+  mark(false)
+  scn = SC_ROCKS
+  road(20, 40, 20, -0.010, 5.0)
+  road(10, 20, 10, 0.0, -5.0)
+  road(20, 30, 20, 0.015, 0.0)
+  road(20, 30, 20, -0.015, 3.0)
+  road(20, 40, 20, 0.0, -3.0)
+  mark(false)
+  scn = SC_ROCKS | SC_PINES | SC_DENSE
+  road(30, 40, 30, -0.018, 2.0)
+  road(20, 30, 20, 0.012, -2.0)
+  road(20, 30, 20, -0.012, 0.0)
+  road(20, 90, 20, 0.0, 0.0)
+  mark(true)
+  end_track()
+}
+
+fn build_stage(s: int) {
+  if s == 0 { build_stage1() }
+  else if s == 1 { build_stage2() }
+  else { build_stage3() }
+  // seconds per leg: the distance at a pace a little under top speed
+  let pace = 34 + s * 2
+  let prev = 0
+  for j in 0..n_cp {
+    cp_time[j] = (cp_seg[j] - prev) / pace + 1
+    prev = cp_seg[j]
+  }
+}
+
+// ---------------------------------------------------------------- billboards
+fn sheet_px(x: int, y: int) -> int {
+  let b = peek(0x3000 + y * 64 + (x >> 1))
+  if x & 1 == 0 { return b & 15 }
+  return b >> 4
+}
+
+var cnt: int[16]
+
+// The colour of a 2^l x 2^l block of billboard pixels: a light (5-8) if the block has
+// one, so lanterns and tail lights survive shrinking; otherwise the most common
+// colour, or transparent if most of the block is.
+fn mip_px(sx: int, sy: int, l: int) -> int {
+  let n = 1 << l
+  if l == 0 { return sheet_px(sx, sy) }
+  for c in 0..16 { cnt[c] = 0 }
+  for y in 0..n {
+    for x in 0..n { cnt[sheet_px(sx + x, sy + y)] += 1 }
+  }
+  for c in 5..9 { if cnt[c] > 0 { return c } }
+  if cnt[0] * 2 > n * n { return 0 }
+  let bestc = 0
+  let bestn = 0
+  for c in 1..16 {
+    if cnt[c] > bestn { bestn = cnt[c]; bestc = c }
+  }
+  return bestc
+}
+
+// Turn each billboard's pixels into horizontal runs of one colour, row by row, at
+// full, half and quarter resolution (mip levels 0, 1, 2).
+fn build_runs() {
+  let nr = 0
+  let nrow = 0
+  for b in 0..NBB {
+    for l in 0..3 {
+      let id = b * 3 + l
+      bb_row0[id] = nrow
+      let w = bb_w[b] >> l
+      let h = bb_h[b] >> l
+      bb_lw[id] = w
+      bb_lh[id] = h
+      for y in 0..h {
+        if nrow < MAX_ROWS {
+          rr_start[nrow] = nr
+          nrow += 1
+        }
+        let x = 0
+        let prev = 0
+        let x0 = 0
+        while x <= w {
+          let c = 0
+          if x < w { c = mip_px(bb_sx[b] + (x << l), bb_sy[b] + (y << l), l) }
+          if c != prev {
+            if prev != 0 && nr < MAX_RUNS {
+              run_x[nr] = x0
+              run_l[nr] = x - x0
+              run_c[nr] = prev
+              nr += 1
+            }
+            x0 = x
+            prev = c
+          }
+          x += 1
+        }
+      }
+    }
+  }
+  rr_start[nrow] = nr
+  n_runs = nr
+  n_rows = nrow
+}
+
+// Draw billboard b scaled by s (screen pixels per sprite pixel), bottom centre at
+// (cx, by). Small billboards use the half or quarter resolution runs.
+fn bb_draw(b: int, cx: fix, by: fix, s: fix, flip: bool) {
+  let full_w = fix(bb_w[b]) * s
+  let left = cx - full_w / 2
+  let top = by - fix(bb_h[b]) * s
+  if left > 192.0 || left + full_w < 0.0 || top > 128.0 || by < 0.0 { return }
+  let l = 0
+  if s < 0.4 { l = 2 } else if s < 0.8 { l = 1 }
+  let id = b * 3 + l
+  let w = bb_lw[id]
+  let h = bb_lh[id]
+  s = s * (1 << l)
+  let row0 = bb_row0[id]
+  let yf = top
+  let y0 = int(yf)
+  for r in 0..h {
+    yf += s
+    let y1 = int(yf)
+    if y1 > y0 {
+      if y1 > 0 && y0 < 128 {
+        let e = rr_start[row0 + r + 1]
+        for k in rr_start[row0 + r]..e {
+          let rx = run_x[k]
+          let rl = run_l[k]
+          if flip { rx = w - rx - rl }
+          let xa = int(left + fix(rx) * s)
+          let xb = int(left + fix(rx + rl) * s)
+          if xb > xa { fill(xa, y0, xb - xa, y1 - y0, run_c[k]) }
+        }
+      }
+      y0 = y1
+    }
+  }
+}
+
+// Colour level for distance k: 0 full, 1 dim, 2 silhouette.
+fn light_level(k: int) -> int {
+  if k > 52 { return 2 }
+  if k > 26 { return 1 }
+  return 0
+}
+
+fn set_light(level: int) {
+  remap()
+  if level == 1 {
+    for c in 1..16 { remap(c, dim_map[c]) }
+  } else if level == 2 {
+    for c in 1..16 { remap(c, sil_map[c]) }
+  }
+}
+
+// ---------------------------------------------------------------- road
+fn project() {
+  let base = int(pos)
+  let frac = pos - fix(base)
+  cam_y = trk_y[base] + (trk_y[base + 1] - trk_y[base]) * frac + CAM_H
+  let cam_x = px * ROAD_W
+  let x = 0.0
+  let dx = -curve_at(base) * frac
+  for k in 1..DRAW_N + 2 {
+    let i = base + k
+    let z = (fix(k) - frac) * SEG
+    if z < 0.15 { z = 0.15 }
+    let sc = FOCAL / z
+    ex[k] = 96 + (x - cam_x) * sc
+    ey[k] = HOR + (cam_y - trk_y[i]) * sc
+    ew[k] = ROAD_W * sc
+    es[k] = sc
+    x += dx
+    dx += curve_at(i)
+  }
+}
+
+var g_a = 13                   // grass colours of this stage
+var g_b = 1
+
+fn draw_road() {
+  let base = int(pos)
+  let maxy = 128
+  for k in 1..DRAW_N + 1 {
+    eclip[k] = maxy
+    let yn = ey[k]
+    let yf = ey[k + 1]
+    let rt = ceil(yf)
+    if rt < 0 { rt = 0 }
+    if rt < maxy && yn - yf > 0.01 {
+      let i = base + k
+      let stripe = (i / RUMBLE) & 1
+      let inv = 1.0 / (yn - yf)
+      let xs = (ex[k] - ex[k + 1]) * inv
+      let ws = (ew[k] - ew[k + 1]) * inv
+      let t0 = fix(rt) - yf
+      let x = ex[k + 1] + xs * t0
+      let w = ew[k + 1] + ws * t0
+      let grass = g_a
+      let road = 2
+      let rum = 8
+      if stripe == 1 { grass = g_b; rum = 4 }
+      let lit = i % 8 == 0 || i % 8 == 1
+      let beam = 0
+      if k <= 7 { beam = 2 } else if k <= 13 { beam = 1 }
+      let o = trk_obj[i] & 15
+      let line = o == OB_ARCH || o == OB_FINISH
+      for r in rt..maxy {
+        fill(0, r, 192, 1, grass)
+        let rw = w + w / 6
+        fill(x - rw, r, rw * 2, 1, rum)
+        fill(x - w, r, w * 2, 1, road)
+        if lit {
+          fill(x - w, r, w / 3, 1, 3)
+          fill(x + w - w / 3, r, w / 3, 1, 3)
+        }
+        if beam > 0 {
+          let bw = w / 2
+          if beam == 1 { bw = w / 3 }
+          let bl = max(96 - bw, x - w)
+          let br = min(96 + bw, x + w)
+          if br > bl { fill(bl, r, br - bl, 1, 3) }
+        }
+        if stripe == 0 {
+          let lw = w / 28 + 0.5
+          fill(x - w / 3 - lw, r, lw * 2, 1, 4)
+          fill(x + w / 3 - lw, r, lw * 2, 1, 4)
+        }
+        if line {
+          if o == OB_FINISH {
+            let sq = w / 4
+            for q in 0..8 {
+              if (q + r) & 1 == 0 { fill(x - w + sq * q, r, sq, 1, 5) }
+            }
+          } else {
+            fill(x - w, r, w * 2, 1, 6)
+          }
+        }
+        x += xs
+        w += ws
+      }
+      maxy = rt
+    }
+  }
+}
+
+// ---------------------------------------------------------------- objects
+fn obj_offset(o: int, i: int) -> fix {
+  if o == OB_LANTERN { return 1.32 }
+  if o == OB_CHEV { return 1.5 }
+  if o == OB_ROCK { return 1.75 + fix(hash(i) & 3) * 0.2 }
+  if o == OB_PINE { return 1.9 + fix(hash(i + 7) & 7) * 0.35 }
+  if o == OB_COTTAGE { return 3.4 }
+  return 1.3
+}
+
+fn obj_bb(o: int) -> int {
+  if o == OB_LANTERN { return BB_LANTERN }
+  if o == OB_PINE { return BB_PINE }
+  if o == OB_COTTAGE { return BB_COTTAGE }
+  if o == OB_ROCK { return BB_ROCK }
+  return BB_CHEV
+}
+
+fn obj_mult(o: int) -> fix {
+  if o == OB_LANTERN { return 1.6 }
+  if o == OB_PINE { return 3.0 }
+  if o == OB_COTTAGE { return 3.0 }
+  if o == OB_ROCK { return 2.2 }
+  return 2.2
+}
+
+fn draw_obj(o: int, side: int, k: int, i: int) {
+  let sc = es[k]
+  let off = obj_offset(o, i) * fix(side)
+  let cx = ex[k] + off * ROAD_W * sc
+  let s = sc * BB_UNIT * obj_mult(o)
+  let flip = false
+  if o == OB_CHEV { flip = side > 0 }
+  else if o == OB_LANTERN { flip = side < 0 }
+  else if o == OB_PINE || o == OB_COTTAGE { flip = hash(i) & 2 == 0 }
+  bb_draw(obj_bb(o), cx, ey[k], s, flip)
+  if o == OB_LANTERN && k < 60 {
+    // a halo around the paper lantern
+    let lx = cx + fix(side) * -1.5 * s
+    if flip { lx = cx + 1.5 * s }
+    else { lx = cx - 1.5 * s }
+    let ly = ey[k] - 33.0 * s
+    let r = int(4.0 * s)
+    if r >= 2 { ring(lx, ly, r, 7) }
+  }
+}
+
+fn draw_arch(k: int, finish: bool) {
+  let sc = es[k]
+  let half = ROAD_W * 1.25 * sc
+  let xl = ex[k] - half
+  let xr = ex[k] + half
+  let pw = max(1, int(0.06 * sc))
+  let ph = 1.5 * sc
+  let top = ey[k] - ph
+  fill(xl - pw, top, pw * 2, ph, 10)
+  fill(xr - pw, top, pw * 2, ph, 10)
+  let bh = max(1, int(0.22 * sc))
+  if finish {
+    let n = 12
+    let sq = (xr - xl) / n
+    for q in 0..n {
+      let c = 5
+      if q & 1 == 1 { c = 1 }
+      fill(xl + sq * q, top, sq + 1, bh, c)
+      let c2 = 1
+      if q & 1 == 1 { c2 = 5 }
+      fill(xl + sq * q, top + bh, sq + 1, bh, c2)
+    }
+  } else {
+    fill(xl - pw, top, xr - xl + pw * 2, bh, 9)
+    fill(xl - pw, top + bh, xr - xl + pw * 2, max(1, bh / 3), 1)
+    let n = 6
+    let gap = (xr - xl) / n
+    let r = int(0.07 * sc)
+    for q in 0..n + 1 {
+      let lx = xl + gap * q
+      if r >= 1 {
+        disc(lx, top + bh + r * 2, r, 7)
+        disc(lx, top + bh + r * 2, r / 2, 6)
+      } else {
+        plot(lx, top + bh + 1, 6)
+      }
+    }
+  }
+}
+
+fn draw_car(c: ref Car, k: int) {
+  let t = c.z - fix(int(c.z))
+  let sc = lerp(es[k], es[k + 1], t)
+  let gx = lerp(ex[k], ex[k + 1], t) + c.x * ROAD_W * sc
+  let gy = lerp(ey[k], ey[k + 1], t)
+  let s = sc * BB_UNIT
+  let lvl = light_level(k)
+  remap()
+  let body = car_cols[c.col]
+  let hi = car_hi[c.col]
+  let b = BB_BEETLE
+  if c.kind == 1 { b = BB_VAN }
+  let src_body = 9
+  let src_hi = 8
+  if c.kind == 1 { src_body = 10; src_hi = 11 }
+  if lvl == 0 {
+    remap(src_body, body)
+    remap(src_hi, hi)
+  } else {
+    let m = 0
+    for q in 1..16 {
+      if lvl == 1 { m = dim_map[q] } else { m = sil_map[q] }
+      remap(q, m)
+    }
+    if lvl == 1 { remap(src_body, dim_map[body]); remap(src_hi, dim_map[hi]) }
+    else { remap(src_body, 1); remap(src_hi, 1) }
+  }
+  if c.kind == 0 { remap(8, hi) }
+  bb_draw(b, gx, gy, s, false)
+  // tail lights stay visible far into the dark
+  if s < 0.35 {
+    let lw = max(1, int(s * 3))
+    let tx = s * 12.0
+    let ty = gy - s * 10.0
+    fill(gx - tx - fix(lw), ty, lw, lw, 8)
+    fill(gx + tx, ty, lw, lw, 8)
+  }
+}
+
+fn draw_objects() {
+  let base = int(pos)
+  // link cars into the segments they are in
+  for k in 0..DRAW_N + 2 { seg_car[k] = -1 }
+  for n in 0..MAX_CARS {
+    let c = &cars[n]
+    if c.alive {
+      let k = int(c.z) - base
+      if k >= 1 && k <= DRAW_N {
+        c.next = seg_car[k]
+        seg_car[k] = n
+      }
+    }
+  }
+  let lvl = -1
+  for k in DRAW_N..0 step -1 {
+    let i = base + k
+    let o = trk_obj[i]
+    let n = seg_car[k]
+    if o != 0 || n >= 0 {
+      let l = light_level(k)
+      if l != lvl {
+        set_light(l)
+        lvl = l
+      }
+      clip(0, 0, 192, eclip[k])
+      let ol = o & 15
+      let orr = o >> 4
+      if ol == OB_ARCH || ol == OB_FINISH {
+        remap()
+        draw_arch(k, ol == OB_FINISH)
+        lvl = -1
+      } else {
+        if ol != 0 { draw_obj(ol, -1, k, i) }
+        if orr != 0 { draw_obj(orr, 1, k, i) }
+      }
+      while n >= 0 {
+        draw_car(&cars[n], k)
+        lvl = -1
+        n = cars[n].next
+      }
+    }
+  }
+  remap()
+  clip()
+}
+
+// ---------------------------------------------------------------- traffic
+fn spawn_car(c: ref Car, z: fix) {
+  c.alive = true
+  c.z = z
+  let lane = rnd(3) - 1
+  c.x = fix(lane) * 0.62
+  c.tx = c.x
+  c.spd = 0.26 + rndf() * 0.2 + fix(stage) * 0.03
+  c.kind = 0
+  if rnd(3) == 0 { c.kind = 1; c.spd -= 0.06 }
+  c.col = rnd(5)
+  c.passed = false
+}
+
+fn reset_traffic() {
+  for n in 0..MAX_CARS { cars[n].alive = false }
+  for n in 0..n_traffic {
+    spawn_car(&cars[n], pos + 30.0 + fix(n) * 40.0 + fix(rnd(20)))
+  }
+}
+
+fn update_traffic() {
+  let pz = pos + PLAYER_DZ
+  for n in 0..MAX_CARS {
+    let c = &cars[n]
+    if c.alive {
+      c.z += c.spd
+      // drift to the target lane; now and then pick a new one
+      if rnd(240) == 0 && stage > 0 { c.tx = fix(rnd(3) - 1) * 0.62 }
+      c.x += (c.tx - c.x) * 0.03
+      // curves push traffic too, a little
+      if c.z < pz - 6.0 {
+        spawn_car(c, pos + fix(DRAW_N - 4 - rnd(10)))
+      } else if c.z > pos + fix(DRAW_N + 60) {
+        spawn_car(c, pos + fix(DRAW_N - 4 - rnd(10)))
+      }
+      if c.z >= fix(finish_seg + 20) { c.alive = false }
+      // passing and bumping
+      let dz = c.z - pz
+      if !c.passed && dz < -1.0 && state == PLAY {
+        c.passed = true
+        passes += 1
+        score += 50
+        add_pop(50)
+        play(SFX_PASS, 3)
+      }
+      if dz > -0.6 && dz < 1.1 && abs(c.x - px) < 0.3 && state == PLAY {
+        bump_car(c)
+      }
+    }
+  }
+}
+
+fn bump_car(c: ref Car) {
+  let pz = pos + PLAYER_DZ
+  if c.z > pz {
+    speed = min(speed, c.spd * 0.7)
+    pos = c.z - 1.15 - PLAYER_DZ
+  } else {
+    c.z = pz - 1.0
+  }
+  if px < c.x { pvx = -0.05 } else { pvx = 0.05 }
+  shake = 10
+  flash = 3
+  flash_c = 8
+  sparks(96, 112, 10, 7)
+  play(SFX_BUMP, 3)
+}
+
+// ---------------------------------------------------------------- particles
+fn sparks(x: int, y: int, n: int, c: int) {
+  for q in 0..n {
+    let p = &parts[part_i]
+    part_i = (part_i + 1) % MAX_PARTS
+    let a = 0.5 + rndf() * 0.5
+    let v = 0.8 + rndf() * 1.8
+    p.x = fix(x)
+    p.y = fix(y)
+    p.vx = cos(a) * v
+    p.vy = sin(a) * v - 0.8
+    p.life = 14 + rnd(12)
+    p.c = c
+    if rnd(3) == 0 { p.c = 6 }
+  }
+}
+
+fn dust(x: int, y: int, c: int) {
+  let p = &parts[part_i]
+  part_i = (part_i + 1) % MAX_PARTS
+  p.x = fix(x) + rndf() * 4.0
+  p.y = fix(y)
+  p.vx = (rndf() - 0.5) * 1.2
+  p.vy = -0.6 - rndf() * 0.8
+  p.life = 10 + rnd(8)
+  p.c = c
+}
+
+fn update_parts() {
+  for q in 0..MAX_PARTS {
+    let p = &parts[q]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += 0.12
+    }
+  }
+}
+
+fn draw_parts() {
+  for q in 0..MAX_PARTS {
+    let p = &parts[q]
+    if p.life > 0 {
+      if p.life > 6 { fill(p.x, p.y, 2, 2, p.c) } else { plot(p.x, p.y, p.c) }
+    }
+  }
+}
+
+fn add_pop(v: int) {
+  for q in 0..MAX_POPS {
+    let p = &pops[q]
+    if p.t <= 0 {
+      p.x = 96 + rnd(30) - 15
+      p.y = CAR_Y - 6
+      p.t = 40
+      p.v = v
+      return
+    }
+  }
+}
+
+// ---------------------------------------------------------------- sound ids
+const SFX_PASS = 20
+const SFX_BUMP = 21
+const SFX_CRASH = 22
+const SFX_CHECK = 23
+const SFX_BEEP = 24
+const SFX_GO = 25
+const SFX_TICK = 26
+const SFX_START = 27
+const SFX_OVER = 28
+const SFX_WIN = 29
+
+// ---------------------------------------------------------------- player
+fn drive(ai: bool) {
+  let ratio = speed / MAX_SPEED
+  let gas = held(BTN_A)
+  let brk = held(BTN_B)
+  let dir = 0
+  if held(BTN_LEFT) { dir -= 1 }
+  if held(BTN_RIGHT) { dir += 1 }
+  if ai {
+    gas = true
+    brk = false
+    dir = 0
+    let seg = int(pos + PLAYER_DZ) + 12
+    let want = -curve_at(seg) * 30.0
+    if px < want - 0.1 { dir = 1 } else if px > want + 0.1 { dir = -1 }
+    if speed > 0.45 { gas = false }
+  }
+  if state != PLAY && !ai { gas = false; dir = 0 }
+  steer_dir = dir
+
+  if gas { speed += ACCEL * (1.0 - ratio * 0.55) }
+  else if brk { speed -= BRAKE }
+  else { speed -= COAST }
+  offroad = abs(px) > 1.08
+  if offroad && speed > OFF_MAX { speed -= OFF_DRAG }
+  speed = clamp(speed, 0.0, MAX_SPEED)
+  ratio = speed / MAX_SPEED
+
+  let grip = min(1.0, ratio * 2.0)
+  pvx = lerp(pvx, fix(dir) * STEER * grip, 0.3)
+  px += pvx
+  let seg = int(pos + PLAYER_DZ)
+  px -= curve_at(seg) * ratio * ratio * CENTRIFUGAL
+  px = clamp(px, -2.3, 2.3)
+  bg_x += curve_at(seg) * speed * 60.0
+
+  let before = int(pos)
+  pos += speed
+  if state == PLAY || ai { score += int(pos) - before }
+  if offroad && speed > 0.05 && frame() % 3 == 0 {
+    dust(80 + rnd(32), CAR_Y + 20, g_a)
+  }
+}
+
+fn check_roadside() {
+  let seg = int(pos + PLAYER_DZ)
+  for d in 0..2 {
+    let i = seg + d
+    let o = trk_obj[i]
+    for side in 0..2 {
+      let ob = o & 15
+      let sg = -1
+      if side == 1 { ob = o >> 4; sg = 1 }
+      if ob != 0 && ob != OB_ARCH && ob != OB_FINISH && ob != OB_COTTAGE {
+        let ox = obj_offset(ob, i) * fix(sg)
+        let hw = 0.16
+        if ob == OB_PINE { hw = 0.22 }
+        if ob == OB_ROCK { hw = 0.3 }
+        if abs(px - ox) < hw && speed > 0.08 {
+          crash(sg)
+          return
+        }
+      }
+    }
+  }
+}
+
+fn crash(side: int) {
+  speed = speed * 0.15
+  px = px - fix(side) * 0.25
+  pvx = -fix(side) * 0.04
+  freeze = 8
+  shake = 18
+  flash = 4
+  flash_c = 7
+  sparks(96 + side * 20, 108, 16, 7)
+  play(SFX_CRASH, 3)
+}
+
+// ---------------------------------------------------------------- states
+fn go(s: int) {
+  state = s
+  state_t = 0
+}
+
+fn start_stage(s: int) {
+  stage = s
+  build_stage(s)
+  pos = 0.0
+  px = -0.33
+  pvx = 0.0
+  speed = 0.0
+  bg_x = 0.0
+  n_traffic = 4 + s * 2
+  reset_traffic()
+  if s == 0 { g_a = 13; g_b = 1 }
+  else if s == 1 { g_a = 2; g_b = 1 }
+  else { g_a = 10; g_b = 1 }
+  time_left += cp_time[0] * 60
+  next_cp = 0
+  go(COUNT)
+}
+
+fn new_game() {
+  score = 0
+  passes = 0
+  time_left = 0
+  new_best = false
+  start_stage(0)
+}
+
+fn finish_run(won: bool) {
+  if won {
+    score += time_left / 60 * 100
+  }
+  let reached = stage + 1
+  if won { reached = 4 }
+  if reached > best_stage {
+    best_stage = reached
+    save(SLOT_STAGE, best_stage)
+  }
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  if won { go(WIN); play(SFX_WIN, 3) } else { go(OVER); play(SFX_OVER, 3) }
+}
+
+fn init() {
+  best = load(SLOT_BEST)
+  best_stage = load(SLOT_STAGE)
+  build_runs()
+  capture_digits()
+  build_bg()
+  build_stage(0)
+  n_traffic = 5
+  reset_traffic()
+  pos = 0.0
+  px = 0.0
+}
+
+fn update() {
+  state_t += 1
+  if flash > 0 { flash -= 1 }
+  if state == PLAY && pressed(BTN_START) { paused = !paused }
+  if paused { return }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  update_parts()
+  for q in 0..MAX_POPS { if pops[q].t > 0 { pops[q].t -= 1; pops[q].y -= 1 } }
+  if banner_t > 0 { banner_t -= 1 }
+
+  if state == TITLE {
+    drive(true)
+    update_traffic()
+    if pos > fix(finish_seg - 20) { pos = 0.0; reset_traffic() }
+    if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+      srand(frame())
+      play(SFX_START, 3)
+      new_game()
+    }
+  } else if state == COUNT {
+    drive(false)
+    update_traffic()
+    if state_t % 40 == 0 && state_t < 160 { play(SFX_BEEP, 3) }
+    if state_t == 160 {
+      play(SFX_GO, 3)
+      go(PLAY)
+    }
+  } else if state == PLAY {
+    drive(false)
+    update_traffic()
+    check_roadside()
+    time_left -= 1
+    if time_left < 600 && time_left > 0 && time_left % 60 == 0 { play(SFX_TICK, 3) }
+    let pz = int(pos + PLAYER_DZ)
+    if next_cp < n_cp && pz >= cp_seg[next_cp] {
+      next_cp += 1
+      if next_cp >= n_cp {
+        go(CLEAR)
+        play(SFX_CHECK, 3)
+        flash = 6
+        flash_c = 6
+      } else {
+        time_left += cp_time[next_cp] * 60
+        bonus_shown = cp_time[next_cp]
+        banner_t = 100
+        flash = 6
+        flash_c = 6
+        play(SFX_CHECK, 3)
+      }
+    }
+    if time_left <= 0 && state == PLAY {
+      time_left = 0
+      go(OVER)
+      play(SFX_OVER, 3)
+    }
+  } else if state == CLEAR {
+    // coast through the finish, then the next stage
+    speed = max(0.2, speed - 0.004)
+    pos += speed
+    px = lerp(px, 0.0, 0.03)
+    update_traffic()
+    if state_t == 150 {
+      if stage >= 2 { finish_run(true) } else { start_stage(stage + 1) }
+    }
+  } else if state == OVER {
+    if state_t == 1 { finish_run(false) }
+    speed = max(0.0, speed - 0.006)
+    pos += speed
+    update_traffic()
+    if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) { go_title() }
+  } else if state == WIN {
+    speed = max(0.0, speed - 0.004)
+    pos += speed
+    if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) { go_title() }
+  }
+}
+
+fn go_title() {
+  build_stage(0)
+  pos = 0.0
+  px = 0.0
+  speed = 0.3
+  stage = 0
+  n_traffic = 5
+  reset_traffic()
+  g_a = 13
+  g_b = 1
+  go(TITLE)
+}
+
+// ---------------------------------------------------------------- background
+var mtn: byte[128]
+var hill: byte[128]
+const N_STARS = 40
+var star_x: byte[N_STARS]
+var star_y: byte[N_STARS]
+
+fn build_bg() {
+  let h = 10
+  for i in 0..128 {
+    h = clamp(h + rnd(5) - 2, 4, 22)
+    mtn[i] = h
+  }
+  h = 4
+  for i in 0..128 {
+    h = clamp(h + rnd(3) - 1, 1, 9)
+    hill[i] = h
+  }
+  for i in 0..N_STARS {
+    star_x[i] = rnd(256)
+    star_y[i] = 2 + rnd(HOR - 8)
+  }
+}
+
+fn draw_bg() {
+  clear(0)
+  let off = int(bg_x)
+  for i in 0..N_STARS {
+    let sx = (star_x[i] - off / 4) & 255
+    if sx < 192 {
+      let c = 2
+      if i % 5 == 0 { c = 4 }
+      plot(sx, star_y[i], c)
+    }
+  }
+  // moon
+  let mx = (150 - off / 6) & 255
+  if mx < 210 {
+    disc(mx - 8, 16, 7, 4)
+    disc(mx - 6, 14, 6, 5)
+    plot(mx - 9, 18, 4)
+  }
+  fill(0, HOR - 6, 192, 6, 1)
+  // far mountains (2-pixel columns)
+  let o2 = off / 2
+  for c in 0..96 {
+    let h = mtn[(c + o2) & 127]
+    fill(c * 2, HOR - h, 2, h, 1)
+  }
+  for c in 0..96 {
+    let h = hill[(c + off) & 127]
+    fill(c * 2, HOR - h, 2, h, 2)
+  }
+  fill(0, HOR, 192, 128 - HOR, g_b)
+}
+
+// ---------------------------------------------------------------- big digits and HUD
+var dig_rows: byte[80]         // 10 digits x 8 rows, bit per column
+
+fn capture_digits() {
+  clear(0)
+  print("0123456789", 0, 0, 1)
+  for d in 0..10 {
+    for y in 0..8 {
+      let bits = 0
+      for x in 0..6 {
+        if point(d * 6 + x, y) != 0 { bits |= 1 << x }
+      }
+      dig_rows[d * 8 + y] = bits
+    }
+  }
+  clear(0)
+}
+
+fn big_digit(d: int, x: int, y: int, sz: int, c: int) {
+  for r in 0..8 {
+    let bits = dig_rows[d * 8 + r]
+    if bits != 0 {
+      for q in 0..6 {
+        if bits & (1 << q) != 0 { fill(x + q * sz, y + r * sz, sz, sz, c) }
+      }
+    }
+  }
+}
+
+fn big_number(n: int, x: int, y: int, sz: int, c: int, shadow: int) {
+  let dg = 1
+  let t = n
+  while t >= 10 { t = t / 10; dg += 1 }
+  let w = dg * 6 * sz
+  let px0 = x - w / 2
+  for q in 0..dg {
+    let p = 1
+    for z in 0..dg - 1 - q { p *= 10 }
+    let d = (n / p) % 10
+    if shadow >= 0 { big_digit(d, px0 + q * 6 * sz + 1, y + 1, sz, shadow) }
+    big_digit(d, px0 + q * 6 * sz, y, sz, c)
+  }
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 { n = n / 10; d += 1 }
+  return d
+}
+
+fn print_right(n: int, xr: int, y: int, c: int) {
+  print(n, xr - 6 * digits(n), y, c)
+}
+
+fn print_c(s: str, y: int, c: int) {
+  print(s, (192 - 6 * len(s)) / 2, y, c)
+}
+
+fn print_cs(s: str, y: int, c: int, sh: int) {
+  let x = (192 - 6 * len(s)) / 2
+  print(s, x + 1, y + 1, sh)
+  print(s, x, y, c)
+}
+
+fn draw_hud() {
+  // score, top left
+  print("SCORE", 3, 2, 3)
+  print(score, 3, 10, 5)
+  // time, top centre
+  print("TIME", 84, 2, 3)
+  let secs = (time_left + 59) / 60
+  let tc = 6
+  if secs <= 10 && (time_left / 15) % 2 == 0 { tc = 8 }
+  big_number(secs, 96, 10, 2, tc, 1)
+  // stage and progress, top right
+  print("STAGE", 152, 2, 3)
+  print(stage + 1, 184, 2, 5)
+  let bx = 140
+  let bw = 48
+  fill(bx, 12, bw, 3, 1)
+  let prog = int(pos + PLAYER_DZ) * bw / max(1, finish_seg)
+  fill(bx, 12, clamp(prog, 0, bw), 3, 6)
+  for j in 0..n_cp {
+    let cx = bx + cp_seg[j] * bw / max(1, finish_seg)
+    fill(cx - 1, 11, 1, 5, 5)
+  }
+  // speed, bottom left
+  let kmh = int(speed * KMH)
+  print_right(kmh, 30, 118, 5)
+  print("KM/H", 32, 118, 3)
+}
+
+fn draw_player() {
+  let bob = 0
+  if offroad && speed > 0.05 { bob = frame() % 2 }
+  else if speed > 0.6 && frame() % 6 == 0 { bob = 1 }
+  let sx = 76
+  // shadow under the car
+  fill(sx + 2, CAR_Y + 21, 36, 2, 0)
+  if steer_dir == 0 {
+    sprite(0, sx, CAR_Y + bob, 0, 5, 3)
+  } else if steer_dir > 0 {
+    sprite(5, sx, CAR_Y + bob, 0, 5, 3)
+  } else {
+    sprite(5, sx, CAR_Y + bob, 1, 5, 3)
+  }
+  // brake lights flare
+  if held(BTN_B) && state == PLAY {
+    fill(sx + 5, CAR_Y + 12 + bob, 10, 2, 5)
+    fill(sx + 25, CAR_Y + 12 + bob, 10, 2, 5)
+  }
+}
+
+fn draw_world() {
+  let sx = 0
+  let sy = 0
+  if shake > 0 {
+    let a = shake / 4 + 1
+    sx = rnd(a * 2 + 1) - a
+    sy = rnd(a * 2 + 1) - a
+  }
+  camera(sx, sy)
+  draw_bg()
+  project()
+  draw_road()
+  draw_objects()
+  if state != TITLE { draw_player() }
+  draw_parts()
+  camera()
+}
+
+fn draw() {
+  if shake > 0 { shake -= 1 }
+  draw_world()
+  if state == TITLE {
+    draw_title()
+  } else {
+    draw_hud()
+    for q in 0..MAX_POPS {
+      let p = &pops[q]
+      if p.t > 0 {
+        let x = print("+", p.x, p.y, 6)
+        print(p.v, x, p.y, 6)
+      }
+    }
+    if state == COUNT { draw_count() }
+    if state == PLAY && banner_t > 0 { draw_banner() }
+    if state == CLEAR { draw_clear() }
+    if state == OVER { draw_over() }
+    if state == WIN { draw_win() }
+    if paused {
+      fill(60, 54, 72, 20, 1)
+      rect(60, 54, 72, 20, 3)
+      print_c("PAUSED", 61, 5)
+    }
+  }
+  apply_flash()
+}
+
+fn draw_count() {
+  let n = 3 - state_t / 40
+  if n >= 1 {
+    big_number(n, 96, 40, 4, 6, 1)
+  }
+  // start lights
+  for q in 0..3 {
+    let on = state_t / 40 > q
+    let c = 1
+    if on { c = 8 }
+    if state_t >= 120 { c = 12 }
+    disc(80 + q * 16, 30, 5, 1)
+    disc(80 + q * 16, 30, 4, c)
+  }
+  if stage == 0 { print_cs("MEADOW LANE", 80, 5, 1) }
+  else if stage == 1 { print_cs("MOONLIT HILLS", 80, 5, 1) }
+  else { print_cs("CINDER PASS", 80, 5, 1) }
+}
+
+fn draw_banner() {
+  let y = 34
+  if banner_t > 90 { y = 34 - (banner_t - 90) * 3 }
+  print_cs("CHECKPOINT", y, 6, 1)
+  let x = print("+", 80, y + 10, 5)
+  x = print(bonus_shown, x, y + 10, 5)
+  print(" SEC", x, y + 10, 5)
+}
+
+fn draw_clear() {
+  if stage >= 2 { print_cs("FINISH!", 36, 6, 1) }
+  else { print_cs("STAGE CLEAR", 36, 6, 1) }
+  let x = print("TIME LEFT ", 56, 50, 4)
+  print((time_left + 59) / 60, x, 50, 5)
+}
+
+fn draw_over() {
+  fill(0, 36, 192, 44, 0)
+  print_cs("OUT OF TIME", 42, 8, 1)
+  let x = print("SCORE ", 60, 56, 4)
+  print(score, x, 56, 5)
+  if new_best && (state_t / 20) % 2 == 0 { print_c("NEW BEST!", 66, 6) }
+}
+
+fn draw_win() {
+  fill(0, 30, 192, 56, 0)
+  print_cs("YOU MADE IT HOME!", 36, 6, 1)
+  let x = print("SCORE ", 60, 52, 4)
+  print(score, x, 52, 5)
+  if new_best && (state_t / 20) % 2 == 0 { print_c("NEW BEST!", 64, 6) }
+}
+
+fn draw_title() {
+  print_cs("LUMEN RACER", 20, 6, 1)
+  print_c("A GAS  B BRAKE  <> STEER", 90, 4)
+  let x = print("BEST ", 60, 102, 3)
+  print(best, x, 102, 5)
+  if (state_t / 30) % 2 == 0 { print_c("PRESS A", 112, 5) }
+}
+
+// ---------------------------------------------------------------- palette
+fn apply_flash() {
+  if flash > 0 {
+    palette()
+    let t = fix(flash) / 8
+    let r = peek(0x7100 + flash_c * 3)
+    let g = peek(0x7100 + flash_c * 3 + 1)
+    let b = peek(0x7100 + flash_c * 3 + 2)
+    for i in 0..16 {
+      let a = 0x7100 + i * 3
+      palette(i, int(lerp(fix(peek(a)), fix(r), t)), int(lerp(fix(peek(a + 1)), fix(g), t)), int(lerp(fix(peek(a + 2)), fix(b), t)))
+    }
+  } else {
+    palette()
+  }
+}
+== sprites ==
+; Lumen Racer sprites. Billboards are scaled by the code from runs of these pixels.
+; player car, straight
+# 0 5x3
+........................................
+........................................
+...........111111111111111111...........
+..........14555555555555555541..........
+.........14dddddddddddddddddd41.........
+........14dddddddddddddddddddd41........
+.......14dedddddddddddddddddded41.......
+......14dedddddddddddddddddddded41......
+.....14dedddddddddddddddddddddded41.....
+..111444444444444444444444444444444111..
+.14333333333333333333333333333333333341.
+1431111111111111111111111111111111111341
+1431877777777777777777777777777777781341
+1431766666666666666666666666666666671341
+1431877777777777777777777777777777781341
+1431111111111111111111111111111111111341
+1332222222222222222222222222222222222331
+1322222222222221444444441222222222222231
+1122222222222221444444441222222222222211
+.11111111111111111111111111111111111111.
+..1212121......................1212121..
+..1212121......................1212121..
+..1111111......................1111111..
+........................................
+; player car, steering right (mirror for left)
+# 5 5x3
+........................................
+........................................
+.............111111111111111111.........
+............14555555555555555541........
+...........14dddddddddddddddddd41.......
+..........14dddddddddddddddddddd41......
+.........14dedddddddddddddddddded41.....
+........14dedddddddddddddddddddded41....
+.......14dedddddddddddddddddddddded41...
+...111444444444444444444444444444444111.
+..14333333333333333333333333333333333341
+1431111111111111111111111111111111111341
+1431877777777777777777777777777777781341
+1431766666666666666666666666666666671341
+1431877777777777777777777777777777781341
+1431111111111111111111111111111111111341
+1332222222222222222222222222222222222331
+1322222222222221444444441222222222222231
+1122222222222221444444441222222222222211
+.11111111111111111111111111111111111111.
+..1212121......................1212121..
+..1212121......................1212121..
+..1111111......................1111111..
+........................................
+; traffic: beetle (wine; remapped for variety)
+# 10 4x3
+................................
+................................
+................................
+..........111111111111..........
+........1189999999999811........
+.......189999999999999981.......
+......18911111111111111981......
+.....1891222222222222221981.....
+....189122222222222222221981....
+...18911111111111111111111981...
+..1899999999999999999999999981..
+.189999999999999999999999999981.
+.189111199999999999999991111981.
+18916771999999999999999917761981
+18917661999999999999999916671981
+18991111999999999999999911119981
+18999999999111111111199999999981
+19999999999144444444199999999991
+11999999999144444444199999999911
+.111111111111111111111111111111.
+..121211................112121..
+..121211................112121..
+..111111................111111..
+................................
+; traffic: van (bark)
+# 48 5x4
+........................................
+.....111111111111111111111111111111.....
+....1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1....
+....1baaaaaaaaaaaaaaaaaaaaaaaaaaaab1....
+....1ba11111111111111111111111111ab1....
+....1ba12222222222222222222222221ab1....
+....1ba12222222222222222222222221ab1....
+....1ba12222222222222222222222221ab1....
+....1ba11111111111111111111111111ab1....
+....1baaaaaaaaaaaaaaaaaaaaaaaaaaaab1....
+....1baaaaaaaaaaaaa11aaaaaaaaaaaaab1....
+....1baaaaaaaaaaaaa11aaaaaaaaaaaaab1....
+....1baaaaaaaaaaaaa11aaaaaaaaaaaaab1....
+....1baaaaaaaaaaaaa11aaaaaaaaaaaaab1....
+....1baaaaaaaaaaaaa11aaaaaaaaaaaaab1....
+....1b111baaaaaaaaa11aaaaaaaaab111b1....
+....1b186baaaaaaaaa11aaaaaaaaab681b1....
+....1b187baaaaaaaaa11aaaaaaaaab781b1....
+....1b187baaaaaaaaa11aaaaaaaaab781b1....
+....1b111baaaaaaaaa11aaaaaaaaab111b1....
+....1baaaaaaaaaaaaa11aaaaaaaaaaaaab1....
+....1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1....
+....12222222222222222222222222222221....
+....12222222222144444444122222222221....
+....12222222222144444444122222222221....
+....11111111111111111111111111111111....
+.....1212121................1212121.....
+.....1212121................1212121.....
+.....1111111................1111111.....
+........................................
+........................................
+........................................
+; roadside lantern post (hook arm, paper lantern)
+# 53 1x5
+..1111..
+.1ab111.
+1a.....1
+1a..11.1
+...1771.
+..176671
+..165561
+..165561
+..176671
+...1771.
+....11..
+........
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1a......
+1ab.....
+1aab....
+1aaab...
+111111..
+........
+; pine tree
+# 54 3x5
+........................
+........................
+........................
+........................
+........................
+........................
+........................
+........................
+........................
+........................
+...........11...........
+..........1dd1..........
+..........1dd1..........
+.........1dddc1.........
+.........1dddd1.........
+........1ddddcc1........
+........1dddddd1........
+.......1ddddddcc1.......
+......11ddddddd111......
+.......1dddddddc1.......
+......1ddddddddcc1......
+.....1ddddddddddd11.....
+....11dddddddddddcc1....
+.....1ddddddddddddd1....
+....1ddddddddddddddc1...
+...1ddddddddddddddddc1..
+..11dddddddddddddddd111.
+...1ddddddddddddddddc1..
+..1ddddddddddddddddddc1.
+.1dddddddddddddddddddcc1
+.111dddddddddddddddd111.
+...1ddddddddddddddddd1..
+..1dddddddddddddddddddc1
+.1ddddddddddddddddddddcc
+11ddddddddddddddddddddd1
+.1111ddddddddddddddd1111
+.....11111ab11111111....
+..........ab............
+..........ab............
+.........1ab1...........
+; cottage with lit windows
+# 57 4x3
+................................
+...........11111111111111.......
+..........1999999999999991......
+.........199999999999999991.....
+........19999999999999999991....
+.......1999999999999999999991...
+......199999999999999999999991..
+.....11111111111111111111111111.
+......1aaaaaaaaaaaaaaaaaaaaaa1..
+......1ab111baaaaaaaab111baaa1..
+......1ab167baaaaaaaab176baaa1..
+......1ab176baaaaaaaab167baaa1..
+......1ab111baaa111aab111baaa1..
+......1abbbbbaaa1671abbbbbaaa1..
+......1aaaaaaaaa1761aaaaaaaaa1..
+......1aaaaaaaaa1671aaaaaaaaa1..
+......1aaaaaaaaa1761aaaaaaaaa1..
+......111111111111111111111111..
+................................
+................................
+................................
+................................
+................................
+................................
+; rock
+# 61 3x2
+........................
+........................
+.........111111.........
+.......11344331.........
+......1334433321111.....
+.....133333322213341....
+....13333332222233321...
+...133332222222223321...
+..1332222222222222221...
+..13222222222222222221..
+.132222222222222222221..
+.122222222222222222211..
+.112222222222222221111..
+..111111111111111111....
+........................
+........................
+; curve sign: arrows point right (mirror for left)
+# 14 2x2
+1111111111111111
+1666666666666661
+1661166116611661
+1666116611661161
+1666611661166111
+1666116611661161
+1661166116611661
+1666666666666661
+1111111111111111
+.......1a1......
+.......1a1......
+.......1a1......
+.......1a1......
+.......1a1......
+.......1a1......
+......1aab1.....
+== instruments ==
+; N: wave attack decay sustain release vibrato vibspeed sweep
+; 0 lead (pulse 25%), 1 bass (triangle), 2 kick, 3 snare, 4 hat
+0: wave=1 attack=1 decay=6 sustain=8 release=6 vibrato=2 vibspeed=5
+1: wave=3 decay=8 sustain=5 release=2
+2: wave=5 decay=5 release=1 sweep=-48
+3: wave=5 decay=9 release=2
+4: wave=5 decay=2 release=1
+; 5 pass blip, 6 bump, 7 crash, 8 chime, 9 beep, 10 tick, 11 start, 12 engine, 13 fall, 14 skid
+5: wave=1 decay=4 release=2 sweep=14
+6: wave=4 decay=10 release=3 sweep=-12
+7: wave=5 decay=30 release=10 sweep=-6
+8: wave=2 decay=6 sustain=6 release=4
+9: wave=2 decay=8 sustain=8 release=2
+10: wave=0 decay=3 release=1
+11: wave=3 decay=4 sustain=8 release=4 vibrato=8 vibspeed=8
+12: wave=4 decay=2 sustain=9 release=1 vibrato=5 vibspeed=14
+13: wave=3 decay=10 sustain=6 release=6
+14: wave=5 decay=3 sustain=5 release=2
+; 15 arpeggio sparkle for the song's second half
+15: wave=2 decay=4 sustain=3 release=3
+== patterns ==
+; # N speed=S, then rows: NOTE INSTRUMENT VOLUME
+; lead Am
+# 0 speed=7
+E-5 0 a
+...
+...
+A-4 0 a
+...
+C-5 0 a
+...
+E-5 0 a
+...
+...
+D-5 0 a
+...
+C-5 0 a
+...
+B-4 0 a
+...
+; lead F
+# 1 speed=7
+C-5 0 a
+...
+...
+A-4 0 a
+...
+F-4 0 a
+...
+A-4 0 a
+...
+C-5 0 a
+...
+F-5 0 a
+...
+A-5 0 a
+...
+G-5 0 a
+; lead C
+# 2 speed=7
+E-5 0 a
+...
+...
+G-5 0 a
+...
+E-5 0 a
+...
+C-5 0 a
+...
+...
+D-5 0 a
+...
+E-5 0 a
+...
+G-4 0 a
+...
+; lead G
+# 3 speed=7
+D-5 0 a
+...
+...
+B-4 0 a
+...
+G-4 0 a
+...
+B-4 0 a
+...
+D-5 0 a
+...
+G-5 0 a
+...
+...
+off
+...
+; lead Am, high
+# 4 speed=7
+A-5 0 a
+...
+G-5 0 a
+...
+E-5 0 a
+...
+...
+C-5 0 a
+...
+E-5 0 a
+...
+A-5 0 a
+...
+B-5 0 a
+...
+C-6 0 a
+; lead F, high
+# 5 speed=7
+C-6 0 a
+...
+...
+A-5 0 a
+...
+F-5 0 a
+...
+C-5 0 a
+...
+F-5 0 a
+...
+A-5 0 a
+...
+G-5 0 a
+...
+F-5 0 a
+; lead G, high
+# 6 speed=7
+G-5 0 a
+...
+...
+D-5 0 a
+...
+B-4 0 a
+...
+D-5 0 a
+...
+G-5 0 a
+...
+B-5 0 a
+...
+A-5 0 a
+...
+G-5 0 a
+; lead E (turnaround)
+# 7 speed=7
+G#5 0 a
+...
+...
+E-5 0 a
+...
+B-4 0 a
+...
+E-5 0 a
+...
+G#5 0 a
+...
+B-5 0 a
+...
+...
+off
+...
+; bass Am
+# 8 speed=7
+A-2 1 c
+...
+A-3 1 c
+...
+A-2 1 c
+...
+A-3 1 c
+...
+A-2 1 c
+...
+A-3 1 c
+...
+A-2 1 c
+...
+A-3 1 c
+...
+; bass F
+# 9 speed=7
+F-2 1 c
+...
+F-3 1 c
+...
+F-2 1 c
+...
+F-3 1 c
+...
+F-2 1 c
+...
+F-3 1 c
+...
+F-2 1 c
+...
+F-3 1 c
+...
+; bass C
+# 10 speed=7
+C-3 1 c
+...
+C-4 1 c
+...
+C-3 1 c
+...
+C-4 1 c
+...
+C-3 1 c
+...
+C-4 1 c
+...
+C-3 1 c
+...
+C-4 1 c
+...
+; bass G
+# 11 speed=7
+G-2 1 c
+...
+G-3 1 c
+...
+G-2 1 c
+...
+G-3 1 c
+...
+G-2 1 c
+...
+G-3 1 c
+...
+G-2 1 c
+...
+G-3 1 c
+...
+; bass E
+# 12 speed=7
+E-2 1 c
+...
+E-3 1 c
+...
+E-2 1 c
+...
+E-3 1 c
+...
+E-2 1 c
+...
+E-3 1 c
+...
+E-2 1 c
+...
+E-3 1 c
+...
+; drums
+# 13 speed=7
+C-3 2 f
+...
+C-7 4 6
+...
+C-6 3 c
+...
+C-7 4 6
+...
+C-3 2 f
+...
+C-7 4 9
+C-3 2 f
+C-6 3 c
+...
+C-7 4 6
+...
+; drums, fill
+# 14 speed=7
+C-3 2 f
+...
+C-7 4 6
+...
+C-6 3 c
+...
+C-7 4 6
+...
+C-3 2 f
+...
+C-6 3 c
+...
+C-6 3 c
+C-6 3 c
+C-6 3 c
+C-6 3 c
+; pass a car
+# 20 speed=2
+E-5 5 a
+B-5 5 a
+off
+; bump a car
+# 21 speed=4
+D-3 6 f
+A#2 6 d
+; crash into the roadside
+# 22 speed=24
+C-4 7 f
+; checkpoint
+# 23 speed=4
+C-5 8 c
+E-5 8 c
+G-5 8 c
+C-6 8 d
+off
+; countdown beep
+# 24 speed=12
+A-4 9 c
+; go
+# 25 speed=30
+A-5 9 e
+; clock warning tick
+# 26 speed=3
+E-6 a 8
+off
+; start
+# 27 speed=3
+C-4 b c
+E-4 b c
+G-4 b c
+C-5 b c
+E-5 b c
+G-5 b d
+off
+; out of time
+# 28 speed=10
+G-4 d d
+E-4 d d
+C-4 d d
+G-3 d d
+off
+; win
+# 29 speed=6
+C-5 8 d
+E-5 8 d
+G-5 8 d
+C-6 8 e
+...
+G-5 8 d
+C-6 8 f
+...
+...
+off
+; skid
+# 30 speed=3
+C-8 e 6
+C-8 e 5
+off
+; engine band 0
+# 32 speed=6
+C-2 c 5
+; engine band 1
+# 33 speed=6
+E-2 c 5
+; engine band 2
+# 34 speed=6
+G-2 c 5
+; engine band 3
+# 35 speed=6
+A#2 c 5
+; engine band 4
+# 36 speed=6
+D-3 c 5
+; engine band 5
+# 37 speed=6
+F-3 c 5
+; engine band 6
+# 38 speed=6
+A-3 c 5
+; engine band 7
+# 39 speed=6
+C-4 c 5
+== order ==
+; Am F C G | Am F G E   (lead, bass, drums, --)
+00 08 13 --
+01 09 13 --
+02 10 13 --
+03 11 14 --
+04 08 13 --
+05 09 13 --
+06 11 13 --
+07 12 14 --
+== songs ==
+0: start=0 end=7 loop=0
