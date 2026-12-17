@@ -373,10 +373,36 @@ export async function mount(el, ctx) {
     }, 0)
   }
 
+  /**
+   * "#studio-<slug>" when the workspace already holds that game with edits keeps the
+   * edits (a reload must not lose them), which left no way back to the game as the
+   * library has it. Say which copy is on screen, and offer to start over.
+   * @param {string} slug
+   */
+  function offerStartOver(slug) {
+    if (gone || workspace.slug !== slug || !workspace.dirty) return
+    ui.toast(`Your edited copy of “${displayTitle(workspace.cart)}”`, 'info', {
+      duration: 8000,
+      action: { label: 'Start over', onClick: () => void startOver(slug) },
+    })
+  }
+
+  /** Put the library's copy of the game back in the workspace, after asking. */
+  async function startOver(slug) {
+    if (gone || workspace.slug !== slug) return
+    const game = await fetchGame(slug)
+    if (gone || workspace.slug !== slug) return
+    if (!game.ok) return void ui.toast(`${game.message} The studio is still showing your copy.`, 'error')
+    if (!(await askBeforeReplacing(`“${game.title}” from the library`)) || gone) return
+    const loaded = putGame(slug, game.text)
+    ui.toast(loaded.ok ? `Started over from the library’s “${game.title}”` : loaded.message, loaded.ok ? 'ok' : 'error')
+  }
+
   let slugRequest = 0
   /** Open a library game in the studio that is already on screen. */
   async function openSlug(slug) {
-    if (!slug || gone || workspace.slug === slug) return
+    if (!slug || gone) return
+    if (workspace.slug === slug) return offerStartOver(slug)
     const request = ++slugRequest
     const stale = () => gone || request !== slugRequest
     const refuse = (message) => {
@@ -463,6 +489,7 @@ export async function mount(el, ctx) {
     settleRoute()
   }
   if (pendingSlug) openSlug(pendingSlug)
+  else if (firstSlug) offerStartOver(firstSlug)
 
   return {
     unmount() {

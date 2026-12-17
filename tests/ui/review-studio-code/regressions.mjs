@@ -3,7 +3,7 @@
 //
 //   node scripts/browser.js run tests/ui/review-studio-code/regressions.mjs
 
-import { openStudio, studioState, modKey, dialogOpen, dialogButton, dialogsGone, clearToasts, paste, check, equal } from '../studio/helpers.mjs'
+import { openStudio, studioState, modKey, dialogOpen, dialogButton, dialogsGone, clearToasts, paste, check, equal, reloadStudio } from '../studio/helpers.mjs'
 
 const OUT = 'out/ui/review-studio-code'
 const MARK = '// REVIEW EDIT'
@@ -175,4 +175,26 @@ export default async (page) => {
   await page.type(null, 'fn draw() {\nclear(2)')
   await page.waitFor(`document.querySelector('.studio-status__note').hidden`, 3000)
   await page.screenshot(`${OUT}/R9-with-draw.png`)
+
+  // R10. An edited library game could never be had back as the library has it:
+  //      #studio-<slug> keeps the edits (rightly, for a reload) and said nothing.
+  await page.goto('#studio-hello-lantern')
+  await dialogOpen(page, 'Replace your cart?')
+  await dialogButton(page, 'Replace it')
+  await dialogsGone(page)
+  await page.waitFor(`window.lantern.workspace.slug === 'hello-lantern'`, 4000)
+  const original = await code(page)
+  await addMark(page, mod)
+  await reloadStudio(page)
+  await page.waitFor(`[...document.querySelectorAll('.lt-toast')].some((t) => t.textContent.includes('Start over'))`, 4000)
+  check((await code(page)).includes(MARK), 'R10: the reload kept the edit')
+  await page.wait(400) // the toast fades in
+  await page.screenshot(`${OUT}/R10-start-over-offer.png`)
+  await page.click('.lt-toast .lt-toast__action')
+  await dialogOpen(page, 'Replace your cart?')
+  await dialogButton(page, 'Replace it')
+  await dialogsGone(page)
+  await page.waitFor(`!window.lantern.workspace.dirty`, 4000)
+  equal(await code(page), original, 'R10: Start over brings back the library\'s code')
+  equal((await studioState(page)).slug, 'hello-lantern', 'R10: and it is still the library game')
 }
