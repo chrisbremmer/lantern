@@ -71,29 +71,34 @@ function conversionHint(from, to) {
   return ''
 }
 
+/** Edit distance where swapping two neighbouring letters counts as one edit. */
 function editDistance(a, b) {
-  const prev = new Array(b.length + 1)
+  let prev2 = null
+  let prev = new Array(b.length + 1)
   for (let j = 0; j <= b.length; j++) prev[j] = j
   for (let i = 1; i <= a.length; i++) {
-    let diag = prev[0]
-    prev[0] = i
+    const row = new Array(b.length + 1)
+    row[0] = i
     for (let j = 1; j <= b.length; j++) {
-      const tmp = prev[j]
-      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1))
-      diag = tmp
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      let d = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, prev2[j - 2] + 1)
+      row[j] = d
     }
+    prev2 = prev
+    prev = row
   }
   return prev[b.length]
 }
 
 /** The candidate closest to `name`, if one is close enough to be a likely typo. */
 function closest(name, candidates) {
-  const limit = name.length <= 2 ? 0 : name.length <= 5 ? 1 : 2
+  const limit = name.length <= 2 ? 0 : name.length <= 4 ? 1 : 2
   let best = null
   let bestDistance = limit + 1
   const lower = name.toLowerCase()
   for (const cand of candidates) {
-    if (cand === name) continue
+    if (cand === name || cand === null) continue
     const d = cand.toLowerCase() === lower ? 0 : editDistance(name, cand)
     if (d < bestDistance) {
       best = cand
@@ -533,6 +538,7 @@ class Checker {
     }
     node.body.scopeLocals = this.scopes[0].locals
     this.statements(node.body.stmts)
+    this.warnUnused(this.scopes[0])
     rec.slots = this.maxSlot
     this.fn = null
     this.scopes = []
@@ -555,7 +561,7 @@ class Checker {
         `function '${this.fn.name}' needs more than ${MAX_SLOTS} local slots (parameters, lets and loop variables); split it into smaller functions`
       )
     }
-    const local = { kind: 'local', name, type, slot, line: at.line, isParam, start: -1, end: -1 }
+    const local = { kind: 'local', name, type, slot, line: at.line, col: at.col, isParam, quiet: isParam, used: false, start: -1, end: -1 }
     if (!existing) scope.names.set(name, local)
     if (name !== null) {
       scope.locals.push(local)
@@ -583,6 +589,14 @@ class Checker {
   popScope() {
     const scope = this.scopes.pop()
     this.nextSlot = scope.savedSlot
+    this.warnUnused(scope)
+  }
+
+  warnUnused(scope) {
+    for (const local of scope.locals) {
+      if (local.used || local.quiet || local.name.startsWith('_') || isError(local.type)) continue
+      this.warn('W_UNUSED', local, `local '${local.name}' is never used; remove it, or start its name with _ to keep it`)
+    }
   }
 
   block(node) {
@@ -725,6 +739,7 @@ class Checker {
     const scope = this.pushScope()
     node.scopeLocals = scope.locals
     node.local = this.declareLocal(node.name, INT, { line: node.nameLine, col: node.nameCol })
+    node.local.quiet = true // a loop that only counts need not read its variable
     node.endSlot = node.to.cv === undefined ? this.tempSlot(node) : -1
     this.loopDepth++
     this.block(node.body)
@@ -904,7 +919,10 @@ class Checker {
     const name = node.name
     for (let i = this.scopes.length - 1; i >= 0; i--) {
       const local = this.scopes[i].names.get(name)
-      if (local) return local
+      if (local) {
+        local.used = true
+        return local
+      }
     }
     const sym = this.values.get(name)
     if (sym && (sym.builtin || !this.fn || sym.order < this.fn.order)) return sym

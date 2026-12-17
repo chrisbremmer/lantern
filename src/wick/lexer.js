@@ -315,6 +315,9 @@ export function lex(source) {
           line,
           col
         )
+        // whatever would have closed the brackets open on this line is inside the
+        // runaway string, so let the newline end the statement
+        while (insideParens()) brackets.pop()
       }
       push('str', value, line, col)
       continue

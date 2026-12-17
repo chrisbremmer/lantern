@@ -222,6 +222,13 @@ class Codegen {
       }
       return
     }
+    // `if c { break }` and `if c { continue }` are a single conditional jump
+    const only = node.then.stmts.length === 1 ? node.then.stmts[0] : null
+    if (!node.else && only && (only.kind === 'Break' || only.kind === 'Continue')) {
+      const loop = this.loops[this.loops.length - 1]
+      this.branch(cond, only.kind === 'Break' ? loop.breakTo : loop.continueTo, true)
+      return
+    }
     const otherwise = out.label()
     this.branch(cond, otherwise, false)
     this.block(node.then)

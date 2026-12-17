@@ -73,6 +73,8 @@ class Parser {
     this.errors = []
     /** A statement that failed part-way but whose name is known (see parseLet). */
     this.partial = null
+    /** The token at which a missing '}' was last reported. */
+    this.unclosedAt = null
   }
 
   // --- token helpers -------------------------------------------------------
@@ -95,6 +97,11 @@ class Parser {
     return tok.t === 'kw' && tok.v === v
   }
 
+  /** True if the token at `pos` is the first one on its source line. */
+  startsLine(pos) {
+    return pos === 0 || this.tokens[pos - 1].line < this.tokens[pos].line
+  }
+
   acceptOp(v) {
     if (this.isOp(v)) return this.next()
     return null
@@ -115,7 +122,11 @@ class Parser {
   expectOp(v, context) {
     const tok = this.peek()
     if (this.isOp(v, tok)) return this.next()
-    return this.fail(tok, `expected '${v}' ${context}, but found ${describeToken(tok)}`)
+    let hint = ''
+    if (v === '{' && tok.t === 'nl' && this.isOp('{', this.tokens[this.pos + 1])) {
+      hint = `; the '{' must be on the same line, because a new line ends the statement`
+    }
+    return this.fail(tok, `expected '${v}' ${context}, but found ${describeToken(tok)}${hint}`)
   }
 
   /** Read an identifier that names something; `what` completes "expected …". */
@@ -176,7 +187,7 @@ class Parser {
       if (this.isKw('fn', tok) || this.isKw('struct', tok)) return
       if (depth === 0 && (this.isKw('const', tok) || this.isKw('var', tok))) {
         const prev = this.tokens[this.pos - 1]
-        if (!prev || prev.t === 'nl' || this.isOp('}', prev)) return
+        if (this.startsLine(this.pos) || prev.t === 'nl' || this.isOp('}', prev)) return
       }
       if (this.isOp('{', tok)) depth++
       else if (this.isOp('}', tok) && depth > 0) depth--
@@ -401,13 +412,18 @@ class Parser {
         break
       }
       if (tok.t === 'eof' || this.isKw('fn', tok) || this.isKw('struct', tok)) {
-        this.report(
-          tok,
-          `missing '}' to close the block that starts on line ${open.line}, before ${describeToken(tok)}`
-        )
+        // one report is enough when several nested blocks are all left open
+        if (this.unclosedAt !== tok) {
+          this.unclosedAt = tok
+          this.report(
+            tok,
+            `missing '}' to close the block that starts on line ${open.line}, before ${describeToken(tok)}`
+          )
+        }
         close = tok
         break
       }
+      const start = this.pos
       try {
         this.partial = null
         const stmt = this.parseStatement()
@@ -419,7 +435,11 @@ class Parser {
         this.depth = depth
         if (this.partial) stmts.push(this.partial)
         this.partial = null
-        this.syncStatement()
+        // If the statement broke off right where a new one clearly begins, keep that one.
+        const at = this.peek()
+        const resumable =
+          this.pos > start && at.t === 'kw' && STATEMENT_START.has(at.v) && this.startsLine(this.pos)
+        if (!resumable) this.syncStatement()
       }
     }
     this.leave()
@@ -715,6 +735,9 @@ class Parser {
         }
         if (tok.v === 'bool' || tok.v === 'byte' || tok.v === 'str' || tok.v === 'ref') {
           return this.fail(tok, `'${tok.v}' is a type and cannot be used as a value`)
+        }
+        if (STATEMENT_START.has(tok.v)) {
+          return this.fail(tok, `expected a value, but found the keyword '${tok.v}'; the expression before it is not finished`)
         }
         return this.fail(tok, `expected a value, but found the keyword '${tok.v}' (keywords cannot be used as names)`)
       case 'op':
