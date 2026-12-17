@@ -55,6 +55,7 @@ const B_CENTRE = 0x6A
 const B_WAX = 0x55
 const B_MOLTEN = 0x65
 const B_FIRE = 0x66
+const B_EMBER = 0x86            // poured fire: falls until it lands
 const B_BLOOMWHITE = 0x5F       // the petals of the lantern flower in challenge 5
 
 const NCX = 6                   // chunk columns (16 cells each)
@@ -95,6 +96,7 @@ var pmenu = 0
 var steps = 0
 
 var sweep = 0
+var sim_t = 0
 var moves = 0
 var fire_n = 0                  // fire cells seen this frame
 var sizzle = false
@@ -123,10 +125,11 @@ var tool_popup = 0
 var pour_snd = 0
 var tools_mask = 63
 var tool_bounce = 0
+var need_release = false       // A must be let go before it pours (after a menu press)
 
 var tool_names: str[6] = ["SAND", "WATER", "SEEDS", "WAX", "FIRE", "SPADE"]
 var tool_col: int[6] = [11, 14, 6, 5, 7, 3]
-var tool_rate: int[6] = [3, 4, 1, 2, 2, 0]
+var tool_rate: int[6] = [3, 2, 1, 2, 2, 0]
 var tool_snd: int[6] = [16, 17, 18, 19, 20, 21]
 
 // ---- growers: the tips of growing plants ----
@@ -134,11 +137,13 @@ struct Grow {
   x: int, y: int,               // the tip
   rx: int, ry: int,             // the root, where the seed was
   energy: int, timer: int, h: int, sway: int, petal: int, thirst: int, leaf: int,
+  kids: int,                    // branches left to make (branches make none)
+  maxh: int,                    // the height at which it flowers whatever happens
   alive: bool
 }
 const MAXG = 28
 var grows: Grow[MAXG]
-const GROW_T = 6
+const GROW_T = 9
 var petals: int[5] = [0x99, 0x67, 0x33, 0x5F, 0x89]
 var tallest = 0
 var top_y = 99
@@ -169,12 +174,14 @@ var prog_max = 1
 var goal_t = 0
 var title_sel = 0
 var title_chal = 0
-var flower_cells = 0            // challenge 5: cells of the lantern flower at the start
+var flower_cells = 0            // challenge 5: cells of the white flower at the start
+var flower_x = 0
+var flower_y = 0
 var weed_cells = 0
 
 var chal_names: str[6] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "BREAK THE DAM", "FIREBREAK", "FULL BLOOM"]
-var chal_goal1: str[6] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Free the water so the", "Burn every weed, but", "Make six flowers bloom"]
-var chal_goal2: str[6] = ["a plant 16 cells tall", "touch the moon", "up to the golden line", "seeds can drink: 3 blooms", "keep the white flower", "anywhere you like"]
+var chal_goal1: str[6] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Free the water so the", "Burn every weed, but", "Make ten flowers bloom"]
+var chal_goal2: str[6] = ["a plant 12 cells tall", "touch the moon", "up to the golden line", "seeds can drink: 3 blooms", "keep the white flower", "anywhere you like"]
 var chal_tools: int[6] = [6, 6, 11, 16, 18, 63]
 
 // ---- title lettering (captured from the font in init) ----
@@ -187,6 +194,10 @@ var attract_t = 0
 var spout_x = 30
 
 // ---- stars, drawn only where the garden is empty ----
+var nb_dx: int[8] = [0, 0, -1, 1, -1, 1, -1, 1]
+var nb_dy: int[8] = [-1, 1, 0, 0, -1, -1, 1, 1]
+var nb_off: int[8] = [-96, 96, -1, 1, -97, -95, 95, 97]
+
 var star_x: int[24] = [8, 23, 37, 52, 66, 81, 95, 110, 124, 139, 153, 168, 182, 15, 44, 74, 102, 131, 160, 30, 88, 117, 146, 175]
 var star_y: int[24] = [6, 14, 4, 20, 9, 27, 5, 16, 30, 7, 22, 11, 26, 36, 40, 33, 42, 38, 35, 50, 54, 47, 58, 44]
 
@@ -208,8 +219,8 @@ fn init() {
   setk(0xA5, K_SEED); setk(0x5A, K_SEED)
   setk(0xEE, K_WATER); setk(0xFE, K_WATER); setk(0xEF, K_WATER); setk(0xDE, K_WATER)
   setk(0x65, K_MOLTEN); setk(0x56, K_MOLTEN)
-  setk(0x66, K_FIRE); setk(0x76, K_FIRE); setk(0x77, K_FIRE); setk(0x87, K_FIRE); setk(0x88, K_FIRE); setk(0x98, K_FIRE)
-  fnext[0x66] = 0x76; fnext[0x76] = 0x77; fnext[0x77] = 0x87; fnext[0x87] = 0x88; fnext[0x88] = 0x98
+  setk(0x66, K_FIRE); setk(0x76, K_FIRE); setk(0x77, K_FIRE); setk(0x87, K_FIRE); setk(0x88, K_FIRE); setk(0x98, K_FIRE); setk(0x86, K_FIRE)
+  fnext[0x86] = 0x76; fnext[0x66] = 0x76; fnext[0x76] = 0x77; fnext[0x77] = 0x87; fnext[0x87] = 0x88; fnext[0x88] = 0x98
   for i in 0..48 { base_pal[i] = peek(0x7100 + i) }
   capture_title()
   unlocked = load(SLOT_UNLOCK)
@@ -296,11 +307,16 @@ fn soil_col(x: int, top: int) {
   }
 }
 
+// rolling ground: a long swell plus a shorter ripple (freq is in turns per cell)
 fn hills(base: int, amp: fix, freq: fix, phase: fix) {
   for x in 1..GW - 1 {
-    let h = base - int(sin(fix(x) * freq + phase) * amp)
-    soil_col(x, h)
+    soil_col(x, hill_y(x, base, amp, freq, phase))
   }
+}
+
+fn hill_y(x: int, base: int, amp: fix, freq: fix, phase: fix) -> int {
+  let t = fix(x) * freq + phase
+  return base - int(sin(t) * amp + sin(t * 3 + 0.3) * amp / 3)
 }
 
 fn wipe() {
@@ -349,6 +365,7 @@ fn mv(i: int, j: int, x: int, y: int, dx: int, dy: int) {
 
 fn simulate() {
   sweep = 1 - sweep
+  sim_t += 1
   fire_n = 0
   let y = GH - 2
   while y >= 0 {
@@ -472,24 +489,24 @@ fn do_fire(i: int, x: int, y: int, c: int) {
   wake(x, y)
   fire_n += 1
   let b = i + GW
-  if grid[b] == 0 && rnd(2) == 0 { mv(i, b, x, y, 0, 1); return }
-  // reach for one neighbour
-  let r = rnd(4)
-  let n = i - GW
-  let nx = x
-  let ny = y - 1
-  if r == 1 { n = b; ny = y + 1 } else if r == 2 { n = i - 1; nx = x - 1; ny = y } else if r == 3 { n = i + 1; nx = x + 1; ny = y }
-  let kn = kindt[grid[n]]
-  if kn == K_PLANT || kn == K_SEED {
-    if rnd(4) != 0 && !wet(n) { grid[n] = B_FIRE; wake(nx, ny) }
-  } else if kn == K_WAX {
-    if rnd(3) == 0 { grid[n] = tex(K_MOLTEN); wake(nx, ny) }
-  } else if kn == K_WATER {
-    grid[i] = 0
-    if rnd(2) == 0 { grid[n] = 0; wake(nx, ny) }
-    sizzle = true
-    spawn(fix(x * 2 + 1), fix(y * 2), P_STEAM)
-    return
+  if c == B_EMBER && grid[b] == 0 { mv(i, b, x, y, 0, 1); return }
+  // every fourth frame (staggered across cells) reach into all eight neighbours
+  if ((x + y + sim_t) & 3) == 0 {
+    for r in 0..8 {
+      let n = i + nb_off[r]
+      let kn = kindt[grid[n]]
+      if kn == K_PLANT || kn == K_SEED {
+        if !wet(n) { grid[n] = B_FIRE; wake(x + nb_dx[r], y + nb_dy[r]) }
+      } else if kn == K_WAX {
+        if rnd(3) == 0 { grid[n] = tex(K_MOLTEN); wake(x + nb_dx[r], y + nb_dy[r]) }
+      } else if kn == K_WATER {
+        grid[i] = 0
+        if rnd(2) == 0 { grid[n] = 0; wake(x + nb_dx[r], y + nb_dy[r]) }
+        sizzle = true
+        spawn(fix(x * 2 + 1), fix(y * 2), P_STEAM)
+        return
+      }
+    }
   }
   if rnd(30) == 0 { spawn(fix(x * 2 + 1), fix(y * 2), P_SPARK) }
   if rnd(3) == 0 {
@@ -525,6 +542,8 @@ fn sprout(i: int, x: int, y: int) -> bool {
   if chal == 4 && mode == MODE_CHAL { g.petal = 0x99 }
   g.thirst = 0
   g.leaf = rnd(3)
+  g.kids = 2
+  g.maxh = 14 + rnd(14)
   g.alive = true
   sprouted = true
   return true
@@ -575,18 +594,19 @@ fn drink_near(x: int, y: int) -> bool {
 
 fn grow_step(g: ref Grow) {
   if kind_at(g.x, g.y) != K_PLANT { g.alive = false; return }
-  if g.energy < 20 {
+  if g.energy < 8 {
     if drink_near(g.rx, g.ry) || drink_near(g.x, g.y) {
-      g.energy += 4
+      g.energy += 3
       g.thirst = 0
     }
   }
+  if state == ST_TITLE && g.h >= 7 { bloom(g); return }
   if g.energy <= 0 {
     g.thirst += 1
     if g.thirst > 9 && g.h >= 4 { bloom(g) }
     return
   }
-  if g.y <= 1 { bloom(g); return }
+  if g.y <= 1 || g.h >= g.maxh { bloom(g); return }
   let dx = 0
   if rnd(3) == 0 { dx = g.sway }
   if rnd(7) == 0 { g.sway = -g.sway }
@@ -606,7 +626,7 @@ fn try_grow(g: ref Grow, dx: int, dy: int) -> bool {
   let ni = idx(nx, ny)
   let c = grid[ni]
   if c != 0 && kindt[c] != K_WATER { return false }
-  if c != 0 { g.energy += 2 }
+  if c != 0 { g.energy += 1 }
   let ox = g.x
   let oy = g.y
   if (g.h & 3) == 1 { grid[idx(ox, oy)] = B_STEM2 } else { grid[idx(ox, oy)] = B_STEM }
@@ -618,27 +638,34 @@ fn try_grow(g: ref Grow, dx: int, dy: int) -> bool {
   wake(nx, ny)
   // a leaf every few cells, alternating sides
   g.leaf += 1
-  if g.leaf >= 3 && g.h > 2 {
+  if g.leaf >= 2 && g.h > 1 {
     g.leaf = 0
     let side = 1
-    if (g.h & 4) == 0 { side = -1 }
-    if inside(ox + side, oy) && grid[idx(ox + side, oy)] == 0 { grid[idx(ox + side, oy)] = B_LEAF }
+    if (g.h & 2) == 0 { side = -1 }
+    leaf_at(ox + side, oy)
+    if g.h > 5 && rnd(2) == 0 { leaf_at(ox + side * 2, oy - 1) }
   }
   // tall plants branch now and then
-  if g.h > 9 && g.energy > 6 && rnd(9) == 0 {
+  if g.kids > 0 && g.h > 10 && g.energy > 4 && rnd(12) == 0 {
+    g.kids -= 1
     let b = new_grow()
     if b != nil {
       b.x = nx; b.y = ny; b.rx = g.rx; b.ry = g.ry
       b.energy = g.energy / 2
       g.energy -= b.energy
       b.timer = GROW_T + 3
-      b.h = g.h; b.sway = -g.sway; b.petal = g.petal; b.thirst = 0; b.leaf = 0
+      b.h = g.h; b.sway = -g.sway; b.petal = g.petal; b.thirst = 0; b.leaf = 0; b.kids = 0
+      b.maxh = g.h + (g.maxh - g.h) / 2 + rnd(3)
       b.alive = true
     }
   }
   if g.h > tallest { tallest = g.h }
   if ny < top_y { top_y = ny; top_x = nx }
   return true
+}
+
+fn leaf_at(x: int, y: int) {
+  if inside(x, y) && grid[idx(x, y)] == 0 { grid[idx(x, y)] = B_LEAF }
 }
 
 fn petal_at(x: int, y: int, p: int) {
@@ -756,7 +783,7 @@ fn draw_parts() {
 
 fn scene_title() {
   wipe()
-  hills(54, 1.5, 0.11, 0.3)
+  hills(54, 1.5, 0.02, 0.3)
   // the two words in wax, each font pixel a 2 x 2 block of cells, with a dusk shadow
   let bx = 30
   let gx = 13
@@ -786,13 +813,16 @@ fn scene_title() {
 
 fn scene_free() {
   wipe()
-  hills(50, 3.0, 0.07, 0.1)
+  hills(49, 3.0, 0.016, 0.55)
   // a small wax-lined pond in the left dip and two stones
-  for x in 14..34 {
-    let top = 50 - int(sin(fix(x) * 0.07 + 0.1) * 3.0)
-    for y in top..top + 3 { put(x, y, 0x45) }
+  for x in 12..34 {
+    let top = hill_y(x, 49, 3.0, 0.016, 0.55)
+    for y in top - 1..top + 2 { put(x, y, 0x45) }
   }
-  box_k(18, 47, 12, 2, K_WATER)
+  for x in 13..33 {
+    let top = hill_y(x, 49, 3.0, 0.016, 0.55)
+    for y in 45..top - 1 { put_k(x, y, K_WATER) }
+  }
   box_k(60, 44, 3, 2, K_WAX)
   // seeds waiting on the hill to the right
   put(72, 44, 0xA5); put(76, 45, 0x5A); put(80, 46, 0xA5)
@@ -801,16 +831,16 @@ fn scene_free() {
 fn scene_chal(n: int) {
   wipe()
   if n == 0 {
-    hills(50, 2.0, 0.09, 0.0)
+    hills(50, 2.0, 0.03, 0.1)
     put(40, 40, 0xA5); put(56, 40, 0x5A)
   } else if n == 1 {
-    hills(52, 1.0, 0.1, 0.0)
+    hills(52, 1.5, 0.025, 0.0)
     // a wax tray halfway up, right under the moon
-    box_k(26, 30, 44, 2, K_WAX)
-    box_k(26, 27, 2, 3, K_WAX)
-    box_k(68, 27, 2, 3, K_WAX)
+    box_k(26, 27, 44, 2, K_WAX)
+    box_k(26, 24, 2, 3, K_WAX)
+    box_k(68, 24, 2, 3, K_WAX)
   } else if n == 2 {
-    hills(52, 2.0, 0.12, 0.3)
+    hills(52, 2.0, 0.03, 0.3)
     // a raised pond: wax walls on a soil mound, with a crack low in the left wall
     for x in 24..72 { soil_col(x, 44) }
     box_k(28, 26, 3, 18, K_WAX)
@@ -818,7 +848,7 @@ fn scene_chal(n: int) {
     box_k(28, 42, 40, 2, K_WAX)
     box_b(28, 37, 3, 5, 0)
   } else if n == 3 {
-    hills(52, 1.0, 0.1, 0.0)
+    hills(52, 1.0, 0.03, 0.0)
     // a reservoir on a high shelf at the left, held by a wax dam
     for x in 1..40 { soil_col(x, 30 + (x >> 3)) }
     box_k(2, 14, 27, 16, K_WATER)
@@ -827,16 +857,25 @@ fn scene_chal(n: int) {
     for x in 40..95 { soil_col(x, max(34 + (x - 40), 48)) }
     for k in 0..6 { put(62 + k * 5, 47, 0xA5) }
   } else if n == 4 {
-    hills(50, 1.0, 0.1, 0.0)
-    // a dip in the middle, the weeds to the left, the white flower to the right
-    for x in 40..56 { soil_col(x, 53) }
-    for k in 0..10 { weed(4 + k * 4, 49) }
-    for x in 6..54 { put(x, 52 - (x & 1), B_STEM) }
-    for x in 40..62 { put(x, 52, B_STEM) }
-    lantern_flower(70, 49)
-    weed_cells = count_plants(1, 0, 56, 57)
+    // weeds on the left, a trench in the middle, the white flower on the right;
+    // one vine runs along the ground from the weeds, through the trench, to the flower
+    for x in 1..GW - 1 {
+      let top = 48
+      if x >= 44 && x < 54 { top = 54 }
+      soil_col(x, top)
+    }
+    for k in 0..9 { weed(5 + k * 4, 47) }
+    for x in 3..72 {
+      let y = 47
+      if x >= 44 && x < 54 { y = 53 }
+      put(x, y, B_STEM)
+    }
+    put(43, 48, B_STEM); put(43, 49, B_STEM); put(43, 50, B_STEM); put(43, 51, B_STEM); put(43, 52, B_STEM)
+    put(54, 48, B_STEM); put(54, 49, B_STEM); put(54, 50, B_STEM); put(54, 51, B_STEM); put(54, 52, B_STEM)
+    lantern_flower(72, 47)
+    weed_cells = count_plants(1, 0, 43, 57)
   } else {
-    hills(50, 3.5, 0.09, 1.0)
+    hills(50, 3.5, 0.02, 1.0)
     box_k(14, 30, 14, 2, K_WAX)
     box_k(66, 26, 16, 2, K_WAX)
     box_k(44, 40, 8, 2, K_WAX)
@@ -857,7 +896,10 @@ fn weed(x: int, y: int) {
 fn lantern_flower(x: int, y: int) {
   for k in 0..14 { put(x, y - k, B_STEM) }
   put(x + 1, y - 4, B_LEAF); put(x - 1, y - 7, B_LEAF); put(x + 1, y - 10, B_LEAF)
-  let cy = y - 15
+  put(x + 2, y - 11, B_LEAF); put(x - 2, y - 8, B_LEAF)
+  let cy = y - 16
+  flower_x = x
+  flower_y = cy
   box_b(x - 2, cy - 2, 5, 5, B_BLOOMWHITE)
   put(x - 2, cy - 2, 0); put(x + 2, cy - 2, 0); put(x - 2, cy + 2, 0); put(x + 2, cy + 2, 0)
   box_b(x - 1, cy - 1, 3, 3, B_CENTRE)
@@ -885,6 +927,16 @@ fn count_byte2(x0: int, y0: int, x1: int, y1: int, a: int, b: int) -> int {
       if c == a || c == b { n += 1 }
       i += 1
     }
+  }
+  return n
+}
+
+fn count_filled(x0: int, y: int, x1: int) -> int {
+  let n = 0
+  let i = idx(x0, y)
+  for x in x0..x1 {
+    if grid[i] != 0 { n += 1 }
+    i += 1
   }
   return n
 }
@@ -943,6 +995,7 @@ fn start_free() {
   cur_y = 18.0
   state = ST_PLAY
   state_t = 0
+  need_release = true
 }
 
 fn update() {
@@ -955,6 +1008,7 @@ fn update() {
     if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) || state_t > 200 {
       state = ST_PLAY
       state_t = 0
+      need_release = true
       play(33)
     }
   } else if state == ST_CLEAR {
@@ -1063,7 +1117,8 @@ fn update_play() {
   if freeze > 0 { freeze -= 1; return }
   tools_input()
   if !held(BTN_B) { move_cursor() }
-  if held(BTN_A) { pour() } else { pour_snd = 0 }
+  if !held(BTN_A) { need_release = false }
+  if held(BTN_A) && !need_release { pour() } else { pour_snd = 0 }
   sim_step()
   if mode == MODE_CHAL {
     chal_time += 1
@@ -1082,9 +1137,9 @@ fn update_play() {
 fn update_pause() {
   if pressed(BTN_UP) { pmenu = (pmenu + 3) % 4; play(29) }
   if pressed(BTN_DOWN) { pmenu = (pmenu + 1) % 4; play(29) }
-  if pressed(BTN_B) { paused = false; return }
+  if pressed(BTN_B) { paused = false; need_release = true; return }
   if pressed(BTN_A) {
-    if pmenu == 0 { paused = false; play(31) }
+    if pmenu == 0 { paused = false; need_release = true; play(31) }
     else if pmenu == 1 { sim_step(); steps += 1; play(23) }
     else if pmenu == 2 {
       paused = false
@@ -1123,7 +1178,7 @@ fn axis_step(h: int, neg: int, posb: int) -> fix {
   if d == 0 { return 0.0 }
   if h == 1 { return fix(d) }                 // a tap moves exactly one cell
   if h < 9 { return 0.0 }
-  return fix(d) * min(0.3 + fix(h - 9) * 0.05, 1.3)
+  return fix(d) * min(0.3 + fix(h - 9) * 0.04, 1.0)
 }
 
 fn move_cursor() {
@@ -1174,7 +1229,7 @@ fn pour() {
         else if tool == T_WATER { grid[i] = tex(K_WATER) }
         else if tool == T_SEED { grid[i] = tex(K_SEED) }
         else if tool == T_WAX { grid[i] = tex(K_MOLTEN) }
-        else { grid[i] = B_FIRE }
+        else { grid[i] = B_EMBER }
         wake(x, y)
       } else if tool == T_FIRE {
         let k = kindt[c]
@@ -1192,29 +1247,37 @@ fn pour() {
 // 1 = cleared, -1 = failed, 0 = not yet; also sets prog / prog_max for the HUD
 fn check_goal() -> int {
   if chal == 0 {
-    prog = tallest; prog_max = 16
-    if tallest >= 16 { return 1 }
+    prog = tallest; prog_max = 12
+    if tallest >= 12 { return 1 }
   } else if chal == 1 {
     prog = 0
     if top_y < 99 { prog = GH - 1 - top_y }
-    prog_max = GH - 1 - 6
-    if top_y <= 6 && top_x >= 36 && top_x <= 60 { return 1 }
+    prog_max = GH - 1 - 9
+    if top_y <= 9 && top_x >= 44 && top_x <= 60 { return 1 }
   } else if chal == 2 {
-    prog = count_water(31, 26, 65, 42); prog_max = 34 * 9
-    if prog >= prog_max { return 1 }
+    // the pond's level: full rows counted up from the floor; the top one must be water
+    prog_max = 16
+    prog = 0
+    let y = 41
+    while y >= 26 {
+      if count_filled(31, y, 65) < 26 { break }
+      prog += 1
+      y -= 1
+    }
+    if prog >= 16 && count_water(31, 26, 65, 27) >= 20 { return 1 }
   } else if chal == 3 {
     prog = blooms; prog_max = 3
     if blooms >= 3 { return 1 }
   } else if chal == 4 {
-    let w = count_plants(1, 0, 56, 57)
-    prog_max = weed_cells
+    let w = count_plants(1, 0, 43, 57)
+    prog_max = weed_cells - weed_cells / 8
     prog = weed_cells - w
-    let f = count_byte2(60, 20, 80, 40, B_BLOOMWHITE, B_CENTRE)
+    let f = count_byte2(flower_x - 2, flower_y - 2, flower_x + 3, flower_y + 3, B_BLOOMWHITE, B_CENTRE)
     if f * 3 < flower_cells * 2 { return -1 }
-    if w <= weed_cells / 20 { return 1 }
+    if prog >= prog_max && fire_n == 0 { return 1 }      // only once every flame is out
   } else {
-    prog = blooms; prog_max = 6
-    if blooms >= 6 { return 1 }
+    prog = blooms; prog_max = 10
+    if blooms >= 10 { return 1 }
   }
   return 0
 }
@@ -1453,13 +1516,13 @@ fn draw_hud() {
 fn draw_chal_marks() {
   let blink = (frame() >> 3) & 1
   if chal == 1 {
-    sprite(8, 88, 2, 0, 2, 2)
+    sprite(8, 98, 6, 0, 2, 2)
   } else if chal == 2 {
     // the golden line the water must reach
     for x in 31..65 { if ((x + frame() / 4) & 3) != 0 { plot(x * 2, 53, 6) } }
   } else if chal == 4 {
     // the white flower glows
-    if blink == 0 { ring(141, 69, 8, 6) }
+    if blink == 0 && state != ST_FAIL { ring(flower_x * 2 + 1, flower_y * 2 + 1, 8, 6) }
   }
   say(chal_names[chal], 4, 3, 6)
   if chal == 0 {
@@ -1488,22 +1551,37 @@ fn draw_intro() {
   // which tools are allowed
 }
 
+// the banner drops in, stays a moment, and rises away so the garden can be admired
+fn banner_y(t: int, top: int) -> int {
+  if t < 20 { return top - (20 - t) * 3 }
+  if t > 110 { return top - (t - 110) * 3 }
+  return top
+}
+
 fn draw_clear() {
-  let t = min(state_t, 20)
-  let y = 30 - (20 - t)
-  panel(36, y, 120, 40)
-  let s = "BLOOMING!"
-  if chal == 2 { s = "THE POND IS FULL!" } else if chal == 1 { s = "MOONLIT!" } else if chal == 4 { s = "SAVED!" }
-  say_c(s, y + 7, 6)
-  let x = say("TIME ", 68, y + 18, 3)
-  print_time(chal_time, x, y + 18, 5)
-  if state_t > 50 && ((state_t >> 4) & 1) == 0 { say_c("PRESS A", y + 29, 4) }
+  let y = banner_y(state_t, 4)
+  if y > -40 {
+    panel(36, y, 120, 30)
+    let s = "BLOOMING!"
+    if chal == 2 { s = "THE POND IS FULL!" } else if chal == 1 { s = "MOONLIT!" } else if chal == 4 { s = "SAVED!" }
+    say_c(s, y + 6, 6)
+    let x = say("TIME ", 68, y + 17, 3)
+    print_time(chal_time, x, y + 17, 5)
+  }
+  if state_t > 50 {
+    fill(68, 117, 124, 11, 1)
+    let c = 4
+    if ((state_t >> 4) & 1) == 0 { c = 6 }
+    if chal >= NCHAL - 1 { say("A: FINISH", 126, 120, c) } else { say("A: NEXT", 138, 120, c) }
+    print("CLEARED", 72, 120, 12)
+  }
 }
 
 fn draw_fail() {
-  panel(36, 30, 120, 34)
-  say_c("THE FLOWER BURNED", 37, 8)
-  if state_t > 40 && ((state_t >> 4) & 1) == 0 { say_c("A: TRY AGAIN", 50, 4) }
+  panel(30, 26, 132, 44)
+  say_c("THE FLOWER BURNED", 33, 8)
+  say_c("Wet plants do not burn.", 45, 3)
+  if state_t > 40 && ((state_t >> 4) & 1) == 0 { say_c("A: TRY AGAIN", 57, 4) }
 }
 
 fn draw_end() {
@@ -1579,22 +1657,22 @@ fn draw_pause() {
 ...c....
 ; 8: the moon, 16 x 16
 # 8 2x2
-.....444444.....
-...4455555544...
-..455555555554..
-.4555553355555..
-.4555533335555..
-45555553355555..
-4555555555544...
-45555555554.....
-455555555544....
-4555335555554...
-.455333555555...
-.45553355555544.
-..45555555555...
-...445555554....
-.....444444.....
 ................
+......1111......
+....11444411....
+...1455555441...
+..145555555541..
+..155553355554..
+.14555333555541.
+.15555533555551.
+.15555555555541.
+.15535555555541.
+.14533555555441.
+..1555555554411.
+..1455555544411.
+...14444444411..
+....11444411....
+......1111......
 ; 16-21: the tool icons: sand, water, seeds, wax, fire, spade
 # 16
 ........
