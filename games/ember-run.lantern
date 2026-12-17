@@ -1725,7 +1725,7 @@ fn draw_title() {
   // best score, then the fastest win, or how far the keeper has got
   let chars = 5 + digits(best)
   if best_t > 0 {
-    chars += 8 + digits(best_t / 3600)
+    chars += 10 + digits(best_t / 3600)    // "  TIME " and M:SS
   } else if far > 0 {
     chars += 8
   }
