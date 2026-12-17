@@ -156,16 +156,18 @@ test('a full-budget tick is far inside the 16 ms frame', () => {
     JMP loop`)
   for (let i = 0; i < 100; i++) m.tick(0, 0) // let the JIT settle
   const before = m.cpu.cycles
-  const samples = []
-  for (let i = 0; i < 60; i++) {
-    const t0 = performance.now()
-    m.tick(0, 0)
-    samples.push(performance.now() - t0)
-  }
-  assert.equal(m.cpu.cycles - before, 60 * CYCLES_PER_TICK)
-  samples.sort((a, b) => a - b)
-  const median = samples[30]
-  // The target is < 5 ms; measured around 1.5 ms. The bound here is the hard limit,
-  // loose enough not to fail on a busy test machine.
-  assert.ok(median < 16, `median full-budget tick took ${median.toFixed(2)} ms`)
+  const ticks = 60
+  const cpuBefore = process.cpuUsage()
+  for (let i = 0; i < ticks; i++) m.tick(0, 0)
+  const cpu = process.cpuUsage(cpuBefore)
+  assert.equal(m.cpu.cycles - before, ticks * CYCLES_PER_TICK)
+  // 07-interfaces.md §1: "tick must comfortably run 500,000 instructions in well under
+  // 16 ms (aim for < 5 ms)". That is a statement about what a tick costs, so this
+  // measures the processor time the ticks used, not the time on the wall clock: the
+  // wall clock also counts waiting for a processor, and with the whole suite running in
+  // parallel on a busy computer its median went past 16 ms (21 ms was seen) while the
+  // tick itself still cost about 2 ms of processor time.
+  // `node scripts/bench.js` prints both clocks for a range of programs.
+  const msPerTick = (cpu.user + cpu.system) / 1000 / ticks
+  assert.ok(msPerTick < 16, `a full-budget tick used ${msPerTick.toFixed(2)} ms of processor time`)
 })

@@ -1389,11 +1389,16 @@ export class Machine {
       ram.copyWithin(dst, src, src + n)
       return
     }
-    // A range wraps past the top of memory: go through a temporary buffer.
+    // A range wraps past the top of memory: go through a temporary buffer, each side
+    // in at most two block moves (a byte loop here cost 9 s per tick in a tight loop).
     if (this._scratch === null) this._scratch = new Uint8Array(RAM_SIZE)
     const tmp = this._scratch
-    for (let i = 0; i < n; i++) tmp[i] = ram[(src + i) & 0xffff]
-    for (let i = 0; i < n; i++) ram[(dst + i) & 0xffff] = tmp[i]
+    const srcHead = Math.min(n, RAM_SIZE - src)
+    tmp.set(ram.subarray(src, src + srcHead), 0)
+    if (srcHead < n) tmp.set(ram.subarray(0, n - srcHead), srcHead)
+    const dstHead = Math.min(n, RAM_SIZE - dst)
+    ram.set(tmp.subarray(0, dstHead), dst)
+    if (dstHead < n) ram.set(tmp.subarray(dstHead, n), 0)
   }
 
   _memset(dst, v, n) {
