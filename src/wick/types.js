@@ -7,6 +7,8 @@
 //   { k: 'array', elem, n }
 // 'void' is the "type" of a call to a function with no result. 'error' marks something
 // already reported; it is accepted everywhere so one mistake gives one diagnostic.
+// 'nil' is what the keyword `nil` has until the checker knows which str or ref type
+// is expected in its place; no variable, parameter or result ever has it.
 
 /** @typedef {{ k: string, size: number, [key: string]: any }} Type */
 
@@ -17,6 +19,7 @@ export const BYTE = Object.freeze({ k: 'byte', size: 1 })
 export const STR = Object.freeze({ k: 'str', size: 4 })
 export const VOID = Object.freeze({ k: 'void', size: 0 })
 export const ERROR = Object.freeze({ k: 'error', size: 0 })
+export const NIL = Object.freeze({ k: 'nil', size: 4 })
 
 /** @returns {Type} a new, still field-less struct type */
 export function makeStruct(name) {
@@ -83,6 +86,8 @@ export function describeType(t) {
       return 'a str'
     case 'void':
       return 'nothing'
+    case 'nil':
+      return 'nil'
     case 'ref':
       return `a ref ${t.struct.name}`
     case 'struct':

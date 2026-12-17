@@ -4,7 +4,7 @@
 // The checker walks the syntax tree once, reports every problem it can find and
 // annotates the tree in place for the code generator:
 //   every expression gets `type`; compile-time constants also get `cv`
-//     (the raw 32-bit value, or { str: id } for a string);
+//     (the raw 32-bit value, or { str: id } for a string literal; nil is the value 0);
 //   names are resolved (`ref`/`sym` on Ident, `call`/`fn`/`sys` on Call);
 //   implicit conversions become explicit Convert nodes;
 //   locals get stack slots, globals get addresses, structs get field offsets.
@@ -12,7 +12,7 @@
 import { MEM } from '../spec/memory.js'
 import { mulf, divf } from '../machine/mathlib.js'
 import {
-  INT, FIX, BOOL, BYTE, STR, VOID, ERROR,
+  INT, FIX, BOOL, BYTE, STR, VOID, ERROR, NIL,
   makeStruct, refTo, arrayOf, isError, isNumeric, isScalar, isAggregate, valueType, sameType,
   typeName, describeType,
 } from './types.js'
@@ -61,8 +61,16 @@ export function foldOp(opcode, a, b) {
   return undefined
 }
 
+/** Where `nil` may stand (04-wick.md §2), for messages. */
+const NIL_PLACES =
+  'it can only be assigned, passed or returned where a str or a ref is expected, or compared with one using == or !='
+
 /** How to fix a value of type `from` so it fits where `to` is wanted, as a message suffix. */
 function conversionHint(from, to) {
+  if (from.k === 'nil') {
+    const instead = isNumeric(to) || to.k === 'byte' ? '; for a number write 0' : to.k === 'bool' ? '; for a bool write false' : ''
+    return `; nil is only the null str or ref${instead}`
+  }
   if (from.k === 'fix' && to.k === 'int') return '; wrap the value in int(...) to round it down'
   if (from.k === 'bool' && to.k === 'int') return '; use int(...) to turn a bool into 0 or 1'
   if (isNumeric(from) && to.k === 'bool') return `; compare it instead, for example '!= 0'`
@@ -171,11 +179,13 @@ class Checker {
     this.constDepth = 0
     /** > 0 while checking code that can never run (the right side of `false && …`) */
     this.skippedDepth = 0
-    /** order index of the declaration being processed (declare-before-use) */
-    this.order = 0
+    /** the top-level declaration being processed; null once the functions are checked */
+    this.current = null
+    /** the struct type whose fields are being laid out, to catch a struct inside itself */
+    this.declaring = null
 
     for (const [name, value] of BUILTIN_CONSTANTS) {
-      this.values.set(name, { kind: 'const', name, type: INT, value, builtin: true, order: -1 })
+      this.values.set(name, { kind: 'const', name, type: INT, value, builtin: true })
     }
   }
 
@@ -193,11 +203,19 @@ class Checker {
 
   checkProgram(ast) {
     const decls = ast.decls
+    // Every struct name exists from the start: `ref S` may name any struct of the
+    // program, wherever it is declared. Its fields are laid out when its turn comes.
     for (const d of decls) {
       if (d.kind === 'Const' || d.kind === 'Var') {
         if (!this.valueDecls.has(d.name)) this.valueDecls.set(d.name, d)
-      } else if (d.kind === 'Struct') {
-        if (!this.structDecls.has(d.name)) this.structDecls.set(d.name, d)
+      } else if (d.kind === 'Struct' && !this.structDecls.has(d.name)) {
+        this.structDecls.set(d.name, d)
+        if (d.broken) this.types.set(d.name, ERROR)
+        else {
+          d.struct = makeStruct(d.name)
+          d.struct.line = d.line
+          this.types.set(d.name, d.struct)
+        }
       }
     }
 
@@ -225,9 +243,11 @@ class Checker {
       this.funcs.set(d.name, rec)
     })
 
-    // Constants, structs and globals in order; function signatures where they stand.
-    decls.forEach((d, order) => {
-      this.order = order
+    // Constants, structs and globals in file order. Order matters here (04-wick.md §3):
+    // a constant, or a struct used by value, must already be declared, simply because
+    // nothing later has a value or a size yet. It is also the order of the globals in RAM.
+    for (const d of decls) {
+      this.current = d
       switch (d.kind) {
         case 'Const':
           this.declareConst(d)
@@ -238,12 +258,14 @@ class Checker {
         case 'Struct':
           this.declareStruct(d)
           break
-        case 'Fn':
-          if (!d.broken) this.declareSignature(d)
-          break
       }
-    })
+    }
+    this.current = null
 
+    // Signatures and bodies come last, so they see all of the above.
+    for (const d of decls) {
+      if (d.kind === 'Fn' && !d.broken) this.declareSignature(d)
+    }
     for (const rec of this.functions) this.checkFunction(rec)
 
     this.checkDataSize()
@@ -283,7 +305,7 @@ class Checker {
 
   declareConst(node) {
     const free = this.valueNameFree(node, 'constant')
-    const poison = { kind: 'poison', name: node.name, type: ERROR, order: this.order, line: node.line }
+    const poison = { kind: 'poison', name: node.name, type: ERROR, line: node.line }
     if (node.broken) {
       if (free) this.values.set(node.name, poison)
       return
@@ -296,23 +318,26 @@ class Checker {
         type = ERROR
       }
     }
-    let value = this.constExpr(node.init)
+    let value = this.constExpr(node.init, true)
     if (type) {
       value = this.coerce(value, type, (from) => `constant '${node.name}' is declared as ${typeName(type)}, but its value is ${describeType(from)}`)
-    } else type = value.type
+    } else {
+      if (value.type.k === 'nil') this.untypedNil(value, `constant '${node.name}'`, `const ${node.name}: str = nil`)
+      type = value.type
+    }
     if (!free) return
     if (isError(type) || isError(value.type) || value.cv === undefined) {
       this.values.set(node.name, poison)
       return
     }
-    const sym = { kind: 'const', name: node.name, type, value: value.cv, order: this.order, line: node.line }
+    const sym = { kind: 'const', name: node.name, type, value: value.cv, line: node.line }
     this.values.set(node.name, sym)
     this.consts.push(sym)
   }
 
   declareGlobal(node) {
     const free = this.valueNameFree(node, 'global variable')
-    const poison = { kind: 'poison', name: node.name, type: ERROR, order: this.order, line: node.line }
+    const poison = { kind: 'poison', name: node.name, type: ERROR, line: node.line }
     if (node.broken) {
       if (free) this.values.set(node.name, poison)
       return
@@ -323,7 +348,7 @@ class Checker {
 
     if (node.arrayInit) {
       const list = node.arrayInit
-      const items = list.items.map((item) => this.constExpr(item))
+      const items = list.items.map((item) => this.constExpr(item, true))
       if (!type) {
         this.error('E_TYPE', list, `a list of values needs an array type; write 'var ${node.name}: int[${Math.max(items.length, 1)}] = [...]'`)
         type = ERROR
@@ -331,7 +356,8 @@ class Checker {
         if (type.k !== 'array') {
           this.error('E_TYPE', list, `'${node.name}' is ${describeType(type)}, not an array, so it cannot be initialised with a list of values`)
         } else if (isAggregate(type.elem) || type.elem.k === 'ref') {
-          this.error('E_TYPE', list, `only arrays of int, fix, bool, byte or str can have a list of initial values; fill '${node.name}' in init() instead`)
+          const refs = type.elem.k === 'ref' ? ' (an array of refs starts out all nil)' : ''
+          this.error('E_TYPE', list, `only arrays of int, fix, bool, byte or str can have a list of initial values; fill '${node.name}' in init() instead${refs}`)
         } else {
           const elem = type.elem
           if (items.length > type.n) {
@@ -347,8 +373,9 @@ class Checker {
         }
       }
     } else if (node.init) {
-      let value = this.constExpr(node.init)
+      let value = this.constExpr(node.init, true)
       if (!type) {
+        if (value.type.k === 'nil') this.untypedNil(value, `'${node.name}'`, `var ${node.name}: str = nil' or 'var ${node.name}: ref S = nil`)
         type = value.type
         if (!isError(type) && !(isNumeric(type) || type.k === 'bool' || type.k === 'str')) type = ERROR
       } else if (!isError(type)) {
@@ -387,7 +414,7 @@ class Checker {
       this.values.set(node.name, poison)
       return
     }
-    const sym = { kind: 'global', name: node.name, type, addr, order: this.order, line: node.line }
+    const sym = { kind: 'global', name: node.name, type, addr, line: node.line }
     this.values.set(node.name, sym)
     this.globals.push(sym)
     for (const [offset, stype, value] of inits) {
@@ -402,18 +429,14 @@ class Checker {
   }
 
   declareStruct(node) {
-    const existing = this.types.get(node.name)
-    if (existing && !isError(existing)) {
-      this.error('E_REDEFINED', node, `struct '${node.name}' is already declared on line ${existing.line}; rename one of them`)
+    const first = this.structDecls.get(node.name)
+    if (first !== node && !first.broken) {
+      this.error('E_REDEFINED', node, `struct '${node.name}' is already declared on line ${first.line}; rename one of them`)
     }
-    if (node.broken) {
-      if (!existing) this.types.set(node.name, ERROR)
-      return
-    }
-    const struct = makeStruct(node.name)
-    struct.line = node.line
-    struct.order = this.order
-    if (!existing) this.types.set(node.name, struct)
+    if (node.broken) return
+    // the name belongs to its first declaration; a second one is still checked, on its own
+    const struct = node.struct ?? makeStruct(node.name)
+    this.declaring = struct
     const seen = new Map()
     let offset = 0
     for (const f of node.fields) {
@@ -428,7 +451,8 @@ class Checker {
     }
     struct.size = offset
     struct.complete = true
-    if (!existing) this.structs.push(struct)
+    this.declaring = null
+    if (node.struct) this.structs.push(struct)
   }
 
   declareSignature(node) {
@@ -482,9 +506,18 @@ class Checker {
       default: {
         const struct = this.lookupStruct(node)
         if (isError(struct)) base = ERROR
-        else if (node.base === 'ref') base = refTo(struct)
-        else if (!struct.complete) {
+        else if (node.base === 'ref') base = refTo(struct) // 4 bytes whatever the struct holds
+        else if (struct === this.declaring) {
           this.error('E_TYPE', node, `struct '${struct.name}' cannot contain itself; use 'ref ${struct.name}' to point at another ${struct.name}`)
+          base = ERROR
+        } else if (!struct.complete) {
+          // Only at top level: by the time functions are checked every struct is laid out.
+          // A struct can therefore never contain itself through another one either.
+          this.error(
+            'E_UNDEFINED',
+            node,
+            `struct '${struct.name}' is used here before it is declared (line ${struct.line}); move the struct above this line, or use 'ref ${struct.name}' to point at one`
+          )
           base = ERROR
         } else base = struct
       }
@@ -508,20 +541,11 @@ class Checker {
     return arrayOf(base, size.cv)
   }
 
+  /** The struct called `node.name`, wherever in the program it is declared. */
   lookupStruct(node) {
     const struct = this.types.get(node.name)
-    const visible = struct && (isError(struct) || !this.fn || struct.order < this.fn.order)
-    if (visible) return struct
-    const later = this.structDecls.get(node.name)
-    if (later) {
-      this.error(
-        'E_UNDEFINED',
-        node,
-        `struct '${node.name}' is used here before it is declared (line ${later.line}); move the struct above this line`
-      )
-    } else {
-      this.error('E_UNDEFINED', node, `unknown type '${node.name}'${didYouMean(node.name, [...this.types.keys(), 'int', 'fix', 'bool', 'byte', 'str'])}`)
-    }
+    if (struct) return struct
+    this.error('E_UNDEFINED', node, `unknown type '${node.name}'${didYouMean(node.name, [...this.types.keys(), 'int', 'fix', 'bool', 'byte', 'str'])}`)
     return ERROR
   }
 
@@ -688,11 +712,14 @@ class Checker {
       }
     }
     if (node.init) {
-      node.init = this.value(node.init)
+      node.init = this.value(node.init, true)
       if (type) {
         const declared = type
         node.init = this.coerce(node.init, declared, (from) => `cannot assign ${typeName(from)} to ${typeName(declared)} variable '${node.name}'`)
-      } else type = node.init.type
+      } else {
+        if (node.init.type.k === 'nil') this.untypedNil(node.init, `'${node.name}'`, `let ${node.name}: str = nil' or 'let ${node.name}: ref S = nil`)
+        type = node.init.type
+      }
     }
     // declared after its initialiser, so `let x = x + 1` reads the outer x
     node.local = this.declareLocal(node.name, type, { line: node.nameLine ?? node.line, col: node.nameCol ?? node.col })
@@ -706,7 +733,7 @@ class Checker {
       }
       return
     }
-    node.value = this.value(node.value)
+    node.value = this.value(node.value, true)
     if (ret.k === 'void') {
       this.error(
         'E_TYPE',
@@ -755,7 +782,7 @@ class Checker {
     node.target = target
     // `a = b` with whole structs or arrays is one mistake, already reported at the
     // target; the right side is still checked, but not flagged for being whole too.
-    let value = target.whole ? this.expr(node.value) : this.value(node.value)
+    let value = target.whole ? this.expr(node.value) : this.value(node.value, node.op === '=')
     const stored = target.stype ?? target.type
     const want = valueType(stored)
     if (isError(want) || isAggregate(want)) {
@@ -854,10 +881,13 @@ class Checker {
 
   // --- expressions ---------------------------------------------------------
 
-  /** Check an expression that must be a compile-time constant; reports E_CONST if not. */
-  constExpr(node) {
+  /**
+   * Check an expression that must be a compile-time constant; reports E_CONST if not.
+   * `allowNil` as for value().
+   */
+  constExpr(node, allowNil = false) {
     this.constDepth++
-    const v = this.value(node)
+    const v = this.value(node, allowNil)
     this.constDepth--
     if (!isError(v.type) && v.cv === undefined) {
       this.error('E_CONST', v, 'this must be a constant expression (literals, constants and operators only), because its value is needed when the program is compiled')
@@ -866,11 +896,22 @@ class Checker {
     return v
   }
 
-  /** Check an expression that is used for its value: it must be a scalar. */
-  value(node) {
+  /**
+   * Check an expression that is used for its value: it must be a scalar.
+   *
+   * `nil` has no type of its own (04-wick.md §2). Only a caller that knows which type is
+   * expected passes `allowNil`; it then gets the node back still typed NIL and must give
+   * it that type with coerce(), or report why it cannot.
+   */
+  value(node, allowNil = false) {
     const n = this.expr(node)
     const t = n.type
-    if (t.k === 'void') {
+    if (t.k === 'nil') {
+      if (allowNil) return n
+      this.error('E_TYPE', n, `nil cannot be used here, because it has no type of its own; ${NIL_PLACES}`)
+      n.type = ERROR
+      delete n.cv
+    } else if (t.k === 'void') {
       this.error('E_TYPE', n, `function '${n.name}' does not return a value, so there is nothing to use here`)
       n.type = ERROR
     } else if (t.k === 'array') {
@@ -881,6 +922,24 @@ class Checker {
       n.type = ERROR
     }
     return n
+  }
+
+  /** Check the thing an index, a field or `&` is applied to: anything but a bare nil. */
+  place(node) {
+    const n = this.expr(node)
+    if (n.type.k === 'nil') {
+      this.error('E_TYPE', n, `nil points at nothing, so it has no elements, no fields and no address; ${NIL_PLACES}`)
+      n.type = ERROR
+      delete n.cv
+    }
+    return n
+  }
+
+  /** Report a nil that stands where a type would have to be inferred from it. */
+  untypedNil(node, what, example) {
+    this.error('E_TYPE', node, `nil has no type of its own, so the type of ${what} cannot be worked out from it; give the type, like '${example}'`)
+    node.type = ERROR
+    delete node.cv
   }
 
   /** Check any expression; returns the annotated (possibly replaced) node. */
@@ -901,6 +960,10 @@ class Checker {
       case 'Str':
         node.type = STR
         node.cv = { str: this.strings.intern(node.value, node) }
+        return node
+      case 'Nil':
+        node.type = NIL
+        node.cv = 0
         return node
       case 'Ident':
         return this.identFromSymbol(node, this.lookupValue(node))
@@ -930,15 +993,26 @@ class Checker {
         return local
       }
     }
+    // Top-level declarations are entered in file order and functions are checked after
+    // all of them, so this finds every declaration from inside a function, but only the
+    // earlier ones from a top-level constant expression.
     const sym = this.values.get(name)
-    if (sym && (sym.builtin || !this.fn || sym.order < this.fn.order)) return sym
+    if (sym) return sym
     const later = this.valueDecls.get(name)
-    if (later) {
-      const what = later.kind === 'Const' ? 'constant' : 'global'
+    if (later === this.current) {
+      const what = later.kind === 'Const' ? `constant '${name}' cannot be used in its own value` : `global '${name}' cannot be used in its own initial value`
+      this.error('E_UNDEFINED', node, `${what}; it does not exist yet`)
+    } else if (later && later.kind === 'Const') {
       this.error(
         'E_UNDEFINED',
         node,
-        `${what} '${name}' is used here before it is declared (line ${later.line}); move the declaration above this line`
+        `constant '${name}' is used here before it is declared (line ${later.line}); outside functions a constant must be declared above the line that uses it, so move its declaration up`
+      )
+    } else if (later) {
+      this.error(
+        'E_UNDEFINED',
+        node,
+        `global '${name}' is used here before it is declared (line ${later.line}), and a variable could not be part of a constant expression anyway; use a constant or a literal here`
       )
     } else if (this.funcs.has(name) || isBuiltinFunctionName(name)) {
       this.error('E_UNDEFINED', node, `'${name}' is a function, not a variable; to call it write ${name}(...)`)
@@ -981,7 +1055,7 @@ class Checker {
   }
 
   index(node) {
-    node.base = this.expr(node.base)
+    node.base = this.place(node.base)
     node.index = this.value(node.index)
     const baseType = node.base.stype ?? node.base.type
     if (!isError(node.index.type) && node.index.type.k !== 'int') {
@@ -1008,7 +1082,7 @@ class Checker {
   }
 
   field(node) {
-    node.base = this.expr(node.base)
+    node.base = this.place(node.base)
     const baseType = node.base.stype ?? node.base.type
     const at = { line: node.nameLine, col: node.nameCol }
     if (isError(baseType)) {
@@ -1086,7 +1160,7 @@ class Checker {
 
   addressOf(node) {
     node.kind = 'AddrOf'
-    node.expr = this.expr(node.expr)
+    node.expr = this.place(node.expr)
     const inner = node.expr
     const t = inner.stype ?? inner.type
     if (isError(t)) {
@@ -1112,13 +1186,14 @@ class Checker {
   }
 
   binary(node) {
-    node.left = this.value(node.left)
+    const equality = node.op === '==' || node.op === '!='
+    node.left = this.value(node.left, equality)
     // The right side of `false && …` / `true || …` never runs, so a division by zero
     // in it is neither a constant-expression error nor worth a warning.
     const decided =
       (node.op === '&&' && node.left.cv === 0) || (node.op === '||' && node.left.cv === 1)
     if (decided) this.skippedDepth++
-    node.right = this.value(node.right)
+    node.right = this.value(node.right, equality)
     if (decided) this.skippedDepth--
     const lt = node.left.type
     const rt = node.right.type
@@ -1132,6 +1207,25 @@ class Checker {
       this.error('E_TYPE', side, message)
       node.type = ERROR
       return node
+    }
+
+    if (lt.k === 'nil' || rt.k === 'nil') {
+      // only `==` and `!=` let a nil through; it takes the type of the other side
+      const nil = lt.k === 'nil' ? node.left : node.right
+      const other = lt.k === 'nil' ? node.right : node.left
+      if (other.type.k === 'nil') {
+        return fail(at, `'nil ${op} nil' compares nothing with nothing: nil has no type of its own; compare a str or a ref with nil instead`)
+      }
+      if (other.type.k !== 'str' && other.type.k !== 'ref') {
+        const hint = isNumeric(other.type)
+          ? '; compare a number with 0'
+          : other.type.k === 'bool' ? '; a bool is already true or false, so test it directly' : ''
+        return fail(nil, `nil can only be compared with a str or a ref, but the other side of '${op}' is ${describeType(other.type)}${hint}`)
+      }
+      nil.type = other.type
+      node.type = BOOL
+      node.opcode = CMP_OPCODES[op]
+      return this.fold(node)
     }
 
     if (op === '&&' || op === '||') {
@@ -1215,15 +1309,17 @@ class Checker {
   fold(node) {
     const a = node.left.cv
     const b = node.right.cv
+    if (a === undefined || b === undefined) return node
     if (typeof a === 'number' && typeof b === 'number') {
       const v = foldOp(node.opcode, a, b)
       if (v !== undefined) node.cv = v
-    } else if (a !== undefined && b !== undefined && typeof a === 'object' && typeof b === 'object') {
+    } else if (node.opcode === 'EQ' || node.opcode === 'NE') {
       // 04-wick.md §3: "A string literal is a constant expression of type `str`", and §5:
       // `==` on two strs "compares addresses". Equal literals share one address, so the
-      // comparison of two constant strings is known here.
-      if (node.opcode === 'EQ') node.cv = a.str === b.str ? 1 : 0
-      else if (node.opcode === 'NE') node.cv = a.str !== b.str ? 1 : 0
+      // comparison of two constant strings is known here. A literal is never at address
+      // 0, so it never equals nil (the number 0 on the other side).
+      const same = typeof a === 'object' && typeof b === 'object' && a.str === b.str
+      node.cv = (node.opcode === 'EQ') === same ? 1 : 0
     }
     return node
   }
@@ -1243,13 +1339,18 @@ class Checker {
   }
 
   /**
-   * Make `node` fit a place that wants type `to`: an int becomes a fix implicitly,
-   * anything else must match. `message(from)` words the E_TYPE error.
+   * Make `node` fit a place that wants type `to`: an int becomes a fix implicitly, nil
+   * becomes the null value of a str or ref type, anything else must match.
+   * `message(from)` words the E_TYPE error.
    */
   coerce(node, to, message) {
     const from = node.type
     if (isError(from) || isError(to) || sameType(from, to)) return node
     if (from.k === 'int' && to.k === 'fix') return this.convert(node, 'tofix')
+    if (from.k === 'nil' && (to.k === 'str' || to.k === 'ref')) {
+      node.type = to
+      return node
+    }
     this.error('E_TYPE', node, message(from) + conversionHint(from, to))
     return node
   }
@@ -1272,7 +1373,7 @@ class Checker {
       return node
     }
     if (builtin) return this.sysCall(node, builtin)
-    node.args = node.args.map((a) => this.value(a))
+    node.args = node.args.map((a) => this.value(a, true))
     if (!fn) {
       let hint
       if (HIDDEN_NAMES.has(name)) hint = `; call ${HIDDEN_NAMES.get(name)}(...) instead, it picks the right variant from the type of its first argument`
@@ -1311,7 +1412,7 @@ class Checker {
 
   sysCall(node, builtin) {
     const name = builtin.name
-    const args = node.args.map((a) => this.value(a))
+    const args = node.args.map((a) => this.value(a, true))
     node.args = args
     let sys = builtin.variants[0]
     const resultOf = (s, allInt) =>
@@ -1326,7 +1427,10 @@ class Checker {
       if (!match) {
         const kinds = builtin.variants.map((v) => v.overload)
         const list = `${kinds.slice(0, -1).map((x) => (x === 'int' ? 'an int' : `a ${x}`)).join(', ')} or ${kinds[kinds.length - 1] === 'int' ? 'an int' : `a ${kinds[kinds.length - 1]}`}`
-        const hint = first.k === 'bool' ? '; use int(...) to turn a bool into 0 or 1' : first.k === 'ref' ? '; pass one of its fields instead' : ''
+        const hint =
+          first.k === 'bool' ? '; use int(...) to turn a bool into 0 or 1'
+          : first.k === 'ref' ? '; pass one of its fields instead'
+          : first.k === 'nil' ? `; nil has no type of its own, so ${name} cannot tell which of them is meant` : ''
         this.error('E_TYPE', args[0], `the first argument of ${name} must be ${list}, but this is ${describeType(first)}${hint}`)
         return node
       }
@@ -1492,6 +1596,8 @@ function describeExprKind(node) {
       return 'a string'
     case 'Bool':
       return node.value ? 'true' : 'false'
+    case 'Nil':
+      return 'nil'
     case 'Call':
     case 'Cast':
     case 'Convert':

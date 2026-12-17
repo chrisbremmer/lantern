@@ -14,7 +14,7 @@ import { ASSIGN_OPS } from './lexer.js'
  * that uses of it do not produce follow-on errors.
  *
  * Statements: Let, Assign, If, While, Loop, For, Break, Continue, Return, Block, ExprStmt.
- * Expressions: Int, Fix, Str, Bool, Ident, Call, Unary, Binary, Index, Field, Error.
+ * Expressions: Int, Fix, Str, Bool, Nil, Ident, Call, Unary, Binary, Index, Field, Error.
  * Types: Type { base: 'int'|'fix'|'bool'|'byte'|'str'|'ref'|'named', name?, size? }.
  *
  * @typedef {object} Node
@@ -725,6 +725,10 @@ class Parser {
         if (tok.v === 'true' || tok.v === 'false') {
           this.next()
           return { kind: 'Bool', value: tok.v === 'true', ...at }
+        }
+        if (tok.v === 'nil') {
+          this.next()
+          return { kind: 'Nil', ...at }
         }
         if (tok.v === 'int' || tok.v === 'fix') {
           this.next()
