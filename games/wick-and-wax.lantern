@@ -3,8 +3,8 @@ title: Wick & Wax
 author: Lantern Launch Team
 desc: You are a candle and every step melts you. Push crates, light the braziers and reach the door before you burn away.
 genre: Puzzle
-poster: 400
-demo: 0:- 40:A 42:-
+poster: 900
+demo: 0:- 26:A 27:- 47:RIGHT 48:- 57:RIGHT 58:- 67:RIGHT 68:- 77:RIGHT 78:- 87:RIGHT 88:- 97:DOWN 98:- 107:DOWN 108:- 117:RIGHT 118:- 127:RIGHT 128:- 177:A 178:- 198:RIGHT 199:- 208:RIGHT 209:- 218:RIGHT 219:- 228:RIGHT 229:- 238:RIGHT 239:- 248:RIGHT 249:- 258:RIGHT 259:- 316:B 317:- 326:B 327:- 336:B 337:- 378:DOWN 379:- 388:UP 389:- 398:RIGHT 399:- 408:RIGHT 409:- 418:RIGHT 419:- 428:RIGHT 429:- 438:RIGHT 439:- 488:A 489:- 509:RIGHT 510:- 519:RIGHT 520:- 529:RIGHT 530:- 539:RIGHT 540:- 549:RIGHT 550:- 559:DOWN 560:- 569:LEFT 570:- 579:LEFT 580:- 589:LEFT 590:- 599:LEFT 600:- 609:LEFT 610:- 619:DOWN 620:- 629:DOWN 630:- 639:DOWN 640:- 689:A 690:- 710:UP 711:- 720:UP 721:- 730:UP 731:- 740:RIGHT 741:- 750:RIGHT 751:- 760:RIGHT 761:- 770:RIGHT 771:- 780:RIGHT 781:- 790:LEFT 791:- 800:LEFT 801:- 810:LEFT 811:- 820:LEFT 821:- 830:LEFT 831:- 840:LEFT 841:- 850:LEFT 851:- 860:LEFT 861:- 870:RIGHT 871:- 880:RIGHT 881:- 890:RIGHT 891:- 900:DOWN 901:- 910:DOWN 911:- 920:DOWN 921:- 930:DOWN 931:- 980:A 981:- 1001:RIGHT 1002:- 1011:RIGHT 1012:- 1021:DOWN 1022:- 1031:RIGHT 1032:- 1041:RIGHT 1042:- 1051:UP 1052:- 1061:RIGHT 1062:- 1071:RIGHT 1072:- 1081:RIGHT 1082:- 1091:DOWN 1092:- 1141:A 1142:-
 
 == code ==
 // WICK & WAX — a push puzzle for a candle that melts as it walks.
@@ -188,7 +188,7 @@ var lv_rows: str[112] = [
   "#..........#",
   "#####^######",
   "            ",
-  // 11 Crosswind: par 21, wax 24
+  // 11 Crosswind: par 21, wax 30
   "############",
   "#@...#.....#",
   "#.B........<",
@@ -220,26 +220,26 @@ var lv_rows: str[112] = [
   ">..#.o.#...#",
   "#....#....E#",
   "############",
-  // 15 Ember Sea: par 27, wax 18
-  "####v#######",
-  "#@C...#.B..#",
-  "#C.#....#..<",
-  ">....#...oo#",
-  "#.#....#C.E#",
-  "#######^####",
-  "            ",
-  // 16 Last Light: par 27, wax 18
-  "####v#######",
-  "#@C...#.B..#",
-  "#C.#....#..<",
-  ">....#...oo#",
-  "#.#....#C.E#",
-  "#######^####",
-  "            ",
+  // 15 Ember Sea: par 32, wax 32
+  "############",
+  "#@..~...C..#",
+  "#.#.~B##~..#",
+  "#...~~~~~C.#",
+  "#o.#..~.#..#",
+  "#.C...~...E#",
+  "############",
+  // 16 Last Light: par 45, wax 38
+  "##########v#",
+  "#@...#oB...#",
+  "#.#C.~..#..#",
+  ">.C..~~....#",
+  "#..#.B~.#..#",
+  "#..C.#....E#",
+  "############",
 ]
 var lv_names: str[16] = ["FIRST LIGHT", "DRIP", "KINDLE", "TWO FLAMES", "PUSH", "CORNER", "STOREROOM", "MOAT", "SIDE BY SIDE", "DRAFT", "CROSSWIND", "LONG NIGHT", "FERRY", "GALE", "EMBER SEA", "LAST LIGHT"]
-var lv_wax: int[16] = [30, 7, 20, 15, 16, 18, 17, 14, 50, 24, 24, 18, 38, 22, 18, 18]
-var lv_par: int[16] = [9, 11, 14, 23, 10, 15, 31, 8, 36, 19, 21, 49, 56, 48, 27, 27]
+var lv_wax: int[16] = [30, 7, 20, 15, 16, 18, 17, 14, 50, 24, 30, 18, 38, 22, 32, 38]
+var lv_par: int[16] = [9, 11, 14, 23, 10, 15, 31, 8, 36, 19, 21, 49, 56, 48, 32, 45]
 
 // ---------------------------------------------------------------- state
 
@@ -247,6 +247,7 @@ var grid: byte[NCELL]
 var draft: byte[NCELL]       // 0, or 1 + direction of the wind blowing through the cell
 var shade: byte[NCELL]       // light level for drawing: 0 dark, 1 dim, 2 lit
 var level = 0
+var pending = 0             // the room to start when the fade reaches PLAY
 var ppos = 0                 // the candle's cell
 var wax = 0
 var wax_max = 1
@@ -383,7 +384,7 @@ fn enter(s: int) {
   state_t = 0
   fade_in = FADE
   clear_parts()
-  if s == ST_PLAY { start_level(level) }
+  if s == ST_PLAY { start_level(pending) }
   if s == ST_SELECT { sel = level }
 }
 
@@ -761,7 +762,7 @@ fn update_play() {
       play(SFX_SELECT)
       if level == NLEV - 1 { go(ST_END) }
       else {
-        level += 1
+        pending = level + 1
         go(ST_PLAY)
       }
     } else if banner_t > 30 && pressed(BTN_B) {
@@ -1140,7 +1141,11 @@ fn draw_play() {
   draw_parts()
   camera()
   draw_hud()
-  if pstate == P_SOLVED { draw_solved() }
+  if pstate == P_SOLVED {
+    clip(0, OY, SCREEN_W, SCREEN_H - OY)
+    draw_solved()
+    clip()
+  }
   else if pstate == P_BURNT || pstate == P_BLOWN { draw_failed() }
   else if pstate == P_PAUSE { draw_pause() }
 }
@@ -1298,7 +1303,7 @@ fn update_title() {
     play(SFX_SELECT)
     flash = 4
     if solved_count() == 0 {
-      level = 0
+      pending = 0
       go(ST_PLAY)
     } else {
       level = first_unsolved()
@@ -1352,7 +1357,7 @@ fn update_select() {
   if state_t > 8 && (pressed(BTN_A) || pressed(BTN_START)) {
     if unlocked(sel) {
       play(SFX_SELECT)
-      level = sel
+      pending = sel
       go(ST_PLAY)
     } else {
       play(SFX_LOCKED)
@@ -1877,9 +1882,10 @@ dddddddddddddddd
 14: wave=5 attack=2 decay=36 release=10 sweep=-6
 15: wave=2 decay=2 release=1
 == patterns ==
-; THE SONG "Taper": D minor, four order rows of 16 rows at speed 8 (about 8.5 s a loop).
+; THE SONG "Taper": D minor, eight order rows of 16 rows at speed 8 (17 s a loop).
 ; Chords, two per order row:
-;   row 0  Dm  Bb     row 1  F  C     row 2  Dm  Bb     row 3  Gm  A (A leads home)
+;   row 0  Dm  Bb     row 1  F  C     row 2  Dm  Bb     row 3  Gm  A
+;   row 4  Bb  C      row 5  Am Dm    row 6  Bb  C      row 7  A7 (leads home to Dm)
 ; Channel 0 melody, 1 bass, 2 drums; channel 3 is left free for sound effects.
 ; 0: melody over Dm, Bb
 # 0 speed=8
@@ -2025,6 +2031,132 @@ C-7 3 5
 ...
 C-7 3 3
 C-7 3 2
+; 8: melody over Bb, C (the B section: lower and longer)
+# 8 speed=8
+D-5 0 9
+...
+...
+F-5 0 9
+...
+D-5 0 9
+...
+...
+E-5 0 9
+...
+G-5 0 9
+...
+F-5 0 9
+E-5 0 9
+D-5 0 9
+...
+; 9: melody over Am, Dm
+# 9 speed=8
+C-5 0 9
+...
+E-5 0 a
+...
+A-5 0 a
+...
+G-5 0 9
+...
+F-5 0 a
+...
+A-5 0 9
+...
+D-5 0 9
+...
+...
+...
+; 10: melody over Bb, C, rising
+# 10 speed=8
+D-5 0 a
+F-5 0 a
+A#5 0 a
+...
+A-5 0 9
+...
+F-5 0 9
+...
+G-5 0 a
+...
+E-5 0 9
+...
+C-5 0 9
+...
+E-5 0 9
+...
+; 11: melody over A7: the turn back home to D minor
+# 11 speed=8
+C#5 0 a
+...
+E-5 0 a
+...
+A-5 0 a
+...
+...
+...
+G-5 0 9
+...
+E-5 0 9
+...
+C#5 0 9
+...
+...
+off
+; 12: bass under Bb, C
+# 12 speed=8
+A#2 1 c
+...
+...
+F-2 1 9
+...
+...
+A#2 1 b
+...
+C-3 1 c
+...
+...
+G-2 1 9
+...
+...
+C-3 1 b
+...
+; 13: bass under Am, Dm
+# 13 speed=8
+A-2 1 c
+...
+...
+E-2 1 9
+...
+...
+A-2 1 b
+...
+D-3 1 c
+...
+...
+A-2 1 9
+...
+...
+D-3 1 b
+...
+; 14: bass under A7
+# 14 speed=8
+A-2 1 c
+...
+...
+E-2 1 9
+...
+...
+A-2 1 b
+...
+A-2 1 c
+...
+...
+E-3 1 9
+...
+...
+C#3 1 b
+...
 ; SOUND EFFECTS
 ; 20, 21: a step (two pitches, alternating)
 # 20 speed=2
@@ -2101,5 +2233,9 @@ C-4 6 8
 01 05 07 --
 02 04 07 --
 03 06 07 --
+08 12 07 --
+09 13 07 --
+10 12 07 --
+11 14 07 --
 == songs ==
-0: start=0 end=3 loop=0
+0: start=0 end=7 loop=0
