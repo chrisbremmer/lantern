@@ -5,8 +5,14 @@ import { parseRoute, formatRoute, isSlug, isReservedName, slugify, sameRoute, ro
 const shape = (route) => ({ view: route.view, slug: route.slug, page: route.page, hash: route.hash, fallback: route.fallback })
 const play = (route) => ({ view: route.view, slug: route.slug, hash: route.hash, fallback: route.fallback, missing: route.missing })
 
-test('no hash and #library are the library', () => {
-  for (const hash of ['', '#', '#library', 'library', null, undefined]) {
+test('no hash and #about are the about page, the landing page', () => {
+  for (const hash of ['', '#', '#about', 'about', null, undefined]) {
+    assert.deepEqual(shape(parseRoute(hash)), { view: 'about', slug: null, page: null, hash: '#about', fallback: false }, `hash ${JSON.stringify(hash)}`)
+  }
+})
+
+test('#library is the library', () => {
+  for (const hash of ['#library', 'library']) {
     assert.deepEqual(shape(parseRoute(hash)), { view: 'library', slug: null, page: null, hash: '#library', fallback: false }, `hash ${JSON.stringify(hash)}`)
   }
 })
@@ -97,7 +103,8 @@ test('names the hosting page reserves are never routes', () => {
 
 test('parseRoute never throws', () => {
   for (const value of [42, {}, [], '#%E0%A4%A', '#\u0000', '####']) {
-    assert.equal(parseRoute(/** @type {any} */ (value)).view, 'library')
+    // Not a string is no hash at all (the about page); a malformed one falls back to the library.
+    assert.ok(['about', 'library'].includes(parseRoute(/** @type {any} */ (value)).view), String(value))
   }
 })
 

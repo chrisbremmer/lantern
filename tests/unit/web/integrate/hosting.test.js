@@ -236,10 +236,13 @@ test('no absolute "/" paths in imports, fetches, links, sources or styles', () =
 
 test('no other hosts: no URLs to load, fetch or link to (XML namespace names are not requests)', () => {
   const NAMESPACE = /^https?:\/\/www\.w3\.org\//
+  // 08-web.md §1: the about page may link (a plain <a href>, never a load) to the source.
+  const SOURCE_LINK = { file: 'web/views/about.js', url: 'https://github.com/chrisbremmer/lantern' }
   const problems = []
   const urls = (file, text) =>
     [...text.matchAll(/\b(?:https?:)?\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s'"`)<>]*/gi)]
       .filter((m) => !NAMESPACE.test(m[0]))
+      .filter((m) => !(file.endsWith(SOURCE_LINK.file) && m[0] === SOURCE_LINK.url))
       .map((m) => `${file}:${lineOf(text, m.index)}: ${m[0]}`)
   for (const file of JS) {
     // URLs inside strings are what matter here, so look at the source, minus comments.

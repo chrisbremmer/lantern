@@ -25,6 +25,7 @@ const DRAFT_KEY = 'lantern.draft'
 
 /** View name → loader. Dynamic imports keep the first paint small. */
 const VIEW_MODULES = {
+  about: () => import('./views/about.js'),
   library: () => import('./views/library.js'),
   play: () => import('./views/play.js'),
   studio: () => import('./views/studio.js'),
@@ -33,6 +34,7 @@ const VIEW_MODULES = {
 }
 
 const NAV = [
+  { view: 'about', label: 'About', icon: 'info' },
   { view: 'library', label: 'Library', icon: 'library' },
   { view: 'studio', label: 'Studio', icon: 'studio' },
   { view: 'manual', label: 'Manual', icon: 'book' },
@@ -112,7 +114,7 @@ async function boot() {
   const bar = h(
     'header.shell-bar',
     null,
-    h('a.shell-brand', { href: '#library', 'aria-label': 'Lantern: back to the library' }, ui.wordmark({ scale: 2 })),
+    h('a.shell-brand', { href: '#about', 'aria-label': 'Lantern: about this console' }, ui.wordmark({ scale: 2 })),
     nav,
     barSlot,
     helpButton
@@ -362,7 +364,7 @@ async function boot() {
   })()
   const remembered = typeof hot?.route === 'string' ? hot.route : reloaded ? lastRoute.get(null) : null
   const back = typeof remembered === 'string' && remembered !== '' ? parseRoute(remembered) : null
-  if (!location.hash && back && !back.fallback && !back.missing && back.view !== 'library') {
+  if (!location.hash && back && !back.fallback && !back.missing && back.view !== 'library' && back.view !== 'about') {
     location.replace(back.hash)
   }
   await showRoute()

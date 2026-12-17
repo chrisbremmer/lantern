@@ -8,7 +8,8 @@
 // quietly showing the library. 08-web.md §3 is silent on wrong slugs; see
 // notes/issues/web-shell.md.
 //
-//   (none), #library      → { view: 'library' }
+//   (none), #about        → { view: 'about' }                       the landing page
+//   #library              → { view: 'library' }
 //   #play                 → { view: 'play',   slug: null }          the workspace cart
 //   #play-glow-worm       → { view: 'play',   slug: 'glow-worm' }   a library game
 //   #play-Glow-Worm       → the same: slugs are lower case, so the case is folded
@@ -22,7 +23,7 @@
 //   #kit                  → { view: 'kit' }                         hidden component gallery
 
 /**
- * @typedef {'library' | 'play' | 'studio' | 'manual' | 'kit'} ViewName
+ * @typedef {'about' | 'library' | 'play' | 'studio' | 'manual' | 'kit'} ViewName
  */
 
 /**
@@ -40,7 +41,7 @@
  */
 
 /** The views that have a route, in navigation order. */
-export const VIEWS = Object.freeze(['library', 'play', 'studio', 'manual', 'kit'])
+export const VIEWS = Object.freeze(['about', 'library', 'play', 'studio', 'manual', 'kit'])
 
 /** Views that take a `-<argument>` suffix, and what the argument is called. */
 const ARGUMENT = Object.freeze({ play: 'slug', studio: 'slug', manual: 'page' })
@@ -124,7 +125,7 @@ function missingGame(name, argument) {
 export function parseRoute(hash) {
   let name = typeof hash === 'string' ? hash : ''
   if (name.startsWith('#')) name = name.slice(1)
-  if (name === '') return makeRoute('library')
+  if (name === '') return makeRoute('about')
   if (name.startsWith('play-')) {
     const argument = name.slice('play-'.length)
     const slug = argument.toLowerCase()

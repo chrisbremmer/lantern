@@ -56,13 +56,13 @@ export default async (page) => {
   await page.waitFor(`!window.__stale && document.querySelector('#view')?.dataset.state === 'mounted'`, 8000)
   equal(await page.eval(() => location.hash), '#studio', 'a reload without a hash returns to the remembered route')
 
-  // A first visit without a hash is the library, whatever was remembered.
+  // A first visit without a hash is the about page, whatever was remembered.
   await page.goto('index.html')
-  await mounted(page, 'library')
+  await mounted(page, 'about')
 
   // Leaving the page saves a dirty cart once more, so the next reload has the latest edit.
   await rename('Last Second')
-  await reload('library')
+  await reload('about')
   equal(await title(), 'Last Second', 'an edit made just before leaving is saved on the way out')
 
   // A draft that is not a cart: the app starts, says so, and keeps a usable cart.
@@ -71,7 +71,7 @@ export default async (page) => {
     window.lantern.workspace.markClean()
     localStorage.setItem('lantern.draft', JSON.stringify({ v: 1, text: 'this is not a cart', slug: null, dirty: true }))
   })
-  await reload('library')
+  await reload('about')
   await page.waitFor(`document.querySelector('.lt-toast[data-kind=error]') !== null`, 3000)
   check((await page.text('.lt-toast[data-kind=error]')).includes('could not be restored'), 'a broken draft is reported')
   equal(await title(), original, 'with a broken draft the workspace holds the new cart')
@@ -79,7 +79,7 @@ export default async (page) => {
     window.lantern.workspace.markClean()
     localStorage.setItem('lantern.draft', '{broken json')
   })
-  await reload('library')
+  await reload('about')
   equal(await title(), original, 'text that is not JSON is ignored')
   await page.eval(() => localStorage.clear())
 
@@ -115,7 +115,7 @@ export default async (page) => {
     localStorage.clear()
     history.replaceState(null, '', location.pathname)
   })
-  await reload('library')
+  await reload('about')
   equal(await title(), original, 'a malformed snapshot leaves the new cart')
   await page.eval(() => sessionStorage.clear())
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })

@@ -13,7 +13,8 @@ them everywhere so there is one code path:
 
 - **Own files only.** No CDN scripts, fonts, images or fetches to other hosts. Load
   everything by **relative** path (`./web/…`, `./src/…`, `./games/…`); never use an
-  absolute path starting with `/`.
+  absolute path starting with `/`. Plain links out (`<a href>`, which load nothing
+  into the page) are allowed only for the project's source repository on the About page.
 - **`index.html` lives at the repository root** and imports `./web/app.js`.
 - **Routing is the URL hash, and only a plain `#name`**: ASCII letters, digits and
   hyphens. No `#/path`, no `#a=b`, no query strings, no `pushState`. Never use the
@@ -65,7 +66,8 @@ tokenisers, formatters…) lives in modules that import no DOM API, with tests u
 
 | Hash               | View                                                           |
 |--------------------|----------------------------------------------------------------|
-| (none), `#library` | Library                                                        |
+| (none), `#about`   | About: what Lantern is and how it was built (the landing page) |
+| `#library`         | Library                                                        |
 | `#play-<slug>`     | Player running the library game `<slug>`                       |
 | `#play`            | Player running the current workspace cart                      |
 | `#studio`          | Studio on the current workspace cart                           |
@@ -185,6 +187,12 @@ export function mount(el, ctx)     // → { unmount(), activate?(), deactivate?(
 `workspace` events to stay in sync, and removes its listeners in `unmount`.
 
 ## 6. The views
+
+### About
+
+The landing page: one screen on what Lantern is and how a swarm of agents built it
+(headline figures, the layers that were built, the swarms and their method), with
+buttons into the library and the studio and a link to the source.
 
 ### Library
 

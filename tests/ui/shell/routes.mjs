@@ -26,7 +26,8 @@ export default async (page) => {
 
   // ── every route of 08-web.md §3 renders ────────────────────────────────────────
   const routes = [
-    { hash: '', view: 'library', title: 'Library', current: ['#library'] },
+    { hash: '', view: 'about', title: 'About', current: ['#about'] },
+    { hash: '#about', view: 'about', title: 'About', current: ['#about'] },
     { hash: '#library', view: 'library', title: 'Library', current: ['#library'] },
     { hash: '#play', view: 'play', title: 'Play', current: [] },
     { hash: `#play-${slug}`, view: 'play', title: 'Play', current: [] },
@@ -185,6 +186,8 @@ export default async (page) => {
   equal(ring.color, LANTERN_RGB, 'focus ring colour on a nav link')
   check(parseFloat(ring.width) >= 2, `focus ring is only ${ring.width} wide`)
   await page.screenshot('out/ui/shell/focus-nav.png')
+  // Nav order: About, Library, Studio.
+  await page.key('Tab')
   await page.key('Tab')
   await page.key('Enter')
   await page.waitFor(`location.hash === '#studio'`)
@@ -218,7 +221,7 @@ export default async (page) => {
     const wide = await page.eval(() => Math.max(document.documentElement.scrollWidth - innerWidth, document.querySelector('.shell-bar').scrollWidth - innerWidth))
     check(wide <= 0, `${hash}: the shell is ${wide}px wider than a 390 px phone`)
     const names = await page.eval(() => [...document.querySelectorAll('.shell-nav__link')].map((a) => a.textContent.trim()))
-    equal(names, ['Library', 'Studio', 'Manual'], `${hash}: nav links keep their names on a phone`)
+    equal(names, ['About', 'Library', 'Studio', 'Manual'], `${hash}: nav links keep their names on a phone`)
     await page.screenshot(`out/ui/shell/route-${hash.slice(1).replace(slug, 'slug')}-phone.png`)
   }
 }

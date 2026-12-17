@@ -1,0 +1,227 @@
+/* About (web/views/about.js): what Lantern is and how agents built it. */
+
+.about {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--sp-7) var(--sp-5) var(--sp-8);
+}
+
+/* ── Hero ──────────────────────────────────────────────────────────────── */
+
+.about-hero {
+  display: grid;
+  gap: var(--sp-5);
+  justify-items: start;
+  padding-bottom: var(--sp-6);
+}
+
+.about-hero__mark {
+  margin: 0;
+  line-height: 0;
+}
+
+.about-hero__lead {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+}
+
+.about-hero__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+/* ── Figures ───────────────────────────────────────────────────────────── */
+
+.about-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--border);
+  margin: 0 0 var(--sp-7);
+  padding: 0;
+  list-style: none;
+  background: var(--line);
+  border: var(--border) solid var(--line);
+}
+
+.about-figure {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  background: var(--bg-raised);
+}
+
+.about-figure__value {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+}
+
+.about-figure__label {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* ── Two columns ───────────────────────────────────────────────────────── */
+
+.about-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--sp-7);
+}
+
+.about-section__title {
+  margin: 0 0 var(--sp-4);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-tight);
+}
+
+.about-note {
+  margin: var(--sp-4) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+/* The stack: a layer cake, the games on top and the spec underneath. */
+.about-stack {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-layer {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: baseline;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--bg-raised);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.about-layer:first-child {
+  border-color: var(--accent-edge);
+  box-shadow: 0 0 24px -8px var(--glow);
+}
+
+.about-layer__name {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.about-layer:first-child .about-layer__name {
+  color: var(--accent);
+}
+
+.about-layer__text {
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+/* The swarms: one bar per swarm, its length the number of agents. */
+.about-swarms {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-5);
+  padding: 0;
+  list-style: none;
+}
+
+.about-swarm {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  grid-template-areas:
+    'name bar'
+    '. what';
+  gap: var(--sp-1) var(--sp-3);
+  align-items: center;
+}
+
+.about-swarm__name {
+  grid-area: name;
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.about-swarm__bar {
+  grid-area: bar;
+  box-sizing: border-box;
+  width: max(var(--share), 7.5em);
+  padding: 2px var(--sp-2);
+  background: var(--accent);
+  border-radius: var(--radius);
+}
+
+.about-swarm__count {
+  color: var(--text-on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.about-swarm__what {
+  grid-area: what;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.about-method {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-body);
+  line-height: var(--lh);
+}
+
+.about-method strong {
+  color: var(--text);
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────── */
+
+.about-foot {
+  margin-top: var(--sp-7);
+  padding-top: var(--sp-4);
+  border-top: var(--border) solid var(--line);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.about-foot p {
+  margin: 0 0 var(--sp-2);
+}
+
+.about-foot a {
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .about {
+    padding: var(--sp-5) var(--sp-4) var(--sp-7);
+  }
+  .about-layer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+  .about-swarm {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'name' 'bar' 'what';
+  }
+}
