@@ -3,8 +3,8 @@ title: Signal Fire
 author: Lantern Launch Team
 desc: Shadows climb the mountain path at night. Light watch-fires beside it and keep the village's hearths burning for twenty waves.
 genre: Tower defence
-poster: 900
-demo: 0:- 30:A 32:- 60:A 62:- 90:A 92:-
+poster: 3200
+demo: 0:- 40:A 42:- 58:A 59:- 60:LEFT 61:- 62:A 63:- 65:DOWN 66:- 68:A 69:- 70:LEFT 71:- 72:A 73:- 75:RIGHT 76:- 78:A 79:- 80:LEFT 81:- 82:A 83:- 85:B 86:- 88:LEFT 89:- 90:DOWN 91:- 424:A 425:- 426:UP 427:- 428:A 429:- 431:RIGHT 432:- 997:A 998:- 999:RIGHT 1000:- 1001:A 1002:- 1004:LEFT 1005:- 1006:UP 1007:- 1008:UP 1009:- 1267:A 1268:- 1269:A 1270:- 1272:DOWN 1273:- 1361:A 1362:- 1363:A 1364:- 1366:RIGHT 1367:- 1368:RIGHT 1369:- 1715:A 1716:- 1717:RIGHT 1718:- 1719:A 1720:- 1722:LEFT 1723:- 1750:A 1751:- 1752:A 1753:- 1755:LEFT 1756:- 1757:DOWN 1758:- 2239:A 2240:- 2241:A 2242:- 2244:DOWN 2245:- 2246:UP 2247:- 2248:UP 2249:- 2364:A 2365:- 2366:UP 2367:- 2368:A 2369:- 2371:LEFT 2372:- 2373:LEFT 2374:- 2375:DOWN 2376:- 2727:A 2728:- 2729:A 2730:- 2732:RIGHT 2733:- 2811:A 2812:- 2813:LEFT 2814:- 2815:A 2816:- 2870:A 2871:- 2872:A 2873:- 2875:RIGHT 2876:- 3221:A 3222:- 3223:RIGHT 3224:- 3225:A 3226:- 3228:LEFT 3229:- 3230:LEFT 3231:- 3232:LEFT 3233:- 3234:LEFT 3235:- 3289:A 3290:- 3291:LEFT 3292:- 3293:A 3294:- 3296:LEFT 3297:- 3528:A 3529:- 3530:RIGHT 3531:- 3532:A 3533:- 3535:RIGHT 3536:- 3537:UP 3538:-
 
 == code ==
 // SIGNAL FIRE — shadows climb a winding mountain path towards the village. Light
@@ -201,6 +201,10 @@ fn init() {
   base_pal[39] = 8
   base_pal[40] = 6
   base_pal[41] = 16
+  // colour 9 becomes firelight's faint edge on the ground, between plum and bark
+  base_pal[27] = 66
+  base_pal[28] = 42
+  base_pal[29] = 52
   best = load(SLOT_BEST)
   best_wave = load(SLOT_WAVE)
   scan_map()
@@ -297,6 +301,11 @@ fn capture(w: int, text: str) {
 fn go(s: int) {
   state = s
   state_t = 0
+  flash_red = 0
+  flash_white = 0
+  shake = 0
+  for i in 0..MAX_PLOTS { towers[i].fx = 0 }
+  for i in 0..MAX_SP { sparks[i].alive = false }
   if s == ST_TITLE {
     clear_world()
     hearths = HEARTHS
@@ -960,8 +969,8 @@ fn move_parts() {
 fn add_floater(x: int, y: fix, v: int) {
   let f = &floaters[fl_next]
   fl_next = (fl_next + 1) % MAX_FL
-  f.x = x
-  f.y = y
+  f.x = x + rnd(7) - 3
+  f.y = y - fix(rnd(5))
   f.v = v
   f.life = 36
 }
@@ -997,6 +1006,8 @@ fn apply_palette() {
   if state == ST_WIN { dawn = fix(min(state_t, 150)) / 150 }
   if state == ST_PLAY && ending > 0 && end_to == ST_WIN { dawn = fix(60 - ending) / 120 }
   let red = fix(flash_red) / 30
+  if state == ST_OVER { red = 0.5 }
+  if state == ST_PLAY && ending > 0 && end_to == ST_OVER { red = fix(90 - ending) / 180 }
   let white = fix(flash_white) / 14
   for i in 0..16 {
     let r = fix(base_pal[i * 3])
@@ -1072,12 +1083,61 @@ fn draw_world() {
     camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
   }
   tiles(0, 1, 0, 8, 24, 14)
+  draw_glow()
   draw_village()
   draw_shadows()
   draw_towers()
   draw_effects()
   draw_parts()
   camera()
+}
+
+// Firelight: the ground near each fire is drawn again in lighter colours, clipped to
+// an octagon made of three rectangles. Redrawing is idempotent, so pools that overlap
+// do not get brighter. Pines keep their dark pixels (colour 0 is transparent).
+fn draw_glow() {
+  // outer fringe: the ground warms a little
+  remap(1, 9)
+  remap(2, 10)
+  remap(3, 11)
+  for i in 0..plot_n {
+    let t = &towers[i]
+    if t.kind != K_NONE { glow_pool(i, glow_r(i, t) + 4) }
+  }
+  // inner pool: lit earth
+  remap(1, 10)
+  remap(2, 11)
+  remap(3, 11)
+  remap(4, 7)
+  remap(10, 11)
+  for i in 0..plot_n {
+    let t = &towers[i]
+    if t.kind != K_NONE { glow_pool(i, glow_r(i, t)) }
+  }
+  remap()
+  clip()
+}
+
+fn glow_r(i: int, t: ref Tower) -> int {
+  return 4 + t.kind * 3 + t.lvl * 2 + ((tick_n >> 3) + i) % 2
+}
+
+fn glow_pool(i: int, r: int) {
+  let cx = plot_x[i] * 8 + 4
+  let cy = plot_y[i] * 8 + 1
+  glow_rect(cx - r, cy - r / 2, r * 2, r)
+  glow_rect(cx - r / 2, cy - r, r, r * 2)
+  glow_rect(cx - r * 3 / 4, cy - r * 3 / 4, r * 3 / 2, r * 3 / 2)
+}
+
+fn glow_rect(x: int, y: int, w: int, h: int) {
+  let y0 = max(y, 8)
+  let y1 = min(y + h, 120)
+  if y1 <= y0 { return }
+  clip(x, y0, w, y1 - y0)
+  let mx = max(x >> 3, 0)
+  let my = max(y0 >> 3, 1)
+  tiles(mx, my, mx * 8, my * 8, (w >> 3) + 2, ((y1 - y0) >> 3) + 2)
 }
 
 fn draw_village() {
@@ -1110,7 +1170,9 @@ fn draw_shadows() {
       let fr = (s.anim >> 3) & 1
       let bob = (s.anim >> 4) & 1
       if s.hit > 0 {
-        for c in 1..16 { remap(c, 5) }
+        remap(1, 3)
+        remap(2, 4)
+        remap(15, 5)
       }
       if s.kind == S_GLOOM {
         sprite(54 + fr * 2, s.x - 8, s.y - 13 + bob, 0, 2, 2)
@@ -1354,8 +1416,8 @@ fn draw_bottom() {
 // Menu boxes around the cursor: LEFT torch, UP brazier, RIGHT beacon; or UP raise, DOWN put out.
 fn draw_menu() {
   let t = &towers[sel]
-  let cx = clamp(sel_x(), 18, SCREEN_W - 19)
-  let cy = clamp(sel_y(), 26, 104)
+  let cx = clamp(sel_x(), 27, SCREEN_W - 28)
+  let cy = clamp(sel_y(), 35, 93)
   let pop = min(menu_t, 6)
   let d = 8 + pop * 2
   if t.kind == K_NONE {
@@ -1440,7 +1502,7 @@ fn draw_word(w: int, x0: int, y0: int, size: int, fire: bool) {
     if fire {
       // the letters burn: hot at the top, ember at the foot, a flicker running across
       let hot = ly + ((lit_x[i] + (state_t >> 2)) % 7) / 3
-      if hot < 2 { c = 6 } else if hot < 4 { c = 7 } else if hot < 7 { c = 8 } else { c = 9 }
+      if hot < 2 { c = 6 } else if hot < 4 { c = 7 } else { c = 8 }
     } else {
       if ly < 3 { c = 5 } else if ly < 6 { c = 4 } else { c = 3 }
       wob = int(sin(fix(state_t) / 90 + fix(lit_x[i]) / 40) * 1.5)
@@ -1473,7 +1535,7 @@ fn draw_title() {
 fn draw_over() {
   draw_world()
   fill(24, 26, 144, 76, 13)
-  rect(24, 26, 144, 76, 9)
+  rect(24, 26, 144, 76, 8)
   center("THE VILLAGE WENT DARK", 32, 8)
   let x = print("Held", 46, 48, 4)
   x = print(wave - 1, x + 6, 48, 6)
@@ -2030,7 +2092,7 @@ A-4 0 b
 C-5 0 a
 F-5 0 b
 ...
-E-5 0 9
+D-5 0 9
 C-5 0 a
 ...
 G-4 0 a
@@ -2051,7 +2113,7 @@ A-4 0 a
 ...
 D-5 0 a
 F-5 0 a
-A-5 0 c
+D-6 0 c
 ...
 F-5 0 b
 ...
