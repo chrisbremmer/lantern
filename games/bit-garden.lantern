@@ -125,6 +125,8 @@ var tool_popup = 0
 var pour_snd = 0
 var tools_mask = 63
 var tool_bounce = 0
+var hint_a = true               // show the A glyph by the cursor until the first pour
+var hint_b = true               // then the B glyph by the tools until the first switch
 var need_release = false       // A must be let go before it pours (after a menu press)
 
 var tool_names: str[6] = ["SAND", "WATER", "SEEDS", "WAX", "FIRE", "SPADE"]
@@ -179,9 +181,9 @@ var flower_x = 0
 var flower_y = 0
 var weed_cells = 0
 
-var chal_names: str[6] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "BREAK THE DAM", "FIREBREAK", "FULL BLOOM"]
-var chal_goal1: str[6] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Free the water so the", "Burn every weed, but", "Make ten flowers bloom"]
-var chal_goal2: str[6] = ["a plant 12 cells tall", "touch the moon", "up to the golden line", "seeds can drink: 3 blooms", "keep the white flower", "anywhere you like"]
+var chal_names: str[6] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "RAIN FROM WAX", "FIREBREAK", "FULL BLOOM"]
+var chal_goal1: str[6] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Melt the tank to water", "Burn every weed, but", "Make ten flowers bloom"]
+var chal_goal2: str[6] = ["a plant 12 cells tall", "touch the moon", "up to the golden line", "the seeds: 3 blooms", "keep the white flower", "anywhere you like"]
 var chal_tools: int[6] = [6, 6, 11, 16, 18, 63]
 
 // ---- title lettering (captured from the font in init) ----
@@ -863,14 +865,16 @@ fn scene_chal(n: int) {
     box_k(28, 42, 40, 2, K_WAX)
     box_b(28, 37, 3, 5, 0)
   } else if n == 3 {
-    hills(52, 1.0, 0.03, 0.0)
-    // a reservoir on a high shelf at the left, held by a wax dam
-    for x in 1..40 { soil_col(x, 30 + (x >> 3)) }
-    box_k(2, 14, 27, 16, K_WATER)
-    box_k(29, 12, 4, 20, K_WAX)
-    // a ramp down to the right and a seed bed
-    for x in 40..95 { soil_col(x, max(34 + (x - 40), 48)) }
-    for k in 0..6 { put(62 + k * 5, 47, 0xA5) }
+    // a long tank of water hangs on a wax floor over a dry bed of seeds
+    hills(47, 1.0, 0.02, 0.2)
+    box_k(8, 6, 2, 17, K_WAX)
+    box_k(86, 6, 2, 17, K_WAX)
+    box_k(10, 21, 76, 2, K_WAX)
+    box_k(10, 9, 76, 12, K_WATER)
+    for k in 0..5 {
+      let x = 16 + k * 16
+      put(x, hill_y(x, 47, 1.0, 0.02, 0.2) - 1, 0xA5)
+    }
   } else if n == 4 {
     // weeds on the left, a trench in the middle, the white flower on the right;
     // one vine runs along the ground from the weeds, through the trench, to the flower
@@ -1186,6 +1190,7 @@ fn next_tool(d: int) {
   }
   tool_popup = 50
   tool_bounce = 8
+  hint_b = false
   play(22)
 }
 
@@ -1209,6 +1214,7 @@ fn move_cursor() {
 }
 
 fn pour() {
+  hint_a = false
   let r = brushes[brush]
   let cx = int(cur_x)
   let cy = int(cur_y)
@@ -1353,6 +1359,7 @@ fn draw() {
   if state == ST_TITLE { draw_title(); return }
   if state == ST_PLAY && !paused { draw_cursor() }
   draw_hud()
+  if state == ST_PLAY && !paused { draw_hints() }
   if state == ST_INTRO { draw_intro() }
   else if state == ST_CLEAR { draw_clear() }
   else if state == ST_FAIL { draw_fail() }
@@ -1428,42 +1435,35 @@ fn panel(x: int, y: int, w: int, h: int) {
 }
 
 fn draw_title() {
-  // the lettering is in the garden itself; the words below sit on a soft panel
+  // the lettering is in the garden itself; the menu sits below it
   let blink = (state_t >> 4) & 1
-  say_c("POUR, PLANT, WATER, BURN.", 78, 4)
+  say_c("POUR, PLANT, WATER, BURN.", 76, 4)
   let c0 = 3
   let c1 = 3
   if title_sel == 0 { c0 = 6 } else { c1 = 6 }
-  let y0 = 90
+  let y0 = 87
   say("FREE GARDEN", 62, y0, c0)
-  let x = say("CHALLENGE ", 62, y0 + 10, c1)
-  x = say("", x, y0 + 10, c1)
+  let x = say("CHALLENGE", 62, y0 + 10, c1) + 10
   print(title_chal + 1, x + 1, y0 + 11, 0)
   print(title_chal + 1, x, y0 + 10, c1)
   if title_sel == 1 {
     if title_chal > 0 { say("<", x - 8, y0 + 10, 4) }
     if title_chal < min(unlocked, NCHAL - 1) { say(">", x + 8, y0 + 10, 4) }
   }
-  let ay = y0 + title_sel * 10
-  sprite(3, 50 + blink, ay - 1)
-  // the stats strip
+  sprite(3, 50 + blink, y0 + title_sel * 10 - 1)
+  if blink == 0 { say_c("PRESS A", 108, 5) }
+  // what you have done so far
   fill(0, 116, 192, 12, 1)
   line(0, 116, 191, 116, 2)
   sprite(7, 3, 118)
   let px = print(total_blooms, 13, 120, 6)
   print(" BLOOMS", px, 120, 3)
-  let tx = say("TRIALS ", 80, 120, 3)
-  tx = say("", tx, 120, 4)
-  print(unlocked, tx, 120, 4)
-  print("/6", tx + 6, 120, 3)
+  let tx = print(unlocked, 78, 120, 6)
+  print("/6 CLEARED", tx, 120, 3)
   if best_time > 0 {
-    print("BEST", 126, 120, 3)
-    print_time(best_time, 156, 120, 6)
-  } else if blink == 0 {
-    print("PRESS A", 140, 120, 5)
+    sprite(10, 150, 118)
+    print_time(best_time, 160, 120, 6)
   }
-  if best_time > 0 && blink == 0 { print("PRESS A", 70, 108, 5) }
-  if best_time == 0 { }
 }
 
 fn draw_cursor() {
@@ -1490,6 +1490,16 @@ fn draw_cursor() {
       if k <= brush { dc = c }
       fill(tx + k * 4, ty + 9, 2, 2, dc)
     }
+  }
+}
+
+// button glyphs that teach the two buttons without words
+fn draw_hints() {
+  let bob = (state_t >> 3) & 1
+  if hint_a {
+    if state_t > 40 { sprite(11, int(cur_x) * 2 + 8, int(cur_y) * 2 + 4 + bob) }
+  } else if hint_b && state_t > 200 && (tools_mask & (tools_mask - 1)) != 0 {
+    sprite(12, 3 + tool * 11, 107 + bob)
   }
 }
 
@@ -1558,16 +1568,17 @@ fn draw_chal_marks() {
 }
 
 fn draw_intro() {
-  let t = min(state_t, 16)
-  let y = 30 - (16 - t) * 2
-  panel(26, y, 140, 50)
-  let x = say("CHALLENGE ", 40, y + 6, 3)
+  let y = 10 - int(30.0 * (1.0 - ease_out(fix(min(state_t, 16)) / 16)))
+  panel(12, y, 168, 50)
+  let x = say("CHALLENGE ", 63, y + 6, 3)
+  print(chal + 1, x + 1, y + 7, 0)
   print(chal + 1, x, y + 6, 6)
   say_c(chal_names[chal], y + 16, 6)
   say_c(chal_goal1[chal], y + 28, 5)
   say_c(chal_goal2[chal], y + 37, 5)
-  // which tools are allowed
 }
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
 
 // the banner drops in, stays a moment, and rises away so the garden can be admired
 fn banner_y(t: int, top: int) -> int {
@@ -1602,44 +1613,47 @@ fn draw_fail() {
   if state_t > 40 && ((state_t >> 4) & 1) == 0 { say_c("A: TRY AGAIN", 57, 4) }
 }
 
+// a card that drops in, holds, then rises away so the finished garden can be admired
 fn draw_end() {
-  let t = min(state_t, 30)
-  let y = 18 - (30 - t)
-  panel(20, y, 152, 70)
-  say_c("THE GARDEN", y + 7, 6)
-  say_c("IS IN FULL BLOOM", y + 17, 6)
-  if chal_first == 0 {
-    let x = say("ALL SIX IN ", 46, y + 31, 5)
-    print_time(run_time, x, y + 31, 6)
-    if new_best { if ((state_t >> 3) & 1) == 0 { say_c("NEW BEST TIME!", y + 43, 7) } }
-    else if best_time > 0 {
-      let bx = say("BEST ", 66, y + 43, 3)
-      print_time(best_time, bx, y + 43, 4)
+  let y = 3 - int(40.0 * (1.0 - ease_out(fix(min(state_t, 24)) / 24)))
+  if state_t > 240 { y = 3 - int(50.0 * ease_out(fix(min(state_t - 240, 24)) / 24)) }
+  if y > -44 {
+    panel(16, y, 160, 44)
+    say_c("THE GARDEN IS IN FULL BLOOM", y + 6, 6)
+    if chal_first == 0 {
+      let x = say("ALL SIX IN ", 52, y + 18, 5)
+      print_time(run_time, x, y + 18, 6)
+      if new_best { if ((state_t >> 3) & 1) == 0 { say_c("NEW BEST TIME!", y + 29, 7) } }
+      else if best_time > 0 {
+        let bx = say("BEST ", 70, y + 29, 3)
+        print_time(best_time, bx, y + 29, 4)
+      }
+    } else {
+      say_c("START AT CHALLENGE 1", y + 18, 3)
+      say_c("FOR A BEST TIME", y + 28, 3)
     }
-  } else {
-    say_c("START AT CHALLENGE 1", y + 31, 3)
-    say_c("FOR A BEST TIME", y + 40, 3)
   }
-  if state_t > 60 && ((state_t >> 4) & 1) == 0 { say_c("PRESS A", y + 56, 4) }
+  if state_t > 60 {
+    fill(68, 117, 124, 11, 1)
+    let c = 4
+    if ((state_t >> 4) & 1) == 0 { c = 6 }
+    say("A: TITLE", 140, 120, c)
+    print("FULL BLOOM", 72, 120, 12)
+  }
 }
 
+// a small card in the corner, so a STEP can be watched
 fn draw_pause() {
-  panel(50, 28, 92, 54)
-  say_c("PAUSED", 33, 6)
-  let items0 = "RESUME"
-  let items1 = "STEP"
-  let items2 = "CLEAR"
-  if mode == MODE_CHAL { items2 = "RESTART" }
+  panel(3, 3, 64, 52)
+  say("PAUSED", 8, 7, 6)
   for k in 0..4 {
-    let s = items0
-    if k == 1 { s = items1 } else if k == 2 { s = items2 } else if k == 3 { s = "QUIT" }
+    let st = "RESUME"
+    if k == 1 { st = "STEP" } else if k == 2 { if mode == MODE_CHAL { st = "RESTART" } else { st = "CLEAR" } } else if k == 3 { st = "QUIT" }
     let c = 3
-    if k == pmenu { c = 5; sprite(3, 64, 44 + k * 9) }
-    say(s, 74, 45 + k * 9, c)
+    if k == pmenu { c = 5; sprite(3, 6, 17 + k * 8) }
+    say(st, 16, 18 + k * 8, c)
   }
-  if pmenu == 1 && steps > 0 {
-    print(steps, 120, 54, 4)
-  }
+  if pmenu == 1 && steps > 0 { print(steps, 46, 26, 4) }
 }
 
 == sprites ==
@@ -1691,6 +1705,35 @@ fn draw_pause() {
 ...14444444411..
 ....11444411....
 ......1111......
+; 10: a cup, for the best time
+# 10
+........
+6.6666.6
+6.6776.6
+.666666.
+..6666..
+...66...
+..7777..
+........
+; 11-12: the A and B buttons, for the first-time hints
+# 11
+..6666..
+.666666.
+66611666
+66166166
+66111166
+66166166
+.666666.
+..6666..
+# 12
+..eeee..
+.e11eee.
+ee1ee1ee
+ee111eee
+ee1ee1ee
+ee111eee
+.eeeeee.
+..eeee..
 ; 16-21: the tool icons: sand, water, seeds, wax, fire, spade
 # 16
 ........
