@@ -136,7 +136,7 @@ var need_release = false       // A must be let go before it pours (after a menu
 
 var tool_names: str[6] = ["SAND", "WATER", "SEEDS", "WAX", "FIRE", "SPADE"]
 var tool_col: int[6] = [11, 14, 6, 5, 7, 3]
-var tool_rate: int[6] = [3, 2, 1, 2, 2, 0]
+var tool_rate: int[6] = [3, 2, 1, 2, 1, 0]
 var tool_snd: int[6] = [16, 17, 18, 19, 20, 21]
 
 // ---- growers: the tips of growing plants ----
@@ -401,6 +401,20 @@ fn simulate() {
   for k in 0..NCHUNK { awake[k] = nxt[k]; nxt[k] = 0 }
 }
 
+// Four water cells in a row read as a word w with (w & WMASK) == WMASK: water is only
+// ever 0xEE or 0xFE (0xEF and 0xFF are never made), and no other byte has all those bits.
+const WMASK = -286331154        // 0xEEEEEEEE
+
+// the four water cells from i are settled (water under all four, and full at both ends
+// and diagonally below them), so none of them can move this frame
+fn settled4(i: int) -> bool {
+  return (peek32(GBASE + i + GW) & WMASK) == WMASK && grid[i - 1] != 0 && grid[i + 4] != 0 && grid[i + GW - 1] != 0 && grid[i + GW + 4] != 0
+}
+
+// Settled water (full below, diagonally below and at both sides) and settled sand (on
+// something that is not a liquid or fire, full diagonally below) cannot move. They are
+// the common case in ponds and piles, so the scan skips them inline.
+
 // the 16 cells of one chunk row: from x upward (st = 1) or from x + 15 downward
 fn span(x: int, y: int, st: int) {
   let row = (y + 1) * GW
@@ -408,15 +422,18 @@ fn span(x: int, y: int, st: int) {
     let i = row + x
     let e = i + 16
     while i < e {
-      if peek32(GBASE + i) == 0 { i += 4; continue }
+      let w = peek32(GBASE + i)
+      if w == 0 { i += 4; continue }
+      if (w & WMASK) == WMASK && settled4(i) { i += 4; continue }
       let e4 = min(i + 4, e)
       while i < e4 {
         let c = grid[i]
         if c != 0 {
           let k = kindt[c]
           if k >= K_SAND {
-            // settled water (full all round and below) is the common case in a pond: skip it here
-            if k != K_WATER || grid[i + GW] == 0 || grid[i + GW - 1] == 0 || grid[i + GW + 1] == 0 || grid[i - 1] == 0 || grid[i + 1] == 0 {
+            // settled water and sand (see settled) are skipped without a call
+            let b = i + GW
+            if grid[b] == 0 || grid[b - 1] == 0 || grid[b + 1] == 0 || k == K_SEED || k > K_WATER || (k == K_WATER && (grid[i - 1] == 0 || grid[i + 1] == 0)) || (k == K_SAND && kindt[grid[b]] >= K_WATER) {
               let r = cell(i, i - row, y, c, k)
               if r > 0 { i += r }
             }
@@ -429,15 +446,18 @@ fn span(x: int, y: int, st: int) {
     let i = row + x + 15
     let e = i - 16
     while i > e {
-      if peek32(GBASE + i - 3) == 0 { i -= 4; continue }
+      let w = peek32(GBASE + i - 3)
+      if w == 0 { i -= 4; continue }
+      if (w & WMASK) == WMASK && settled4(i - 3) { i -= 4; continue }
       let e4 = max(i - 4, e)
       while i > e4 {
         let c = grid[i]
         if c != 0 {
           let k = kindt[c]
           if k >= K_SAND {
-            // settled water (full all round and below) is the common case in a pond: skip it here
-            if k != K_WATER || grid[i + GW] == 0 || grid[i + GW - 1] == 0 || grid[i + GW + 1] == 0 || grid[i - 1] == 0 || grid[i + 1] == 0 {
+            // settled water and sand (see settled) are skipped without a call
+            let b = i + GW
+            if grid[b] == 0 || grid[b - 1] == 0 || grid[b + 1] == 0 || k == K_SEED || k > K_WATER || (k == K_WATER && (grid[i - 1] == 0 || grid[i + 1] == 0)) || (k == K_SAND && kindt[grid[b]] >= K_WATER) {
               let r = cell(i, i - row, y, c, k)
               if r < 0 { i += r }
             }
@@ -541,7 +561,7 @@ fn do_fire(i: int, x: int, y: int, c: int) {
   let b = i + GW
   if grid[b] == 0 {
     if c == B_DROP { mv(i, b, x, y, 0, 1); return }
-    if c == B_EMBER && rnd(20) == 0 { grid[i] = B_DROP; return }
+    if c == B_EMBER && rnd(12) == 0 { grid[i] = B_DROP; return }
   }
   // every fourth frame (staggered across cells) reach into all eight neighbours
   if ((x + y + sim_t) & 3) == 0 {
