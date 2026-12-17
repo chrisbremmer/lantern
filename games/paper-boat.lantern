@@ -208,6 +208,7 @@ var burn_t = 0
 var low_t = 0
 var whirl_spin = 0.0
 var over_sec = 0
+var moon_x = 128.0
 var ghost = 1000         // the light meter's fading memory of what was just lost
 var glow_kick = 0        // the glow swells for a moment when a petal is caught
 var caught = false       // in a whirlpool's pull this frame
@@ -758,6 +759,11 @@ fn update() {
   if state_t % 3 == 0 { flick = rnd(3) }
   whirl_spin += 0.012
   if whirl_spin >= 1.0 { whirl_spin -= 1.0 }
+  // the moon's reflection drifts to stay in open water beside the river's middle
+  let mk = row_at(56)
+  let mt = fix(bl[mk] + br[mk]) / 2 + 34
+  mt = min(mt, fix(br[mk] - 14))
+  moon_x = lerp(moon_x, mt, 0.01)
   if state == TITLE { update_title() }
   else if state == PLAY { update_play() }
   else if state == DYING { update_dying() }
@@ -1298,6 +1304,8 @@ fn draw() {
 }
 
 fn draw_water() {
+  if state == TITLE { draw_moon(int(moon_x), 64) }
+  else if state == PLAY && section >= 6 { draw_moon(int(moon_x), 44) }
   if light > 0 && state != OVER {
     let r = 9 + light / 60 + flick + glow_kick / 3
     if shelter_t >= 3 { r = r * 3 / 4 }
@@ -1310,6 +1318,21 @@ fn draw_water() {
   for i in 0..MAX_RIPS {
     let r = &rips[i]
     line(r.x, r.y, r.x + r.len, r.y, r.col)
+  }
+}
+
+// The moon's reflection: it stays where it is on the screen while the river flows
+// under it, broken into wobbling strips.
+fn draw_moon(cx: int, cy: int) {
+  for dy in -8..9 step 2 {
+    let hw = int(sqrt(fix(72 - dy * dy)))
+    let off = int(sin(whirl_spin * 2 + fix(dy) * 0.07) * 1.5)
+    line(cx - hw + off, cy + dy, cx + hw + off, cy + dy, 4)
+  }
+  for k in 0..6 {
+    let off = int(sin(whirl_spin * 3 + fix(k) * 0.19) * 2.0)
+    let w = 6 - k
+    line(cx - w + off, cy + 12 + k * 3, cx + w + off, cy + 12 + k * 3, 3)
   }
 }
 
