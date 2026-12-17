@@ -299,12 +299,14 @@ export class PixelModel {
   }
 
   /**
-   * The pixels a copy takes: the floating selection, the marquee, or the whole block.
+   * The pixels a copy takes: the floating selection, the marquee, or the whole block
+   * (`whole` is also true for a marquee around the whole block).
    * @returns {{ grid: Grid, whole: boolean }}
    */
   copy() {
     if (this.float) return { grid: cloneGrid(this.float.grid), whole: false }
-    if (this.marquee) return { grid: crop(this.base, this.marquee), whole: false }
+    const m = this.marquee
+    if (m && !(m.x === 0 && m.y === 0 && m.w === this.w && m.h === this.h)) return { grid: crop(this.base, m), whole: false }
     return { grid: cloneGrid(this.base), whole: true }
   }
 

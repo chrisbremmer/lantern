@@ -203,6 +203,8 @@ test('transforms: whole block at once, or the selection as a floating selection'
 test('copy takes the selection or the whole block; erase clears it to the key colour', () => {
   const m = new PixelModel(g('12', '34'))
   assert.deepEqual(m.copy().whole, true)
+  m.marquee = { x: 0, y: 0, w: 2, h: 2 }
+  assert.deepEqual(m.copy().whole, true, 'a marquee around everything is the whole block')
   m.marquee = { x: 1, y: 0, w: 1, h: 2 }
   assert.deepEqual(rows(m.copy().grid), ['2', '4'])
   const c = m.erase()

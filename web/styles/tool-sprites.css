@@ -1,1 +1,369 @@
-/* Styles for the sprites tool (web/tools/sprites.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* The Sprites tool (web/tools/sprites.js). Tokens only; see docs/web-style-guide.md. */
+
+.sprites {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.sprites-bar {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: var(--border) solid var(--line);
+  background: var(--bg-bench);
+}
+
+.sprites-float {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.sprites-float[hidden] {
+  display: none;
+}
+
+/* ── the editing area: tool box | canvas, palette and status below ───────── */
+
+.sprites-edit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sprites-toolbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  grid-row: 1 / span 2;
+  min-height: 0;
+  padding: var(--sp-2);
+  border-right: var(--border) solid var(--line);
+  background: var(--bg-bench);
+  overflow-y: auto;
+}
+
+.sprites-toolbox__palette {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: var(--hair) solid var(--line-soft);
+}
+
+/* The filled ellipse: the ellipse icon with its inside filled in (the kit has no
+   'ellipse-fill' icon). The two blocks follow the icon's 12 × 12 artwork. */
+.sprites-tool--filled {
+  position: relative;
+}
+
+.sprites-tool--filled::before,
+.sprites-tool--filled::after {
+  content: '';
+  position: absolute;
+  background: currentColor;
+  pointer-events: none;
+}
+
+.sprites-tool--filled::before {
+  left: calc(50% - 6px);
+  top: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+}
+
+.sprites-tool--filled::after {
+  left: calc(50% - 8px);
+  top: calc(50% - 4px);
+  width: 16px;
+  height: 8px;
+}
+
+.sprites-editor__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-3);
+  overflow: hidden;
+}
+
+.sprites-editor__frame {
+  flex: none;
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-well);
+  line-height: 0;
+}
+
+/* No border or padding on the canvas itself: pointer maths uses its bounding box. */
+.sprites-editor__canvas {
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sprites-editor__canvas:focus-visible {
+  outline: var(--border) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sprites-edit__foot {
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-top: var(--border) solid var(--line);
+  background: var(--bg-bench);
+}
+
+/* The transparent (key) colour: a hollow square in the swatch's top-left corner. */
+.sprites-keymark {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border: var(--border) solid var(--c-mist);
+  background: var(--bg-well);
+  pointer-events: none;
+}
+
+.sprites-colors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--text-body);
+}
+
+.sprites-colors__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
+.sprites-colors__what {
+  color: var(--text-dim);
+}
+
+.sprites-chip {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: var(--border) solid var(--line-strong);
+  background: var(--chip);
+}
+
+.sprites-status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  height: var(--ctl-sm);
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sprites-key select {
+  min-width: 0;
+}
+
+.sprites-status__text {
+  flex: 0 1 auto;
+  min-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-body);
+}
+
+.sprites-status__hint {
+  flex: none;
+  color: var(--accent);
+}
+
+/* ── the side: sheet, flags, previews ──────────────────────────────────── */
+
+.sprites-side {
+  height: 100%;
+  border-left: var(--border) solid var(--line);
+  background: var(--bg);
+}
+
+.sprites-side__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+}
+
+.sprites-panel {
+  flex: none;
+}
+
+.sprites-panel .lt-panel__footer {
+  font-variant-numeric: tabular-nums;
+}
+
+.sprites-sheet {
+  min-width: 0;
+}
+
+.sprites-sheet__grid {
+  display: grid;
+  grid-template-columns: 28px max-content;
+  grid-template-rows: 16px max-content;
+  width: max-content;
+}
+
+.sprites-sheet__corner {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.sprites-sheet__cols,
+.sprites-sheet__rows {
+  display: grid;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1;
+}
+
+.sprites-sheet__cols {
+  grid-column: 2;
+  grid-row: 1;
+  grid-template-columns: repeat(16, var(--sheet-cell, 16px));
+  align-items: end;
+  padding-bottom: 3px;
+  text-align: center;
+}
+
+.sprites-sheet__rows {
+  grid-column: 1;
+  grid-row: 2;
+  grid-template-rows: repeat(16, var(--sheet-cell, 16px));
+  align-items: center;
+  padding-right: var(--sp-1);
+  text-align: right;
+}
+
+.sprites-sheet__canvas {
+  display: block;
+  grid-column: 2;
+  grid-row: 2;
+  image-rendering: pixelated;
+  cursor: pointer;
+  touch-action: none;
+  outline: var(--border) solid var(--line-strong);
+}
+
+.sprites-sheet__canvas:focus-visible {
+  outline-color: var(--focus);
+}
+
+.sprites-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.sprites-flags__bits {
+  display: flex;
+  gap: 2px;
+}
+
+.sprites-flag {
+  min-width: 28px;
+  padding: 0;
+  font-family: var(--font-mono);
+}
+
+.sprites-flags__info {
+  display: flex;
+  flex-direction: column;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.sprites-flags__title {
+  color: var(--text-body);
+}
+
+.sprites-previews {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.sprites-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+/* Transparent pixels show this checker through the canvas. */
+.sprites-preview__well {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 136px;
+  height: 136px;
+  border: var(--border) solid var(--line-strong);
+  background: repeating-conic-gradient(var(--bg-raised) 0 25%, var(--bg-well) 0 50%) 0 0 / 8px 8px;
+}
+
+.sprites-preview figcaption {
+  max-width: 136px;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.sprites-anim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  flex: 1 1 100%;
+}
+
+.sprites-keys {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.sprites-keys td:first-child {
+  padding-right: var(--sp-4);
+  white-space: nowrap;
+}
+
+/* ── stacked: a narrow tool area puts the panels under the editor ───────── */
+
+.sprites[data-layout='stacked'] .sprites-side {
+  border-top: var(--border) solid var(--line);
+  border-left: 0;
+}
+
+.sprites[data-layout='stacked'] .sprites-side__inner {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.sprites[data-layout='stacked'] .sprites-panel {
+  flex: 1 1 260px;
+  max-width: 340px;
+}
