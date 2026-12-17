@@ -1,0 +1,28 @@
+lantern cart v1
+title: Firefly Jar (step 2)
+author: The Lantern manual
+desc: Tutorial step 2: the jar.
+poster: 30
+
+== code ==
+// Firefly Jar: catch fireflies until the night ends.
+
+var jx = 92.0                 // the jar's top-left corner
+var jy = 60.0
+
+fn draw() {
+  clear(1)
+  sprite(1, jx, jy)
+  print("FIREFLY JAR", 63, 40, 6)
+}
+== sprites ==
+; 1: the jar
+# 1
+..3333..
+.444444.
+.4....4.
+4....5.4
+4......4
+4......4
+4......4
+.444444.

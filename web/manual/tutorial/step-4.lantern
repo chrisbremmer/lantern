@@ -1,0 +1,61 @@
+lantern cart v1
+title: Firefly Jar (step 4)
+author: The Lantern manual
+desc: Tutorial step 4: a firefly.
+poster: 90
+demo: 0:- 10:LEFT 40:LEFT+UP 70:-
+
+== code ==
+// Firefly Jar: catch fireflies until the night ends.
+
+const SPEED = 1.5
+
+var jx = 92.0                 // the jar's top-left corner
+var jy = 60.0
+var fx = 40.0                 // the firefly's home
+var fy = 30.0
+var ft = 0.0                  // how far round its loop it is, in turns
+
+fn init() {
+  fx = 8 + rnd(168)
+  fy = 20 + rnd(92)
+}
+
+fn update() {
+  ft += 0.005
+
+  if held(BTN_LEFT) { jx -= SPEED }
+  if held(BTN_RIGHT) { jx += SPEED }
+  if held(BTN_UP) { jy -= SPEED }
+  if held(BTN_DOWN) { jy += SPEED }
+  jx = clamp(jx, 0, 184)
+  jy = clamp(jy, 10, 120)
+}
+
+fn draw() {
+  clear(1)
+  sprite(2, fx + sin(ft) * 6, fy + cos(ft * 2) * 3)
+  sprite(1, jx, jy)
+  print("FIREFLY JAR", 63, 40, 6)
+}
+== sprites ==
+; 1: the jar
+# 1
+..3333..
+.444444.
+.4....4.
+4....5.4
+4......4
+4......4
+4......4
+.444444.
+; 2: a firefly
+# 2
+........
+..3..3..
+...33...
+...66...
+..6776..
+..6776..
+...66...
+........

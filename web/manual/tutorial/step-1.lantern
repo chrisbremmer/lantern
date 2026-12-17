@@ -1,0 +1,13 @@
+lantern cart v1
+title: Firefly Jar (step 1)
+author: The Lantern manual
+desc: Tutorial step 1: a dark meadow.
+poster: 30
+
+== code ==
+// Firefly Jar: catch fireflies until the night ends.
+
+fn draw() {
+  clear(1)
+  print("FIREFLY JAR", 63, 40, 6)
+}

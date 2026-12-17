@@ -1,0 +1,84 @@
+lantern cart v1
+title: Firefly Jar (step 6)
+author: The Lantern manual
+desc: Tutorial step 6: a whole swarm.
+poster: 240
+demo: 0:- 10:RIGHT 40:RIGHT+UP 70:LEFT 110:LEFT+DOWN 150:RIGHT 190:UP 230:-
+
+== code ==
+// Firefly Jar: catch fireflies until the night ends.
+
+const FLIES = 6
+const SPEED = 1.5
+
+struct Fly { x: fix, y: fix, t: fix }
+
+var flies: Fly[FLIES]
+var jx = 92.0                 // the jar's top-left corner
+var jy = 60.0
+var score = 0
+
+// Put a firefly somewhere new.
+fn place(f: ref Fly) {
+  f.x = 8 + rnd(168)
+  f.y = 20 + rnd(92)
+  f.t = rndf()
+}
+
+// Where a firefly is drawn: it loops around its home.
+fn fly_x(f: ref Fly) -> fix { return f.x + sin(f.t) * 6 }
+fn fly_y(f: ref Fly) -> fix { return f.y + cos(f.t * 2) * 3 }
+
+fn init() {
+  for i in 0..FLIES { place(&flies[i]) }
+}
+
+fn update() {
+  for i in 0..FLIES { flies[i].t += 0.005 }
+
+  if held(BTN_LEFT) { jx -= SPEED }
+  if held(BTN_RIGHT) { jx += SPEED }
+  if held(BTN_UP) { jy -= SPEED }
+  if held(BTN_DOWN) { jy += SPEED }
+  jx = clamp(jx, 0, 184)
+  jy = clamp(jy, 10, 120)
+
+  for i in 0..FLIES {
+    let f = &flies[i]
+    if abs(fly_x(f) - jx) < 6 && abs(fly_y(f) - jy) < 6 {
+      score += 1
+      place(f)
+    }
+  }
+}
+
+fn draw() {
+  clear(1)
+  for i in 0..FLIES {
+    let f = &flies[i]
+    sprite(2, fly_x(f), fly_y(f))
+  }
+  sprite(1, jx, jy)
+  print(score, 4, 6, 5)
+}
+== sprites ==
+; 1: the jar
+# 1
+..3333..
+.444444.
+.4....4.
+4....5.4
+4......4
+4......4
+4......4
+.444444.
+; 2: a firefly
+# 2
+........
+..3..3..
+...33...
+...66...
+..6776..
+..6776..
+...66...
+........

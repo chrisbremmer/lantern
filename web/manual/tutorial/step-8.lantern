@@ -1,0 +1,163 @@
+lantern cart v1
+title: Firefly Jar (step 8)
+author: The Lantern manual
+desc: Tutorial step 8: the night ends.
+poster: 260
+demo: 0:- 20:A 24:RIGHT 40:RIGHT+UP 70:LEFT 110:LEFT+DOWN 150:RIGHT 190:UP 230:-
+
+== code ==
+// Firefly Jar: catch fireflies until the night ends.
+
+const FLIES = 6
+const SPEED = 1.5
+const NIGHT = 1800            // frames in one night: 30 seconds
+
+struct Fly { x: fix, y: fix, t: fix }
+
+var flies: Fly[FLIES]
+var jx = 92.0                 // the jar's top-left corner
+var jy = 60.0
+var score = 0
+var best = 0
+var time_left = 0
+var playing = false
+
+// Put a firefly somewhere new.
+fn place(f: ref Fly) {
+  f.x = 8 + rnd(168)
+  f.y = 20 + rnd(92)
+  f.t = rndf()
+}
+
+// Where a firefly is drawn: it loops around its home.
+fn fly_x(f: ref Fly) -> fix { return f.x + sin(f.t) * 6 }
+fn fly_y(f: ref Fly) -> fix { return f.y + cos(f.t * 2) * 3 }
+
+fn start() {
+  score = 0
+  time_left = NIGHT
+  jx = 92.0
+  jy = 60.0
+  playing = true
+  music(0)
+}
+
+fn init() {
+  best = load(0)
+  for i in 0..FLIES { place(&flies[i]) }
+}
+
+fn update() {
+  for i in 0..FLIES { flies[i].t += 0.005 }
+
+  if !playing {
+    if pressed(BTN_A) || pressed(BTN_START) { start() }
+    return
+  }
+
+  if held(BTN_LEFT) { jx -= SPEED }
+  if held(BTN_RIGHT) { jx += SPEED }
+  if held(BTN_UP) { jy -= SPEED }
+  if held(BTN_DOWN) { jy += SPEED }
+  jx = clamp(jx, 0, 184)
+  jy = clamp(jy, 10, 120)
+
+  for i in 0..FLIES {
+    let f = &flies[i]
+    if abs(fly_x(f) - jx) < 6 && abs(fly_y(f) - jy) < 6 {
+      score += 1
+      play(0)
+      place(f)
+    }
+  }
+
+  time_left -= 1
+  if time_left <= 0 {
+    playing = false
+    music()
+    play(1)
+    if score > best {
+      best = score
+      save(0, best)
+    }
+  }
+}
+
+fn draw() {
+  clear(1)
+  for i in 0..FLIES {
+    let f = &flies[i]
+    sprite(2, fly_x(f), fly_y(f))
+  }
+
+  if playing {
+    sprite(1, jx, jy)
+    fill(0, 0, time_left * 192 / NIGHT, 3, 6)
+    print(score, 4, 6, 5)
+  } else {
+    print("FIREFLY JAR", 63, 36, 6)
+    print("PRESS A TO START", 48, 52, 4)
+    let x = print("CAUGHT ", 66, 76, 3)
+    print(score, x, 76, 5)
+    x = print("BEST ", 72, 88, 3)
+    print(best, x, 88, 5)
+  }
+}
+== sprites ==
+; 1: the jar
+# 1
+..3333..
+.444444.
+.4....4.
+4....5.4
+4......4
+4......4
+4......4
+.444444.
+; 2: a firefly
+# 2
+........
+..3..3..
+...33...
+...66...
+..6776..
+..6776..
+...66...
+........
+== instruments ==
+; 0: a quick rising blip   1: a soft voice for the tune
+0: wave=2 attack=0 decay=6 sustain=0 release=4 sweep=12
+1: wave=3 attack=2 decay=10 sustain=8 release=10
+== patterns ==
+; 0: caught one
+# 0 speed=3
+E-5 0 c
+A-5 0 c
+; 1: the night is over
+# 1 speed=8
+G-4 1 c
+E-4 1 c
+C-4 1 c
+...
+; 2: the tune
+# 2 speed=10
+C-3 1 8
+...
+G-3 1 8
+...
+E-3 1 8
+G-3 1 8
+C-4 1 8
+...
+A-2 1 8
+...
+E-3 1 8
+...
+C-3 1 8
+E-3 1 8
+A-3 1 8
+...
+== order ==
+02 -- -- --
+== songs ==
+0: start=0 end=0 loop=0

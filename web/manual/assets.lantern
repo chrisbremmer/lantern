@@ -1,0 +1,143 @@
+lantern cart v1
+title: Manual example
+author:
+desc: The cart every example in the manual runs in.
+
+== code ==
+// The example cart: a room to draw, a few sprites, two sounds and a tune.
+// "Try it" on any example in the manual replaces this code with the example.
+
+fn draw() {
+  clear(1)
+  tiles(0, 0, 0, 0, 24, 16)
+  sprite(1, 92, 104)
+  sprite(5, 60 + sin(fix(frame()) / 90) * 20, 40)
+  sprite(16, 150, 96, 0, 2, 2)
+}
+== sprites ==
+; 1: a lantern, the hero of most examples
+# 1
+...44...
+..4..4..
+.aaaaaa.
+.a6776a.
+.a6556a.
+.a6776a.
+.aaaaaa.
+..a..a..
+; 2: a brick (flag bit 0: solid)
+# 2
+bbbabbbb
+bbbabbbb
+aaaaaaaa
+babbbbab
+babbbbab
+aaaaaaaa
+bbbabbbb
+bbbabbbb
+; 3: a spark to collect (flag bit 1: pick-up)
+# 3
+........
+...6....
+...6....
+.66566..
+...6....
+...6....
+........
+........
+; 4: grass
+# 4
+........
+........
+........
+.c...c..
+.c.c.c.c
+cc.c.ccc
+cccccccc
+dcdcdcdc
+; 5: a moth
+# 5
+........
+3.3..3.3
+33344333
+.334433.
+..3443..
+.33..33.
+3......3
+........
+; 16, 17, 32, 33: a tree, two sprites wide and two tall
+# 16 2x2
+......cccc......
+....cccccccc....
+...cccccccdcc...
+..cccdcccccccc..
+.cccccccccccccc.
+.ccdccccccdcccc.
+cccccccccccccccc
+ccccccdccccccdcc
+.ccccccccccccdc.
+..cccdcccccccc..
+...ccccccccc....
+.....caaaac.....
+......aaaa......
+......aaaa......
+......aaaa......
+.....aaaaaa.....
+== flags ==
+2: 01
+3: 02
+== map ==
+; a 24 x 16 room, one screen: brick walls, two ledges, grass and sparks
+@ 0 0
+020202020202020202020202020202020202020202020202
+02............................................02
+02............................................02
+02............................................02
+02............................................02
+02............................03..03..03......02
+02..........................020202020202......02
+02............................................02
+02............................................02
+02........03..03..............................02
+02......0202020202............................02
+02............................................02
+02............................................02
+02........................................03..02
+020404..04....04....04..0404....0404..04....0402
+020202020202020202020202020202020202020202020202
+== instruments ==
+; 0: a soft voice   1: a quick falling blip   2: a noise thud
+0: wave=3 attack=2 decay=10 sustain=8 release=12
+1: wave=2 attack=0 decay=6 sustain=0 release=4 sweep=-8
+2: wave=5 attack=0 decay=8 sustain=0 release=2
+== patterns ==
+; 0: a slow tune
+# 0 speed=12
+C-3 0 a
+...
+G-3 0 a
+...
+E-3 0 a
+...
+G-3 0 a
+off
+; 1: a chime
+# 1 speed=3
+C-5 1 f
+E-5 1 f
+G-5 1 f
+C-6 1 c
+; 2: a thud
+# 2 speed=4
+C-2 2 f
+...
+; 3: a bass line that goes with pattern 0
+# 3 speed=24
+C-2 0 8
+G-1 0 8
+A-1 0 8
+G-1 0 8
+== order ==
+00 03 -- --
+== songs ==
+0: start=0 end=0 loop=0
