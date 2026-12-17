@@ -55,11 +55,12 @@ const QUENCH = 0.22
 // vertical, and in flight |vx| never drops under MIN_VX of its speed.
 const MIN_PEEL_A = 0.035
 const MIN_VX = 0.17
-// The draught: with few bricks left and none broken for a while, rising embers
-// curve towards the nearest one.
+// The draught: when no brick has broken for a while (sooner with few left), rising
+// embers curve towards the nearest brick that is still to break.
 const DRAUGHT_LEFT = 5
 const DRAUGHT_WAIT = 300
-const DRAUGHT_PULL = 0.007
+const DRAUGHT_WAIT_MANY = 600
+const DRAUGHT_PULL = 0.08
 
 const EMPTY = -1
 const WALL = -2
@@ -78,6 +79,12 @@ const D_HEAT = 0
 const D_WIDE = 1
 const D_SPLIT = 2
 const D_LIFE = 3
+
+// Songs: "Banked Fire" for firings 1-6, the same tune driven harder from firing 7.
+const SONG_PLAY = 0
+const SONG_TITLE = 1
+const SONG_HOT = 2
+const HOT_FROM = 6
 
 const SLOT_BEST = 0
 const SLOT_LEVEL = 1
@@ -128,6 +135,9 @@ var glow_col: int[5] = [1, 9, 9, 8, 8]
 var seg_col: int[4] = [8, 7, 6, 5]
 var spark_ramp: int[4] = [9, 8, 7, 6]
 var drop_names: str[4] = ["BLAZE!", "WIDE PEEL", "SPLIT!", "+1 EMBER"]
+// A firing that brings in a new clay shows it, with one line on what it does.
+var tip_type: int[NUM_LEVELS] = [0, T_COAL, T_STONE, T_GLAZE, 0, 0, 0, 0, 0, 0, 0, 0]
+var tip_text: str[NUM_LEVELS] = ["", "BREAKS COLD, FEEDS HEAT", "NEEDS 3 BARS AND 2 HITS", "BOUNCES. 4 BARS SHATTER IT", "", "", "", "", "", "", "", ""]
 var level_names: str[NUM_LEVELS] = ["FIRST FIRING", "COAL SEAM", "STONEWARE", "GLAZE", "CHIMNEYS", "CHECKERS", "KILN DOOR", "TWIN FLUES", "SHELVES", "FURNACE HEART", "GLAZED WARE", "THE GREAT KILN"]
 
 var btype: byte[NB]
@@ -225,7 +235,7 @@ fn go(s: int, fade_in: bool) {
   if fade_in { fade = 16 }
   if s == TITLE {
     clear_parts()
-    music(1)
+    music(SONG_TITLE)
   }
 }
 
@@ -240,7 +250,7 @@ fn start_game() {
   load_level(0)
   reset_round()
   go(PLAY, true)
-  music(0)
+  music(SONG_PLAY)
 }
 
 fn end_game(won: bool) {
@@ -377,7 +387,7 @@ fn update_play() {
   } else {
     update_embers()
     still_t += 1
-    if still_t == DRAUGHT_WAIT && remaining <= DRAUGHT_LEFT { add_label(96, 70, "DRAUGHT!") }
+    if still_t == draught_wait() { add_label(96, 70, "DRAUGHT!") }
   }
   update_drops()
   update_parts()
@@ -524,27 +534,42 @@ fn steer(e: ref Ember) {
   }
 }
 
-fn draught_on() -> bool {
-  return remaining <= DRAUGHT_LEFT && still_t >= DRAUGHT_WAIT
+fn draught_wait() -> int {
+  if remaining <= DRAUGHT_LEFT { return DRAUGHT_WAIT }
+  return DRAUGHT_WAIT_MANY
 }
 
-// Lean a rising ember towards the nearest brick that still has to break.
+fn draught_on() -> bool {
+  return still_t >= draught_wait()
+}
+
+// Bend a rising ember towards the nearest brick that still has to break: its vx
+// eases towards the value that would carry it there by the time it reaches that row.
 fn draught(e: ref Ember) {
-  let best = 999
+  let best = 9999
   let tx = 0
+  let ty = 0
   let ex = int(e.x)
+  let ey = int(e.y)
   for i in 0..NB {
     let t = btype[i]
     if t != 0 && t != T_GLAZE {
       let x = GX + (i % COLS) * 16 + 8
-      let d = abs(x - ex)
-      if d < best {
+      let y = GY + (i / COLS) * 8 + 4
+      let d = abs(x - ex) * 2 + abs(y - ey)
+      if y < ey && d < best {
         best = d
         tx = x
+        ty = y
       }
     }
   }
-  if best > 4 && best < 999 { e.vx += DRAUGHT_PULL * sgn(tx - ex) }
+  if best == 9999 { return }
+  let frames = fix(ey - ty) / -e.vy
+  if frames < 1.0 { return }
+  let lim = e.speed * 0.8
+  let want = clamp(fix(tx - ex) / frames, -lim, lim)
+  e.vx = lerp(e.vx, want, DRAUGHT_PULL)
 }
 
 // What is at pixel (x, y): WALL, EMPTY, or the index of a brick.
@@ -830,7 +855,7 @@ fn level_cleared() {
   let bonus = 100 * (level + 1)
   score += bonus
   play(P_CLEAR)
-  flash = 6
+  flash = 4
   freeze = 8
   shake = 6
   for k in 0..MAX_EMBERS {
@@ -867,6 +892,7 @@ fn update_cleared() {
     }
     load_level(level)
     reset_round()
+    if level == HOT_FROM { music(SONG_HOT) }
     go(PLAY, false)
   }
 }
@@ -1195,22 +1221,47 @@ fn draw_hud() {
 }
 
 fn draw_banner() {
-  fill(36, 88, 120, 22, 0)
-  rect(36, 88, 120, 22, 2)
+  let y = 88
+  if tip_type[level] != 0 {
+    y = 78
+    fill(8, 78, 176, 32, 0)
+    rect(8, 78, 176, 32, 2)
+    draw_tip(level, 99)
+  } else {
+    fill(36, 88, 120, 22, 0)
+    rect(36, 88, 120, 22, 2)
+  }
   let w = 7 + digits(level + 1)
-  let x = print("FIRING ", (SCREEN_W - w * 6) / 2, 91, 4)
-  print(level + 1, x, 91, 4)
-  centre(level_names[level], 100, 6)
+  let x = print("FIRING ", (SCREEN_W - w * 6) / 2, y + 3, 4)
+  print(level + 1, x, y + 3, 4)
+  centre(level_names[level], y + 12, 6)
+}
+
+// The new clay of firing n: its brick, then what it does.
+fn draw_tip(n: int, y: int) {
+  let t = tip_type[n]
+  let w = 20 + len(tip_text[n]) * 6
+  let x = (SCREEN_W - w) / 2
+  sprite(brick_spr[t], x, y, 0, 2, 1)
+  print(tip_text[n], x + 20, y, 5)
 }
 
 fn draw_cleared() {
-  fill(36, 50, 120, 26, 0)
-  rect(36, 50, 120, 26, 7)
+  let next = level + 1
+  let tip = next < NUM_LEVELS && tip_type[next] != 0
+  if tip {
+    fill(8, 50, 176, 38, 0)
+    rect(8, 50, 176, 38, 7)
+  } else {
+    fill(36, 50, 120, 26, 0)
+    rect(36, 50, 120, 26, 7)
+  }
   centre("FIRED!", 54, 6)
   let bonus = 100 * (level + 1)
   let w = 7 + digits(bonus)
   let x = print("BONUS ", (SCREEN_W - w * 6) / 2, 64, 4)
   print(bonus, x, 64, 5)
+  if tip { draw_tip(next, 76) }
 }
 
 fn draw_title() {
@@ -1218,20 +1269,26 @@ fn draw_title() {
   draw_parts()
   // a row of clay along the floor, lit by the title's glow
   for c in 0..12 { sprite(16 + (c % 3) * 2, c * 16, 120, 0, 2, 1) }
+  // the ember hops along the clay, below the text
   let bx = (state_t * 3 / 2) % 232 - 20
-  let hop = abs(sin(fix(state_t) / 64)) * 26
+  let hop = abs(sin(fix(state_t) / 40)) * 6
   let by = 116 - int(hop)
-  draw_glow(bx, by, 5, 9)
+  draw_glow(bx, by, 4, 9)
   disc(bx, by, RAD, 6)
   plot(bx, by, 5)
   draw_word(0, kiln_n, 50, 10, 4, true)
   draw_word(kiln_n, word_at[0], 34, 46, 3, false)
-  centre("HEAT THE EMBER, BREAK THE CLAY", 80, 4)
-  let x = print("BEST ", 36, 92, 3)
-  x = print_padded(best, 6, x, 92, 5)
-  x = print("  FIRING ", x, 92, 3)
-  print(max(best_level, 1), x, 92, 5)
-  if state_t % 60 < 40 { centre("PRESS A", 106, 6) }
+  centre("HEAT THE EMBER, BREAK THE CLAY", 77, 4)
+  // best score, and the furthest firing reached once there is one
+  let w = 11
+  if best_level > 0 { w = 23 + digits(best_level) }
+  let x = print("BEST ", (SCREEN_W - w * 6) / 2, 89, 3)
+  x = print_padded(best, 6, x, 89, 5)
+  if best_level > 0 {
+    x = print("  FURTHEST ", x, 89, 3)
+    print(best_level, x, 89, 5)
+  }
+  if state_t % 60 < 40 { centre("PRESS A", 100, 6) }
 }
 
 var fire_ramp: int[8] = [5, 6, 6, 7, 7, 8, 8, 9]
@@ -1310,9 +1367,10 @@ fn apply_palette() {
       b = lerp(b, 72.0, warm)
     }
     if flash > 0 {
+      // a warm kiln-light flash rather than pure white
       r = lerp(r, 255.0, fl)
-      g = lerp(g, 255.0, fl)
-      b = lerp(b, 255.0, fl)
+      g = lerp(g, 236.0, fl)
+      b = lerp(b, 196.0, fl)
     }
     palette(i, int(r * f), int(g * f), int(b * f))
   }
@@ -2044,16 +2102,278 @@ A-5 e 9
 ; 26: wall tick
 # 26 speed=2
 C-7 4 4
+; --- music, continued: the B section and the hot version ---
+; 27: melody B over Bb, F
+# 27 speed=8
+D-5 0 c
+...
+F-5 0 c
+A#5 0 b
+D-6 0 c
+...
+A#5 0 b
+F-5 0 b
+C-5 0 c
+...
+F-5 0 c
+A-5 0 b
+C-6 0 c
+...
+A-5 0 b
+F-5 0 b
+
+; 28: melody B over C, Dm
+# 28 speed=8
+E-5 0 c
+...
+G-5 0 c
+C-6 0 b
+A#5 0 c
+...
+G-5 0 b
+E-5 0 b
+F-5 0 c
+...
+A-5 0 c
+D-6 0 b
+C-6 0 c
+...
+A-5 0 b
+F-5 0 b
+
+; 29: melody B over Bb, F (answer)
+# 29 speed=8
+D-6 0 c
+...
+C-6 0 b
+A#5 0 b
+F-5 0 c
+...
+D-5 0 b
+F-5 0 b
+C-5 0 c
+...
+D-5 0 b
+F-5 0 b
+A-5 0 c
+...
+...
+off
+
+; 30: melody B over Gm, A (back to the top)
+# 30 speed=8
+G-5 0 c
+...
+A#5 0 c
+D-6 0 b
+C-6 0 c
+...
+A#5 0 b
+G-5 0 b
+A-5 0 c
+...
+C#6 0 c
+E-6 0 b
+C#6 0 c
+...
+A-5 0 b
+E-5 0 b
+
+; 31: bass under Bb, F
+# 31 speed=8
+A#2 1 d
+...
+A#2 1 a
+F-2 1 b
+A#2 1 d
+...
+F-2 1 a
+...
+F-2 1 d
+...
+F-2 1 a
+C-3 1 b
+F-2 1 d
+...
+C-3 1 a
+...
+
+; 32: bass under C, Dm
+# 32 speed=8
+C-3 1 d
+...
+C-3 1 a
+G-2 1 b
+C-3 1 d
+...
+G-2 1 a
+...
+D-3 1 d
+...
+D-3 1 a
+A-2 1 b
+D-3 1 d
+...
+A-2 1 a
+...
+
+; 33: driving bass under Dm, Bb (firings 7-12)
+# 33 speed=8
+D-2 1 d
+D-3 1 9
+D-2 1 d
+D-3 1 9
+D-2 1 d
+D-3 1 9
+D-2 1 d
+...
+A#2 1 d
+A#3 1 9
+A#2 1 d
+A#3 1 9
+A#2 1 d
+A#3 1 9
+A#2 1 d
+...
+
+; 34: driving bass under F, C
+# 34 speed=8
+F-2 1 d
+F-3 1 9
+F-2 1 d
+F-3 1 9
+F-2 1 d
+F-3 1 9
+C-3 1 b
+...
+C-2 1 d
+C-3 1 9
+C-2 1 d
+C-3 1 9
+C-2 1 d
+C-3 1 9
+C-2 1 d
+...
+
+; 35: driving bass under Gm, A
+# 35 speed=8
+G-2 1 d
+G-3 1 9
+G-2 1 d
+G-3 1 9
+G-2 1 d
+G-3 1 9
+G-2 1 d
+...
+A-2 1 d
+A-3 1 9
+A-2 1 d
+A-3 1 9
+A-2 1 d
+A-3 1 9
+A-2 1 d
+...
+
+; 36: driving bass under Bb, F
+# 36 speed=8
+A#2 1 d
+A#3 1 9
+A#2 1 d
+A#3 1 9
+A#2 1 d
+A#3 1 9
+A#2 1 d
+...
+F-2 1 d
+F-3 1 9
+F-2 1 d
+F-3 1 9
+F-2 1 d
+F-3 1 9
+F-2 1 d
+...
+
+; 37: driving bass under C, Dm
+# 37 speed=8
+C-2 1 d
+C-3 1 9
+C-2 1 d
+C-3 1 9
+C-2 1 d
+C-3 1 9
+C-2 1 d
+...
+D-2 1 d
+D-3 1 9
+D-2 1 d
+D-3 1 9
+D-2 1 d
+D-3 1 9
+D-2 1 d
+...
+
+; 38: hot drums: kick on every beat, snare on 2 and 4, hats between
+# 38 speed=8
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+
+; 39: hot drums with a fill into the top
+# 39 speed=8
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+C-3 2 f
+C-7 4 3
+C-7 4 5
+C-7 4 3
+C-6 3 a
+C-6 3 b
+C-6 3 c
+C-6 3 e
 == order ==
-; rows 0-3: the song with drums (play); rows 4-7: without (title)
+; rows 0-7: "Banked Fire" with drums (firings 1-6): A section then B section
 00 04 07 --
 01 05 07 --
 02 04 07 --
 03 06 08 --
+27 31 07 --
+28 32 07 --
+29 31 07 --
+30 06 08 --
+; rows 8-11: the title, A section without drums
 00 04 -- --
 01 05 -- --
 02 04 -- --
 03 06 -- --
+; rows 12-19: hot version (firings 7-12): driving bass, four-on-the-floor drums
+00 33 38 --
+01 34 38 --
+02 33 38 --
+03 35 39 --
+27 36 38 --
+28 37 38 --
+29 36 38 --
+30 35 39 --
 == songs ==
-0: start=0 end=3 loop=0
-1: start=4 end=7 loop=4
+0: start=0 end=7 loop=0
+1: start=8 end=11 loop=8
+2: start=12 end=19 loop=12
