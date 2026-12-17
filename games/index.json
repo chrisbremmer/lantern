@@ -1,0 +1,12 @@
+[
+  {
+    "slug": "hello-lantern",
+    "file": "hello-lantern.lantern",
+    "title": "Hello Lantern",
+    "author": "Lantern",
+    "desc": "A lantern swings in the dark. Press A to ring its chime.",
+    "genre": "Demo",
+    "poster": 34,
+    "demo": "0:- 20:A 26:- 90:A 96:- 150:A 156:- 240:A 246:- 300:A 306:- 390:A 396:- 480:A 486:- 540:A 546:- 630:A 636:-"
+  }
+]

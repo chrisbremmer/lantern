@@ -1,0 +1,125 @@
+lantern cart v1
+title: Hello Lantern
+author: Lantern
+desc: A lantern swings in the dark. Press A to ring its chime.
+genre: Demo
+poster: 34
+demo: 0:- 20:A 26:- 90:A 96:- 150:A 156:- 240:A 246:- 300:A 306:- 390:A 396:- 480:A 486:- 540:A 546:- 630:A 636:-
+
+== code ==
+// Hello, Lantern!
+//
+// This cart is a whole program: the code you are reading, three sprites,
+// a small map, a tune and a chime. Change anything and run it again.
+//
+//   init()    runs once, when the console is switched on
+//   update()  runs 60 times a second: read the buttons, move things
+//   draw()    runs after every update: paint the screen
+
+var t = 0        // ticks since power-on
+var glow = 0     // counts down while the chime rings
+
+fn init() {
+  music(0)       // start song 0; it loops
+}
+
+fn update() {
+  t += 1
+  if glow > 0 { glow -= 1 }
+  if pressed(BTN_A) {
+    play(1)      // pattern 1 is the chime
+    glow = 24
+  }
+}
+
+fn draw() {
+  clear(1)                         // colour 1 is plum
+  tiles(0, 0, 0, 0, 24, 16)        // the stars and the ground come from the map
+
+  // The lantern swings on a string. sin() takes turns (1.0 is a full
+  // circle), so t / 120 swings it once every two seconds.
+  let x = 92 + sin(fix(t) / 120) * 12
+  line(96, 16, x + 4, 56, 3)
+  if glow > 0 { ring(x + 4, 60, 7 + (24 - glow) / 2, 6) }
+  sprite(1, x, 56)
+
+  print("HELLO, LANTERN", 54, 88, 6)
+  print("PRESS A TO CHIME", 48, 102, 4)
+}
+== sprites ==
+; 1: the lantern
+# 1
+..6666..
+.6....6.
+.677776.
+67755776
+67755776
+.677776.
+.6....6.
+..6666..
+; 2: the ground
+# 2
+cccccccc
+dcdddcdd
+dddddddd
+ddd2dddd
+dddddd2d
+d2dddddd
+dddd2ddd
+dddddddd
+; 3: a star
+# 3
+........
+........
+...4....
+..454...
+...4....
+........
+........
+........
+== flags ==
+; bit 0 marks tiles that are solid; nothing reads it yet
+2: 01
+== map ==
+; 24 x 16 tiles fill the screen: 03 is a star, 02 the ground
+@ 0 0
+....03........................03............03..
+..........03....................................
+......................................03........
+03..................03..........................
+..................................03............
+............03................................03
+....03..........................................
+................................03..............
+......................03........................
+................................................
+................................................
+................................................
+................................................
+................................................
+................................................
+020202020202020202020202020202020202020202020202
+== instruments ==
+0: wave=3 attack=2 decay=10 sustain=8 release=12
+1: wave=2 attack=0 decay=6 sustain=0 release=4 sweep=-8
+== patterns ==
+; 0: the tune
+# 0 speed=12
+C-3 0 a
+...
+G-3 0 a
+...
+E-3 0 a
+...
+G-3 0 a
+off
+; 1: the chime
+# 1 speed=3
+C-5 1 f
+E-5 1 f
+G-5 1 f
+C-6 1 c
+== order ==
+00 -- -- --
+== songs ==
+0: start=0 end=0 loop=0
