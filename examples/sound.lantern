@@ -1,0 +1,304 @@
+lantern cart v1
+title: Sound
+author: Lantern examples
+desc: Instruments, sound effects and a four-row song, with a view of what the sound chip is doing.
+genre: Example
+poster: 150
+demo: 0:- 60:RIGHT 62:- 70:A 72:- 120:RIGHT 122:- 130:A 132:- 180:RIGHT 182:- 190:A 192:- 240:RIGHT 242:- 250:A 252:- 300:RIGHT 302:- 310:A 312:- 600:B 602:- 660:B 662:-
+
+== code ==
+// SOUND — instruments, effects and music.
+//
+// All the sound data is in the cart text below the code: read the comments there for
+// how the song is built. This code only starts things and shows what the chip does:
+// the chip mirrors each channel's state into RAM at 0x7160 + 8 * channel every tick
+// (wave, level, frequency, pattern, row, instrument, flags), and the patterns
+// themselves are plain bytes at 0x7280, so a game can read the music it is playing —
+// that is how a rhythm game knows when the beat is.
+//
+// LEFT/RIGHT pick a sound effect, A plays it, B stops and starts the music.
+
+const STATUS = 0x7160          // 4 x 8 bytes, one block per channel
+const PATTERNS = 0x7280        // 48 x 66 bytes
+const HISTORY = 48             // level history shown per channel
+
+const SFX_COUNT = 5
+var sfx_names: str[SFX_COUNT] = ["COIN", "JUMP", "HURT", "BOOM", "POWER UP"]
+var sfx_patterns: int[SFX_COUNT] = [10, 11, 12, 13, 14]
+var note_names: str[12] = ["C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"]
+var channel_names: str[4] = ["LEAD", "BASS", "DRUMS", "SFX"]
+
+var choice = 0
+var playing = true
+var levels: byte[4 * HISTORY]  // ring buffer of each channel's level
+var at = 0
+
+fn init() {
+  music(0)
+}
+
+fn update() {
+  if pressed(BTN_RIGHT) { choice = (choice + 1) % SFX_COUNT }
+  if pressed(BTN_LEFT) { choice = (choice + SFX_COUNT - 1) % SFX_COUNT }
+  // play() with no channel takes the first free sfx slot of channels 3, 2, 1, 0. The
+  // song leaves channel 3 empty, so effects never cut into the music.
+  if pressed(BTN_A) { play(sfx_patterns[choice]) }
+  if pressed(BTN_B) {
+    playing = !playing
+    if playing { music(0) } else { music() }
+  }
+  for ch in 0..4 { levels[ch * HISTORY + at] = peek(STATUS + ch * 8 + 1) }
+  at = (at + 1) % HISTORY
+}
+
+// The note a channel is sounding, read from the pattern data: the status block says
+// which pattern and row; the row's first byte is the note (1-96, 97 = off).
+fn current_note(ch: int) -> int {
+  let pattern = peek(STATUS + ch * 8 + 4)
+  // Byte 7, bit 0: the voice is active. "& 1 == 0" reads as (… & 1) == 0 in Wick.
+  if pattern == 255 || peek(STATUS + ch * 8 + 7) & 1 == 0 { return 0 }
+  let row = peek(STATUS + ch * 8 + 5)
+  return peek(PATTERNS + pattern * 66 + 2 + row * 2)
+}
+
+fn print_note(note: int, x: int, y: int, c: int) {
+  if note < 1 || note > 96 {
+    print("---", x, y, 2)
+    return
+  }
+  let pen = print(note_names[(note - 1) % 12], x, y, c)
+  print((note - 1) / 12 + 1, pen, y, c)
+}
+
+fn draw() {
+  clear(0)
+  print("SOUND", 4, 4, 6)
+  if playing { print("MUSIC ON", 136, 4, 12) } else { print("MUSIC OFF", 130, 4, 9) }
+
+  for ch in 0..4 {
+    let y = 18 + ch * 22
+    let level = peek(STATUS + ch * 8 + 1)
+    let hz = peek(STATUS + ch * 8 + 2) + peek(STATUS + ch * 8 + 3) * 256
+    print(channel_names[ch], 4, y, 3)
+    print_note(current_note(ch), 4, y + 9, 5)
+    if hz > 0 {
+      let pen = print(hz, 28, y + 9, 4)
+      print("HZ", pen + 2, y + 9, 2)
+    }
+    // The level now, as a bar, and over the last 48 frames, as a little graph.
+    if level > 0 { fill(70, y + 2, level / 4, 4, 6 + ch % 3) }
+    rect(68, y, 68, 8, 1)
+    let last = y + 14 - levels[ch * HISTORY + at] / 24
+    for k in 1..HISTORY {
+      let v = levels[ch * HISTORY + (at + k) % HISTORY]
+      let gy = y + 14 - v / 24
+      line(139 + k, last, 140 + k, gy, 2 + v / 64)
+      last = gy
+    }
+    line(140, y + 15, 187, y + 15, 1)
+  }
+
+  fill(0, 108, SCREEN_W, 20, 1)
+  print("<", 4, 112, 3)
+  print(sfx_names[choice], 14, 112, 6)
+  print(">", 70, 112, 3)
+  print("A PLAY  B MUSIC", 92, 112, 4)
+}
+== instruments ==
+; Instruments are envelopes plus a wave. Levels are 0-255; a tick is 1/60 s.
+;   attack  ticks from silence to full
+;   decay   ticks from full down to the sustain level
+;   sustain the level (0-15) held while the note lasts; 0 = the note dies away by itself
+;   release ticks to fade out after a note-off (or after the pattern ends)
+; "lantern sound examples/sound.lantern" draws each envelope as a little graph.
+;
+; 0: lead — 25% pulse, quick attack, settles to a sustained level, gentle vibrato
+0: wave=1 attack=1 decay=8 sustain=9 release=6 vibrato=3 vibspeed=4
+; 1: bass — triangle, round and low; short decay so repeated notes stay distinct
+1: wave=3 attack=0 decay=10 sustain=6 release=4
+; 2: kick — noise swept down fast: a thump
+2: wave=5 attack=0 decay=5 sustain=0 release=1 sweep=-48
+; 3: snare — noise, a little longer
+3: wave=5 attack=0 decay=9 sustain=0 release=2
+; 4: hat — a tick of noise
+4: wave=5 attack=0 decay=2 sustain=0 release=1
+; 5-9: sound effects. Every sound effect has release >= 1: the note-off arrives on
+; the pattern's last tick, so with release 0 the last row would be cut short.
+5: wave=2 attack=0 decay=6 sustain=0 release=2
+6: wave=0 attack=0 decay=10 sustain=0 release=2 sweep=20
+7: wave=4 attack=0 decay=12 sustain=0 release=3 sweep=-10
+8: wave=5 attack=0 decay=40 sustain=0 release=10 sweep=-6
+9: wave=3 attack=0 decay=4 sustain=8 release=4 vibrato=8 vibspeed=8
+== patterns ==
+; THE SONG: A minor, four order rows of 16 rows each at speed 8 (8 ticks a row, so
+; 7.5 rows a second and 2.1 s a row of the order list). Chords, two per order row:
+;   row 0  Am  F     row 1  C  G     row 2  Am  F     row 3  Dm  E   (E leads back to Am)
+; Every pattern in an order row lasts 16 x 8 = 128 ticks: patterns of different
+; lengths in one row get cut or leave gaps.
+; Notes on writing for this chip:
+; - Three voices make a full sound: melody, bass, drums. Keep channel 3 free for
+;   sound effects (play() takes it first), or the effects will cut into the music.
+; - Put the melody in octaves 4-5 and the bass in 2-3 so they do not mask each other.
+; - A note rings until the next note, an "off", or the end of the pattern; use "..."
+;   to hold and "off" for a rest. Melody notes on chord tones (here A C E over Am)
+;   sound settled; others are passing notes.
+; - Two notes a semitone apart at once sound harsh on these bright waves:
+;   "lantern sound" warns about them.
+;
+; 0: melody over Am, F
+# 0 speed=8
+A-4 0 c
+...
+C-5 0 c
+E-5 0 c
+D-5 0 b
+...
+C-5 0 c
+...
+C-5 0 c
+...
+A-4 0 c
+F-4 0 b
+G-4 0 b
+...
+A-4 0 c
+off
+; 1: melody over C, G
+# 1 speed=8
+E-5 0 c
+...
+G-5 0 c
+E-5 0 c
+D-5 0 b
+C-5 0 b
+D-5 0 c
+...
+B-4 0 c
+...
+D-5 0 c
+...
+G-4 0 c
+...
+...
+off
+; 2: melody over Dm, E — the G# pulls back toward A
+# 2 speed=8
+F-5 0 c
+...
+E-5 0 c
+D-5 0 b
+A-4 0 b
+...
+D-5 0 c
+...
+G#4 0 c
+...
+B-4 0 c
+...
+E-5 0 c
+...
+D-5 0 b
+B-4 0 b
+; 3: bass under Am, F — root, octave, root, fifth
+# 3 speed=8
+A-2 1 d
+...
+A-3 1 a
+...
+A-2 1 d
+...
+E-3 1 a
+...
+F-2 1 d
+...
+F-3 1 a
+...
+F-2 1 d
+...
+C-3 1 a
+...
+; 4: bass under C, G
+# 4 speed=8
+C-3 1 d
+...
+C-4 1 a
+...
+C-3 1 d
+...
+G-2 1 a
+...
+G-2 1 d
+...
+G-3 1 a
+...
+G-2 1 d
+...
+D-3 1 a
+...
+; 5: bass under Dm, E
+# 5 speed=8
+D-3 1 d
+...
+D-4 1 a
+...
+D-3 1 d
+...
+A-2 1 a
+...
+E-2 1 d
+...
+E-3 1 a
+...
+E-2 1 d
+...
+B-2 1 a
+...
+; 6: drums — kick on 0 and 8 (and 10), snare on 4 and 12, hats between
+# 6 speed=8
+C-3 2 f
+...
+C-7 4 5
+...
+C-6 3 b
+...
+C-7 4 5
+...
+C-3 2 f
+...
+C-3 2 c
+...
+C-6 3 b
+...
+C-7 4 5
+C-7 4 3
+; SOUND EFFECTS: short patterns played with play(). Fast speeds (1-3 ticks a row) make
+; quick figures; one long row lets an envelope or a sweep do the work.
+; 10: coin — two quick rising notes
+# 10 speed=3
+B-5 5 c
+E-6 5 c
+; 11: jump — one note swept upward
+# 11 speed=10
+C-4 6 c
+; 12: hurt — a falling saw
+# 12 speed=5
+G-3 7 e
+D#3 7 c
+; 13: boom — long noise with a downward sweep
+# 13 speed=30
+C-4 8 f
+; 14: power up — a rising arpeggio with vibrato
+# 14 speed=3
+C-5 9 b
+E-5 9 b
+G-5 9 b
+C-6 9 b
+E-6 9 b
+G-6 9 c
+== order ==
+00 03 06 --
+01 04 06 --
+00 03 06 --
+02 05 06 --
+== songs ==
+0: start=0 end=3 loop=0
