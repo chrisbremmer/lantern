@@ -58,8 +58,8 @@ const SPEED_MIN = 0.15
 const SPEED_MAX = 4.8
 const DRAG = 0.993
 const ROLL = 0.021
-const SAND_DRAG = 0.90
-const SAND_ROLL = 0.07
+const SAND_DRAG = 0.96
+const SAND_ROLL = 0.04
 const SLOPE_PUSH = 0.055
 const WALL_BOUNCE = 0.72
 const WALL_SLIDE = 0.97
@@ -130,9 +130,9 @@ const SAVE_ACES = 11
 var hole_par: int[NUM_HOLES] = [2, 2, 3, 3, 3, 3, 3, 3, 4]
 var hole_names: str[NUM_HOLES] = ["FIRST LIGHT", "THE ELBOW", "DOUBLE BACK", "TOADSTOOLS", "HILLSIDE", "MOON POND", "NIGHT GATE", "WHIRLIGIG", "HOLLOW HEART"]
 var tee_px: int[NUM_HOLES] = [52, 44, 28, 36, 92, 28, 28, 28, 28]
-var tee_py: int[NUM_HOLES] = [68, 92, 100, 68, 100, 68, 68, 68, 100]
-var cup_px: int[NUM_HOLES] = [140, 156, 36, 140, 92, 164, 156, 164, 84]
-var cup_py: int[NUM_HOLES] = [68, 36, 36, 68, 36, 68, 68, 68, 44]
+var tee_py: int[NUM_HOLES] = [68, 92, 100, 68, 100, 100, 36, 68, 100]
+var cup_px: int[NUM_HOLES] = [140, 156, 36, 140, 92, 164, 148, 164, 84]
+var cup_py: int[NUM_HOLES] = [68, 36, 36, 68, 36, 68, 36, 68, 44]
 const NB = 10
 var bump_hole: int[NB] = [3, 3, 3, 3, 3, 3, 3, 3, 8, 8]
 var bump_x: int[NB] = [60, 116, 100, 148, 100, 148, 60, 116, 84, 124]
@@ -140,9 +140,9 @@ var bump_y: int[NB] = [44, 44, 60, 60, 76, 76, 92, 92, 92, 100]
 const NG = 2
 var gate_hole: int[NG] = [6, 8]
 var gate_x0: int[NG] = [94, 112]
-var gate_y0: int[NG] = [32, 74]
+var gate_y0: int[NG] = [56, 74]
 var gate_x1: int[NG] = [94, 144]
-var gate_y1: int[NG] = [56, 74]
+var gate_y1: int[NG] = [80, 74]
 var gate_w: int[NG] = [4, 32]
 var gate_h: int[NG] = [24, 4]
 var gate_period: int[NG] = [200, 240]
@@ -198,6 +198,7 @@ var power = 0.0
 var power_dir = 1
 var slow_t = 0
 var putt_t = 0
+var whiff_t = 0           // frames left to show "HOLD A" after a tap too short to putt
 var in_sand = false
 var hit_cool = 0
 var lip_cool = 0
@@ -537,6 +538,7 @@ fn update_charge() {
     // a twitch of the thumb is not a stroke
     cancel_charge()
     play(P_AIM)
+    whiff_t = 70
   } else {
     shoot()
   }
@@ -1091,6 +1093,7 @@ fn update_fx() {
   if hit_cool > 0 { hit_cool -= 1 }
   if lip_cool > 0 { lip_cool -= 1 }
   if putt_t > 0 { putt_t -= 1 }
+  if whiff_t > 0 { whiff_t -= 1 }
   if flash > 0 { flash -= 1 }
   if flare > 0 { flare -= 1 }
   if shake > 0 && !paused { shake -= 1 }
@@ -1201,7 +1204,9 @@ fn draw_play() {
   draw_hud()
   if phase == PH_INTRO { draw_intro() }
   if phase == PH_DONE { draw_result() }
-  if phase == PH_AIM && hole == 0 && strokes == 0 && phase_t > 30 { draw_hint() }
+  if phase == PH_AIM && whiff_t > 0 { draw_hold_hint() }
+  else if phase == PH_AIM && hole == 0 && strokes == 0 && phase_t > 30 { draw_hint() }
+  if phase == PH_SPLASH { draw_penalty() }
   if paused { draw_pause() }
 }
 
@@ -1262,6 +1267,11 @@ fn draw_movers() {
       let reach = fix(spin_len[i])
       let ex = cos(spin_a[i]) * reach
       let ey = sin(spin_a[i]) * reach
+      // the circle it sweeps, faintly, so its reach can be read before it arrives
+      for k in 0..40 {
+        let a = fix(k) / 40
+        plot(cx + cos(a) * (reach + 2), cy + sin(a) * (reach + 2), 1)
+      }
       // a timber bar: shadow, dark sides, a light top, a lantern at each end
       line(cx - ex + 2, cy - ey + 2, cx + ex + 2, cy + ey + 2, 1)
       line(cx - ex + 1, cy - ey + 2, cx + ex + 1, cy + ey + 2, 1)
@@ -1400,6 +1410,24 @@ fn draw_flies() {
   }
 }
 
+// After a tap too short to count: hold A, don't tap it.
+fn draw_hold_hint() {
+  let x = clamp(int(ball_x) - 18, 2, SCREEN_W - 38)
+  let y = int(ball_y) - 16
+  if y < 10 { y = int(ball_y) + 8 }
+  fill(x - 1, y - 1, 38, 9, 0)
+  print("HOLD A", x + 1, y, 6)
+}
+
+// The splash costs a stroke: say so where it happened.
+fn draw_penalty() {
+  if phase_t > 46 { return }
+  let x = clamp(int(sink_x) - 6, 2, SCREEN_W - 16)
+  let y = int(sink_y) - 12 - min(phase_t, 24) / 4
+  print("+1", x + 1, y + 1, 0)
+  print("+1", x, y, 8)
+}
+
 fn draw_hint() {
   let bob = int(sin(fix(anim_t) / 40) * 2)
   let x = int(ball_x) - 4
@@ -1409,23 +1437,27 @@ fn draw_hint() {
 
 // ---------------------------------------------------------------- HUD and banners
 fn draw_hud() {
-  fill(0, 0, SCREEN_W, 8, 0)
-  let pen = print("HOLE ", 2, 0, 3)
-  print(hole + 1, pen, 0, 5)
-  pen = print("PAR ", 46, 0, 3)
-  print(hole_par[hole], pen, 0, 5)
-  pen = print("SHOTS ", 84, 0, 3)
+  fill(0, 0, SCREEN_W, 9, 0)
+  let pen = print("HOLE ", 2, 1, 3)
+  print(hole + 1, pen, 1, 5)
+  pen = print("PAR ", 46, 1, 3)
+  print(hole_par[hole], pen, 1, 5)
+  pen = print("SHOTS ", 84, 1, 3)
   let c = 5
   if strokes >= MAX_STROKES - 1 { c = 8 }
-  print(strokes, pen, 0, c)
+  pen = print(strokes, pen, 1, c)
+  // from the fifth shot on, the limit is shown beside the count
+  if strokes >= MAX_STROKES - 3 { print("/8", pen, 1, 2) }
   if phase == PH_CHARGE {
-    rect(138, 1, 52, 6, 2)
+    rect(138, 1, 52, 7, 2)
     let w = int(power * 50)
     let pc = 6
     if power > 0.75 { pc = 7 }
     if power > 0.95 { pc = 8 }
-    if w > 0 { fill(139, 2, w, 4, pc) }
+    if w > 0 { fill(139, 2, w, 5, pc) }
     line(139, 2, 139 + max(w - 1, 0), 2, 5)
+    // over the hedge under the meter: how to put the putter down again
+    print("B CANCEL", 142, 10, 2)
   } else {
     let diff = 0
     for h in 0..hole {
@@ -1433,8 +1465,8 @@ fn draw_hud() {
     }
     // once the ball has dropped (or been picked up) this hole counts too
     if phase == PH_SINK || phase == PH_DONE { diff += hole_score - hole_par[hole] }
-    pen = print("TOTAL ", 138, 0, 3)
-    print_rel(diff, pen, 0)
+    pen = print("TOTAL ", 138, 1, 3)
+    print_rel(diff, pen, 1)
   }
 }
 
@@ -1521,18 +1553,21 @@ fn draw_result() {
 }
 
 fn draw_pause() {
-  fill(52, 40, 88, 48, 0)
-  rect(52, 40, 88, 48, 3)
-  print_centred("PAUSED", 46, 6)
+  fill(36, 32, 120, 66, 0)
+  rect(36, 32, 120, 66, 3)
+  print_centred("PAUSED", 38, 6)
   let c0 = 3
   let c1 = 3
   if pause_sel == 0 { c0 = 5 } else { c1 = 5 }
-  print("RESUME", 76, 60, c0)
-  print("QUIT ROUND", 64, 72, c1)
-  let ay = 60 + pause_sel * 12
+  print("RESUME", 76, 52, c0)
+  print("QUIT ROUND", 64, 64, c1)
+  let ay = 52 + pause_sel * 12
   let ax = 68
   if pause_sel == 1 { ax = 56 }
   print(">", ax, ay, 6)
+  line(40, 77, 151, 77, 1)
+  print_centred("B CANCELS A PUTT", 80, 2)
+  print_centred("8 SHOTS, THEN 9", 89, 2)
 }
 
 // ---------------------------------------------------------------- the scorecard
@@ -1589,7 +1624,7 @@ fn draw_card_screen() {
   remap()
   camera()
   fill(0, 0, SCREEN_W, 8, 0)
-  print_centred(hole_names[hole], 0, 4)
+  print_centred(hole_names[hole], 1, 4)
   // one solid band behind both panels, so no scraps of the course show between them
   fill(0, 20, SCREEN_W, 90, 0)
   line(0, 20, SCREEN_W, 20, 2)
@@ -1971,42 +2006,42 @@ eeeeeeee
 # 11
 dddddddd
 dddddddd
+dddddddd
 ddd00ddd
-dd0cc0dd
-d0cccc0d
-0ccddcc0
-ccddddcc
-cddddddc
+dd0ff0dd
+d0ffff0d
+dffddffd
+dfddddfd
 ; slope > (animated from 64)
 # 12
-cc0ddddd
-dcc0dddd
-ddcc0ddd
-dddcc0dd
-dddcc0dd
-ddcc0ddd
-dcc0dddd
-cc0ddddd
+dddddddd
+ff0ddddd
+dff0dddd
+ddff0ddd
+ddff0ddd
+dff0dddd
+ff0ddddd
+dddddddd
 ; slope v (animated from 64)
 # 13
-cddddddc
-ccddddcc
-0ccddcc0
-d0cccc0d
-dd0cc0dd
+dfddddfd
+dffddffd
+d0ffff0d
+dd0ff0dd
 ddd00ddd
+dddddddd
 dddddddd
 dddddddd
 ; slope < (animated from 64)
 # 14
-ddddd0cc
-dddd0ccd
-ddd0ccdd
-dd0ccddd
-dd0ccddd
-ddd0ccdd
-dddd0ccd
-ddddd0cc
+dddddddd
+ddddd0ff
+dddd0ffd
+ddd0ffdd
+ddd0ffdd
+dddd0ffd
+ddddd0ff
+dddddddd
 ; hedge, outside the course
 # 15
 01000000
@@ -2061,162 +2096,162 @@ eeeeeeee
 # 64
 dddddddd
 dddddddd
+dddddddd
 ddd00ddd
-dd0cc0dd
-d0cccc0d
-0ccddcc0
-ccddddcc
-cddddddc
+dd0ff0dd
+d0ffff0d
+dffddffd
+dfddddfd
 ; slope ^ frame 1
 # 65
+dddddddd
 ddd00ddd
-dd0cc0dd
-d0cccc0d
-0ccddcc0
-ccddddcc
-cddddddc
+dd0ff0dd
+d0ffff0d
+dffddffd
+dfddddfd
 dddddddd
 dddddddd
 ; slope ^ frame 2
 # 66
-d0cccc0d
-0ccddcc0
-ccddddcc
-cddddddc
+dd0ff0dd
+d0ffff0d
+dffddffd
+dfddddfd
+dddddddd
 dddddddd
 dddddddd
 ddd00ddd
-dd0cc0dd
 ; slope ^ frame 3
 # 67
-ccddddcc
-cddddddc
+dffddffd
+dfddddfd
+dddddddd
 dddddddd
 dddddddd
 ddd00ddd
-dd0cc0dd
-d0cccc0d
-0ccddcc0
+dd0ff0dd
+d0ffff0d
 ; slope > frame 0
 # 68
-cc0ddddd
-dcc0dddd
-ddcc0ddd
-dddcc0dd
-dddcc0dd
-ddcc0ddd
-dcc0dddd
-cc0ddddd
+dddddddd
+ff0ddddd
+dff0dddd
+ddff0ddd
+ddff0ddd
+dff0dddd
+ff0ddddd
+dddddddd
 ; slope > frame 1
 # 69
-ddcc0ddd
-dddcc0dd
-ddddcc0d
-dddddcc0
-dddddcc0
-ddddcc0d
-dddcc0dd
-ddcc0ddd
+dddddddd
+ddff0ddd
+dddff0dd
+ddddff0d
+ddddff0d
+dddff0dd
+ddff0ddd
+dddddddd
 ; slope > frame 2
 # 70
-ddddcc0d
-dddddcc0
-0dddddcc
-c0dddddc
-c0dddddc
-0dddddcc
-dddddcc0
-ddddcc0d
+dddddddd
+ddddff0d
+dddddff0
+0dddddff
+0dddddff
+dddddff0
+ddddff0d
+dddddddd
 ; slope > frame 3
 # 71
-0dddddcc
-c0dddddc
-cc0ddddd
-dcc0dddd
-dcc0dddd
-cc0ddddd
-c0dddddc
-0dddddcc
+dddddddd
+0dddddff
+f0dddddf
+ff0ddddd
+ff0ddddd
+f0dddddf
+0dddddff
+dddddddd
 ; slope v frame 0
 # 72
-cddddddc
-ccddddcc
-0ccddcc0
-d0cccc0d
-dd0cc0dd
+dfddddfd
+dffddffd
+d0ffff0d
+dd0ff0dd
 ddd00ddd
+dddddddd
 dddddddd
 dddddddd
 ; slope v frame 1
 # 73
 dddddddd
 dddddddd
-cddddddc
-ccddddcc
-0ccddcc0
-d0cccc0d
-dd0cc0dd
+dfddddfd
+dffddffd
+d0ffff0d
+dd0ff0dd
 ddd00ddd
+dddddddd
 ; slope v frame 2
 # 74
-dd0cc0dd
 ddd00ddd
 dddddddd
 dddddddd
-cddddddc
-ccddddcc
-0ccddcc0
-d0cccc0d
+dddddddd
+dfddddfd
+dffddffd
+d0ffff0d
+dd0ff0dd
 ; slope v frame 3
 # 75
-0ccddcc0
-d0cccc0d
-dd0cc0dd
+d0ffff0d
+dd0ff0dd
 ddd00ddd
 dddddddd
 dddddddd
-cddddddc
-ccddddcc
+dddddddd
+dfddddfd
+dffddffd
 ; slope < frame 0
 # 76
-ddddd0cc
-dddd0ccd
-ddd0ccdd
-dd0ccddd
-dd0ccddd
-ddd0ccdd
-dddd0ccd
-ddddd0cc
+dddddddd
+ddddd0ff
+dddd0ffd
+ddd0ffdd
+ddd0ffdd
+dddd0ffd
+ddddd0ff
+dddddddd
 ; slope < frame 1
 # 77
-ddd0ccdd
-dd0ccddd
-d0ccdddd
-0ccddddd
-0ccddddd
-d0ccdddd
-dd0ccddd
-ddd0ccdd
+dddddddd
+ddd0ffdd
+dd0ffddd
+d0ffdddd
+d0ffdddd
+dd0ffddd
+ddd0ffdd
+dddddddd
 ; slope < frame 2
 # 78
-d0ccdddd
-0ccddddd
-ccddddd0
-cddddd0c
-cddddd0c
-ccddddd0
-0ccddddd
-d0ccdddd
+dddddddd
+d0ffdddd
+0ffddddd
+ffddddd0
+ffddddd0
+0ffddddd
+d0ffdddd
+dddddddd
 ; slope < frame 3
 # 79
-ccddddd0
-cddddd0c
-ddddd0cc
-dddd0ccd
-dddd0ccd
-ddddd0cc
-cddddd0c
-ccddddd0
+dddddddd
+ffddddd0
+fddddd0f
+ddddd0ff
+ddddd0ff
+fddddd0f
+ffddddd0
+dddddddd
 ; water frame 0
 # 80
 eeeeeeee
@@ -2476,10 +2511,10 @@ eeeeeeee
 ; hole 3: DOUBLE BACK (par 3)
 ; |                        |
 ; | ###################### |
-; | #1....ss...........2## |
-; | #..O..ss............2# |
-; | #.........ss.........# |
-; | #.........ss.........# |
+; | #1.................2## |
+; | #..O................2# |
+; | #.....ss..ss.........# |
+; | #.....ss..ss.........# |
 ; | ###############3.....# |
 ; | ################.....# |
 ; | ###############1.....# |
@@ -2492,10 +2527,10 @@ eeeeeeee
 @ 48 0
 0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
 0f030304040404040404040404040404040404040303030f
-10030501020201696302010102020101020201010603030f
-100301010202016c66020101020201010202010102060310
-0f030202010102020101026963010202010102020101030f
-0f030202010102020101026c660102020101020201010310
+10030501020201010202010102020101020201010603030f
+100301010202010102020101020201010202010102060310
+0f030202010102696301026963010202010102020101030f
+0f0302020101026c6601026c660102020101020201010310
 0f030303030303030303030303030303070201010202030f
 0f0303030303030303030303030303030302010102020310
 100304040404040404040404040404040501020201010310
@@ -2543,10 +2578,10 @@ eeeeeeee
 ; |    #1............2#    |
 ; |    #......O.......#    |
 ; |    #..............#    |
-; |    #vvvvvvvvvvvvvv#    |
+; |    #..............#    |
 ; |    #vvvvvv##vvvvvv#    |
 ; |    #vvvvvvvvvvvvvv#    |
-; |    #..............#    |
+; |    #vvvvvvvvvvvvvv#    |
 ; |    #..............#    |
 ; |    #ss..........ss#    |
 ; |    #s.....T......s#    |
@@ -2559,10 +2594,10 @@ eeeeeeee
 10100f0f030501010202010102020101020206030f100f0f
 1010100f030201010202010102020101020201030f100f10
 0f101010030102020101020201010202010102030f10100f
-0f10100f030d0d0d0d0d0d0d0d0d0d0d0d0d0d030f0f0f10
+0f10100f030102020101020201010202010102030f0f0f10
 0f0f0f0f030d0d0d0d0d0d04040d0d0d0d0d0d030f130f0f
 0f0f0f10030d0d0d0d0d0d0d0d0d0d0d0d0d0d03100f0f10
-10101010030102020101020201010202010102030f130f10
+10101010030d0d0d0d0d0d0d0d0d0d0d0d0d0d030f130f10
 0f100f0f030102020101020201010202010102030f0f1310
 100f0f10036967010202010102020101026d63031010100f
 100f1010036e0101020201010202010102026e030f130f0f
@@ -2577,11 +2612,11 @@ eeeeeeee
 ; | #.....wwwwwwwwww.....# |
 ; | #....wwwwwwwwwwww....# |
 ; | #....wwwwwwwwwwww....# |
-; | #.T..hhhhhhhhhhhh..O.# |
+; | #....hhhhhhhhhhhh..O.# |
 ; | #....wwwwwwwwwwww....# |
 ; | #....wwwwwwwwwwww....# |
 ; | #.....wwwwwwwwww.....# |
-; | #....................# |
+; | #.T..................# |
 ; | #3..................4# |
 ; | ###################### |
 ; |                        |
@@ -2605,15 +2640,15 @@ eeeeeeee
 ; |                        |
 ; | ###################### |
 ; | #1........##........2# |
+; | #.T.......##.....O...# |
+; | #.........##.........# |
+; | #.........##.........# |
 ; | #.........##.........# |
 ; | #.........##.........# |
 ; | #.........##.........# |
 ; | #....................# |
-; | #.T...............O..# |
 ; | #....................# |
-; | #.........##.........# |
-; | #.........##.........# |
-; | #.........##.........# |
+; | #....................# |
 ; | #3........##........4# |
 ; | ###################### |
 ; |                        |
@@ -2623,13 +2658,13 @@ eeeeeeee
 10030501020201010202010303020101020201010206030f
 100301010202010102020103030201010202010102020310
 0f030202010102020101020303010202010102020101030f
-0f0302020101020201010204040102020101020201010310
-0f030101020201010202010102020101020201010202030f
-0f0301010202010102020101020201010202010102020310
-100302020101020201010202010102020101020201010310
 0f0302020101020201010203030102020101020201010310
-10030101020201010202010303020101020201010202030f
-10030101020201010202010303020101020201010202030f
+0f030101020201010202010303020101020201010202030f
+0f0301010202010102020103030201010202010102020310
+100302020101020201010204040102020101020201010310
+0f0302020101020201010202010102020101020201010310
+10030101020201010202010102020101020201010202030f
+10030101020201010202010102020101020201010202030f
 0f030702010102020101020303010202010102020108030f
 0f040404040404040404040404040404040404040404040f
 100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
