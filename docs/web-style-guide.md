@@ -45,11 +45,18 @@ same rule.
 | Lines | `--line-soft` (dividers) · `--line` (panel borders) · `--line-strong` (control borders) · `--line-hover` |
 | Text | `--text` (headings, values) · `--text-body` (running text, labels) · `--text-dim` (secondary) · `--text-faint` (disabled, decoration only) · `--text-on-accent` |
 | Meaning | `--accent` `--accent-edge` · `--warn` · `--danger` `--danger-edge` · `--ok` · `--focus` |
-| Type | `--font-ui` `--font-mono` · `--fs-xs` 11 · `--fs-sm` 12 · `--fs-md` 14 (the UI) · `--fs-lg` 16 (reading) · `--fs-xl` 20 · `--lh-tight` `--lh` `--lh-read` |
+| Type | `--font-ui` `--font-mono` · `--fs-xs` 11 · `--fs-sm` 12 · `--fs-code` 13 (monospace code; sits with 14 px UI text) · `--fs-md` 14 (the UI) · `--fs-lg` 16 (reading) · `--fs-xl` 20 · `--lh-tight` `--lh` `--lh-read` |
 | Spacing | `--sp-1` 4 · `--sp-2` 8 · `--sp-3` 12 · `--sp-4` 16 · `--sp-5` 24 · `--sp-6` 32 · `--sp-7` 48 · `--sp-8` 64 |
-| Sizes | `--ctl-sm` 24 · `--ctl` 32 · `--ctl-lg` 44 (control heights) · `--bar-h` 48 · `--border` 2px · `--hair` 1px · `--content-max` 1120px · `--read-max` 68ch |
+| Sizes | `--ctl-sm` 24 · `--ctl` 32 · `--ctl-lg` 44 (control heights) · `--bar-h` 48 (the top bar) · `--strip-h` 42 (the bar along the top of a tool or the preview: a 32 px control and its edge) · `--border` 2px · `--hair` 1px · `--content-max` 1120px · `--read-max` 68ch |
+| Wick syntax | `--syn-keyword` (keywords; also `true` `false` `nil` in the editor) · `--syn-type` (`int` `fix` … and struct names) · `--syn-number` (numbers, characters) · `--syn-string` · `--syn-builtin` (built-in functions, names being declared) · `--syn-call` (other calls) · `--syn-constant` (built-in constants) · `--syn-punct` (operators, punctuation) · `--syn-plain` (names, brackets) · `--syn-comment` |
 | Layers | `--z-bar` < `--z-popover` < `--z-modal` < `--z-toast` < `--z-tooltip` |
 | Motion | `--t-fast` 80ms · `--t` 140ms · `--t-slow` 280ms · `--ease-step` · `--ease-out` (all durations are 0 under `prefers-reduced-motion`) |
+
+The `--syn-*` colours are one palette for Wick wherever it is shown (the code editor,
+the debugger's source view, the manual's examples), so a line reads the same in all
+three. They leave out yellow, flame, ember and moss, which already mean something.
+Colour code with them; do not invent per-tool syntax colours. Set code in `--font-mono`
+at `--fs-code`.
 
 Contrast: `--text`, `--text-body` and `--text-dim` are readable on every surface.
 `--text-faint` is not; use it only for disabled things and decoration.
@@ -68,7 +75,7 @@ colours must read the cart's palette, not the tokens.
   padding inside a panel, 24 px and more between groups. Always a `--sp-*` token.
 - **Controls** are 32 px high; 24 px (`size: 'sm'`) in dense tool rows; 44 px
   (`size: 'lg'`) for a call to action and for anything meant to be touched.
-- **A tool** is a toolbar on top, panels below, separated with `split()` so the user
+- **A tool** is a toolbar on top (`toolbar({ strip: true })`, see below), panels below, separated with `split()` so the user
   can resize them. Give every `split` a `storageKey` (`'lantern.split.<tool>.<name>'`).
 - **Reading text** (manual, descriptions) is `--fs-lg`, at most `--read-max` wide, in an
   element with class `lt-prose`.
@@ -168,7 +175,9 @@ const solid = ui.checkbox({ label: 'Solid', checked: false, onChange: setFlag })
 const wave = ui.select({ label: 'Wave', value: 2, options: [{ value: 0, label: 'Pulse' }, { value: 2, label: 'Square' }], onChange })
 ```
 
-Tabs switch what is shown (options: `vertical`, `compact` for icons only). A segmented
+Tabs switch what is shown (options: `vertical`, `compact` for icons only, and
+`size: 'sm'` for tabs inside a tool or a panel: smaller type and 12 px icons, so they
+read as a level below the studio's own tabs). A segmented
 control picks one of a few values (options: `iconOnly`, `vertical`, `inline`,
 `size: 'sm'`); beyond about eight choices use `select`. Arrow keys move inside tabs and
 segments; each group is one Tab stop.
@@ -215,6 +224,16 @@ const bar  = ui.toolbar({ label: 'Sprite tools' }, tool.el, ui.separator(), undo
 ui.scrollArea({ label: 'Manual page' }, content)
 ui.emptyState({ icon: 'cart', title: 'No carts yet', text: 'Nothing matches that search.', actions: ui.button({ label: 'Clear search' }) })
 ui.loading('Building cart')
+```
+
+`toolbar` options: `wrap`, `vertical`, and `strip: true` for the bar along the top
+edge of a studio tool or panel: the bench colour, a rule underneath and a minimum
+height of `--strip-h`, so the bars of all the tools line up with each other and with
+the preview's Run bar. Tabs placed directly in a toolbar stretch to its height and
+stand on its rule instead of drawing their own.
+
+```js
+const bar = ui.toolbar({ label: 'Code tools', strip: true }, findButton, ui.separator(), commentButton)
 ```
 
 `panel`: `flush` removes the body padding (lists, canvases), `scroll` makes the body
