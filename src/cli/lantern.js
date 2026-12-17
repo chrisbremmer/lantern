@@ -21,11 +21,12 @@ import { renderSheet } from '../host/sheet.js'
 import { excerpt, faultReport, formatListing } from '../host/report.js'
 import { resolveWatch, readWatch, formatWatch } from '../host/watch.js'
 import { starterCart, titleFromName } from '../host/starter.js'
-import { SCREEN_W, SCREEN_H } from '../spec/memory.js'
+import { SCREEN_W, SCREEN_H, REG, SAVE_SLOTS } from '../spec/memory.js'
 
 const CYCLES_PER_TICK = 500000
 const WAV_RATE = 44100
 const MAX_TICKS = 10_000_000
+const SAVE_BYTES = SAVE_SLOTS * 4
 
 const MAIN_HELP = `Lantern — a fantasy console. Command-line tool.
 
@@ -88,6 +89,8 @@ Options:
   --out DIR            folder for screenshots, written as DIR/shot-<tick>.png (default out/shots)
   --scale N            enlarge screenshots N times, 1-16 (default 3)
   --wav FILE           record the sound to a 44.1 kHz mono WAV file
+  --save FILE          battery file: save memory (16 slots, 64 bytes) is read from FILE
+                       if it exists and written back to it after the run
   --watch A,B          print these globals at each screenshot and in the summary;
                        fields and elements work too: player.x, sparks[3].life
   --trace-ticks        prefix each trace line with the tick it was logged on: [12] text
@@ -99,7 +102,8 @@ its tick (0-based) until the next token.
 
 Summary fields: ticks, frames (ticks on which a frame was presented), state
 (running | halted | fault), fault, traces (count), cpu (average and peak share of the
-per-tick cycle budget, in percent), shots and wav (files written), watch.
+per-tick cycle budget, in percent), shots and wav (files written), watch, and with
+--save: save (the 16 slots after the run).
 
 Exit code: 0 if the run finished without a fault, 1 on a fault or build error.
 `,
@@ -151,6 +155,7 @@ const OPTIONS = {
     out: 'value',
     scale: 'value',
     wav: 'value',
+    save: 'value',
     watch: 'list',
     'trace-ticks': 'flag',
     quiet: 'flag',
@@ -538,6 +543,20 @@ function commandRun(args, io) {
     }
   }
 
+  // 07-interfaces §1: "The machine persists nothing itself: the host reads ram
+  // 0x7190–0x71CF to save." --save is that host duty for the command line, so that a
+  // game's save() / load() can be played across runs.
+  let saved
+  if (o.save !== undefined && fs.existsSync(path.resolve(io.cwd, o.save))) {
+    saved = new Uint8Array(readBytes(o.save, io))
+    if (saved.length !== SAVE_BYTES) {
+      throw new Failure(
+        `"${o.save}" is not a save file: it holds ${count(saved.length, 'byte')}, and save memory is exactly ` +
+          `${SAVE_BYTES} (${SAVE_SLOTS} slots of 4 bytes). Delete it or name another file to start with empty save memory.`
+      )
+    }
+  }
+
   const game = loadGame(file, io, { quiet: o.quiet })
   if (!game.ok) return 1
   const { rom } = game
@@ -580,6 +599,7 @@ function commandRun(args, io) {
       ticks,
       input,
       seed,
+      save: saved,
       sampleRate: o.wav !== undefined ? WAV_RATE : undefined,
       onTick(machine, tick) {
         const used = machine.cpu.cycles - lastCycles
@@ -648,6 +668,11 @@ function commandRun(args, io) {
     summary.watch = Object.fromEntries(watches.map((w) => [w.expr, readWatch(machine.ram, w, rom.debug)]))
   }
   if (seed !== undefined) summary.seed = seed
+  if (o.save !== undefined) {
+    const bytes = machine.ram.slice(REG.SAVE, REG.SAVE + SAVE_BYTES)
+    writeBytes(o.save, bytes, io)
+    summary.save = Array.from({ length: SAVE_SLOTS }, (_, slot) => new DataView(bytes.buffer).getInt32(slot * 4, true))
+  }
   io.out(JSON.stringify(summary) + '\n')
   return result.fault ? 1 : 0
 }

@@ -128,7 +128,9 @@ export function createStaticServer(opts = {}) {
       if (!resolved.pathname.endsWith('/')) {
         // Redirect so that relative URLs in the index page resolve inside the folder.
         const query = (req.url ?? '').includes('?') ? '?' + req.url.split('#')[0].split('?').slice(1).join('?') : ''
-        const location = encodeURI(resolved.pathname) + '/' + query
+        // Escape each segment fully: encodeURI would leave a "#" or "?" that is part of
+        // a folder's name bare, and the browser would then cut the path short there.
+        const location = resolved.pathname.split('/').map(encodeURIComponent).join('/') + '/' + query
         return text(301, `Moved to ${location}`, { Location: location })
       }
       file = path.join(file, 'index.html')

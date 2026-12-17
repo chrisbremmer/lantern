@@ -366,6 +366,55 @@ test('run: --wav records the sound chip', () => {
   assert.deepEqual(read('sound/chime.wav').subarray(0, 44 + 2 * 735 * 30), read('sound/hello.wav').subarray(0, 44 + 2 * 735 * 30))
 })
 
+// 07-interfaces §1: "The machine persists nothing itself: the host reads ram 0x7190–0x71CF
+// to save." 01-machine §1: SAVE is 16 signed 32-bit little-endian slots; on load it is "the
+// host-supplied save bytes (default zeros)".
+test('run: --save keeps save memory in a battery file from one run to the next', () => {
+  write(
+    'best.lantern',
+    cartWith('fn init() {\n  let best = load(0)\n  trace(best)\n  save(0, best + 5)\n  save(15, -2)\n}\nfn update() {\n  let x = 1 / load(3)\n}')
+  )
+  assert.ok(!exists('battery/best.sav'))
+  const first = lantern('run', 'best.lantern', '--ticks', '2', '--save', 'battery/best.sav')
+  // the cart faults in update() (slot 3 is 0), and what it saved in init() is kept all the same
+  assert.equal(first.code, 1)
+  assert.equal(first.out.split('\n')[0], '0', 'no file yet: save memory starts as zeros')
+  const expected = new Array(16).fill(0)
+  expected[0] = 5
+  expected[15] = -2
+  assert.deepEqual(summaryOf(first).save, expected)
+  const file = read('battery/best.sav')
+  assert.equal(file.length, 64)
+  assert.deepEqual([...file.subarray(0, 4)], [5, 0, 0, 0])
+  assert.deepEqual([...file.subarray(60, 64)], [0xfe, 0xff, 0xff, 0xff])
+  assert.ok(file.subarray(4, 60).every((b) => b === 0))
+
+  // a file edited by hand is what load() sees next time
+  const edited = Buffer.from(file)
+  edited.writeInt32LE(4, 12) // slot 3
+  write('battery/best.sav', edited)
+  const second = lantern('run', 'best.lantern', '--ticks', '2', '--save', 'battery/best.sav')
+  assert.equal(second.code, 0, second.err)
+  assert.equal(second.out.split('\n')[0], '5')
+  expected[0] = 10
+  expected[3] = 4
+  assert.deepEqual(summaryOf(second).save, expected)
+  assert.equal(read('battery/best.sav').readInt32LE(0), 10)
+
+  // without --save nothing is read or written, and the summary has no save field
+  const without = lantern('run', 'best.lantern', '--ticks', '1')
+  assert.equal(without.out.split('\n')[0], '0')
+  assert.ok(!('save' in summaryOf(without)))
+  assert.equal(read('battery/best.sav').readInt32LE(0), 10)
+
+  write('short.sav', Buffer.from([1, 2, 3]))
+  const bad = lantern('run', 'best.lantern', '--save', 'short.sav')
+  assert.equal(bad.code, 1)
+  assert.match(bad.err, /"short\.sav" is not a save file: it holds 3 bytes, and save memory is exactly 64/)
+  assert.equal(read('short.sav').length, 3, 'left alone')
+  assert.ok(lantern('help', 'run').out.includes('--save'))
+})
+
 test('run: --watch prints globals at each shot and puts them in the summary', () => {
   write('watch.lantern', cartWith('struct P { x: fix, hp: int }\nvar p: P\nvar n = 0\nfn update() {\n  n += 1\n  p.x += 0.5\n  p.hp = n * 2\n}'))
   const r = lantern('run', 'watch.lantern', '--ticks', '8', '--shot', '4,8', '--out', 'w', '--watch', 'n,p.x', '--watch', 'p')

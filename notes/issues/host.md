@@ -27,6 +27,9 @@ here contradicts the spec text. Each reading is covered by a test in `tests/unit
   values in the summary (`docs/games/brief.md` asks for “watched variables”). It reads
   RAM through `rom.debug.globals` / `structs`.
 - `run --trace-ticks` prefixes each trace line with the tick it was logged on.
+- `run --save FILE` reads save memory from a 64-byte battery file (if it exists) and
+  writes it back after the run; the summary then lists the 16 slots as `save`. This is
+  the host duty of §1 ("the host reads ram `0x7190–0x71CF` to save") for the command line.
 - The summary's `cpu` is the average and peak share of the 500,000-cycle budget, in
   percent, from `machine.cpu.cycles`.
 - `runCart` also accepts the bytes of a `.rom` file, takes `sampleRate` (returns
@@ -43,11 +46,16 @@ here contradicts the spec text. Each reading is covered by a test in `tests/unit
 - Besides refusing `..` (403, even when the path would stay inside the root), it does
   not serve hidden files or folders (`.git`, `.env`, …: 404) and refuses symbolic links
   that lead outside the root.
+- A missing `/favicon.ico` is answered 204, as `scripts/browser.js` does, so that the
+  browser's own request for it does not put an error in the page's console.
 - A folder URL without the trailing slash redirects (301) so that relative URLs in its
   `index.html` resolve inside the folder. A folder without `index.html` is a 404; there
   is no directory listing.
 
 ## Seen in another module (not blocking the host tools)
+
+**Resolved**: fixed by the cart area in commit `94b5e95`; the reproduction below now
+builds (checked at reconcile time, see `host-reconcile.md`). Kept for the record.
 
 - `src/cart/text.js`: an **indented** look-alike of a section line inside the code
   section ends the code. `06-cart.md` §1 says a section starts with a line of *exactly*

@@ -109,6 +109,21 @@ test('a folder without a trailing slash redirects, keeping the query', async () 
   assert.equal(withQuery.headers.location, '/web/?x=1')
 })
 
+test('the redirect for a folder keeps odd characters in its name escaped', async () => {
+  fs.mkdirSync(path.join(root, 'web/a #1 b?'))
+  fs.writeFileSync(path.join(root, 'web/a #1 b?/index.html'), '<!doctype html><title>odd</title>')
+  try {
+    const res = await request('/web/a%20%231%20b%3F')
+    assert.equal(res.status, 301)
+    assert.equal(res.headers.location, '/web/a%20%231%20b%3F/')
+    const followed = await request(res.headers.location)
+    assert.equal(followed.status, 200)
+    assert.match(followed.body.toString(), /<title>odd<\/title>/)
+  } finally {
+    fs.rmSync(path.join(root, 'web/a #1 b?'), { recursive: true })
+  }
+})
+
 test('a folder with no index.html is a 404', async () => {
   const res = await request('/empty/')
   assert.equal(res.status, 404)
