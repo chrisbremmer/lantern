@@ -6,15 +6,27 @@
 // checks the tests against themselves and must always pass:
 //
 //   LANTERN_AUDIO_SELFTEST=1 node --test "tests/spec/audio/*.test.js"
+//
+// LANTERN_AUDIO_MUTANT=<n> substitutes the n-th deliberately broken chip of mutants.js,
+// to see which tests notice it (teeth.test.js does this for the generated scenarios).
 
 import assert from 'node:assert/strict'
 import { AUDIO, REG } from '../../../src/spec/memory.js'
 import { RefApu } from './model.js'
+import { MUTANTS } from './mutants.js'
 
-export const SELFTEST = globalThis.process?.env?.LANTERN_AUDIO_SELFTEST === '1'
+const env = globalThis.process?.env ?? {}
+export const SELFTEST = env.LANTERN_AUDIO_SELFTEST === '1'
+const mutant = env.LANTERN_AUDIO_MUTANT === undefined ? null : MUTANTS[Number(env.LANTERN_AUDIO_MUTANT)]
+if (env.LANTERN_AUDIO_MUTANT !== undefined && !mutant) {
+  throw new Error(`LANTERN_AUDIO_MUTANT must be 0–${MUTANTS.length - 1}`)
+}
+
+/** True when the chip under test is the real one from src/machine/apu.js. */
+export const REAL = !SELFTEST && !mutant
 
 /** The chip under test. */
-export const Apu = SELFTEST ? RefApu : (await import('../../../src/machine/apu.js')).Apu
+export const Apu = mutant ? mutant.Chip : SELFTEST ? RefApu : (await import('../../../src/machine/apu.js')).Apu
 
 export { AUDIO, REG }
 export const STATUS = REG.APU_STATUS

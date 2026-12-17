@@ -165,6 +165,11 @@ export class RefApu {
     return [0, 1, 2, 3]
   }
 
+  /** An sfx pattern has played all its rows. */
+  _sfxEnded(ch) {
+    this._noteOff(ch)
+  }
+
   /** Mirror byte 5 for a busy slot (reading R2). */
   _mirrorRow(slot) {
     return slot.lastRow
@@ -244,8 +249,25 @@ export class RefApu {
       this._stopSong()
       return
     }
-    const p = this._music[lead].pattern
-    this._rowLeft = this._patSpeed(p) * this._patLength(p)
+    this._rowLeft = this._rowDuration(this._music[lead].pattern)
+  }
+
+  /** How many ticks an order row led by pattern p lasts. */
+  _rowDuration(p) {
+    return this._patSpeed(p) * this._patLength(p)
+  }
+
+  /** The row duration has elapsed: loop, stop or move to the next order row. */
+  _leaveRow() {
+    const s = AUDIO.SONGS + this._song * AUDIO.SONG_SIZE
+    const end = this.ram[s + 1]
+    const loop = this.ram[s + 2]
+    if (this._orderRow === end) {
+      if (loop === AUDIO.NONE) this._stopSong()
+      else this._enterRow(loop)
+    } else {
+      this._enterRow(this._orderRow + 1)
+    }
   }
 
   _stopSong() {
@@ -276,17 +298,7 @@ export class RefApu {
         }
       }
       this._rowLeft -= 1
-      if (this._rowLeft <= 0) {
-        const s = AUDIO.SONGS + this._song * AUDIO.SONG_SIZE
-        const end = ram[s + 1]
-        const loop = ram[s + 2]
-        if (this._orderRow === end) {
-          if (loop === AUDIO.NONE) this._stopSong()
-          else this._enterRow(loop)
-        } else {
-          this._enterRow(this._orderRow + 1)
-        }
-      }
+      if (this._rowLeft <= 0) this._leaveRow()
     }
 
     // 2. sfx
@@ -299,7 +311,7 @@ export class RefApu {
       }
       if (this._advance(slot)) {
         this._sfx[ch] = null
-        this._noteOff(ch)
+        this._sfxEnded(ch)
       }
     }
 
