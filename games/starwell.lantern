@@ -1,0 +1,2762 @@
+lantern cart v1
+title: Starwell
+author: Lantern Launch Team
+desc: Ten wells of stars, one small lamp-ship and not much fuel: thrust, turn, and set it down softly on the lit pad.
+genre: Lander
+poster: 400
+demo: 0:- 40:A 42:-
+
+== code ==
+// STARWELL
+// Pilot a small lamp-ship down ten wells of stars and set it down, gently, on the lit
+// pad at the bottom of each. A thrusts (it burns starlight: the fuel), LEFT and RIGHT
+// turn, B levels the ship. Touch down slowly, upright and over the pad, or the ship is
+// lost. Stars on the way refill the lamp and score at the landing. Later wells add
+// shelves to weave between, drifting rocks, wind, a needle-thin passage, pads that
+// drift, and glass cargo that wants an even softer touch.
+//
+// The walls of a well are two profiles, Lw[y] and Rw[y]: for every row of the well, the
+// first open x and the first solid x on the right. They are built from a few keypoints
+// per well (the WD table below) when the well starts. Rows from wfloor down are solid.
+// Collision tests seven points of the ship (two feet, the body) against the walls, the
+// rocks and the pad. Only the feet may touch, and only the pad.
+
+const TITLE = 0
+const PLAY = 1
+const LANDED = 2
+const CRASHED = 3
+const OVER = 4
+const WIN = 5
+
+const NWELLS = 10
+const MAXH = 512
+const HUD_H = 10
+
+// ---- feel: the numbers that make the ship fly -------------------------------------
+const GRAV = 0.0105          // px / frame^2, pulls down
+const THRUST = 0.027         // px / frame^2 along the ship's up
+const TURN_MIN = 0.0035      // turns / frame when a turn starts (fine taps)
+const TURN_ACC = 0.0006      // added per frame held
+const TURN_MAX = 0.0105      // full turning speed (about 1.6 s a revolution)
+const MAX_V = 2.4            // speed cap per axis
+const SAFE_VY = 0.62         // landing: fastest safe fall
+const CARGO_VY = 0.40        // ... with glass cargo
+const SAFE_VX = 0.45         // landing: fastest safe slide (relative to the pad)
+const SAFE_ANG = 0.05        // landing: most tilt, in turns (18 degrees)
+const SOFT_VY = 0.26         // perfect landing
+const FUEL_MAX = 600         // frames of thrust in a full lamp
+const STAR_FUEL = 70
+
+const SLOT_BEST = 0
+const SLOT_DEEP = 1
+
+// ---- the wells ---------------------------------------------------------------------
+// Each well: H-unused, start x, fuel, flags (1 = glass cargo), floor y,
+//   pad: centre x, top y, width, drift range, drift speed (1/4096 turn per frame),
+//   left wall: n, then n (y, x) keypoints, right wall: n, then n (y, x) keypoints
+//   (straight lines between keypoints; two keypoints on one y make a step),
+//   rocks: n, then n (x, y, r), stars: n, then n (x, y),
+//   wind bands: n, then n (y0, y1, push in 1/10000 px per frame^2, + is to the right).
+const WD_N = 1000
+var WD: int[WD_N] = [
+  // 1 THE MOUTH: fall, catch yourself, land. One screen.
+  0, 96, 330, 0, 104,
+  96, 100, 36, 0, 0,
+  6, 0, 24, 36, 32, 64, 28, 86, 46, 98, 77, 104, 77,
+  6, 0, 168, 36, 160, 64, 164, 86, 148, 98, 115, 104, 115,
+  0,
+  2, 96, 54, 132, 84,
+  0,
+  // 2 LANTERN STEP: the pad is on a ledge to the right. Turn to cross.
+  0, 40, 360, 0, 122,
+  150, 92, 28, 0, 0,
+  5, 0, 16, 50, 24, 90, 20, 110, 40, 122, 64,
+  6, 0, 176, 60, 170, 95, 172, 96, 134, 110, 134, 122, 134,
+  0,
+  2, 70, 60, 112, 52,
+  0,
+  // 3 LONG DROP: a deep shaft. Do not let the speed run away.
+  0, 96, 400, 0, 244,
+  96, 240, 30, 0, 0,
+  8, 0, 20, 60, 40, 110, 62, 150, 70, 190, 50, 225, 60, 236, 79, 244, 79,
+  8, 0, 172, 60, 150, 110, 130, 150, 122, 190, 140, 225, 132, 236, 113, 244, 113,
+  0,
+  4, 96, 70, 82, 130, 110, 178, 96, 214,
+  0,
+  // 4 THE CRUCIBLE: shelves left and right, two rocks. Weave down.
+  0, 50, 430, 0, 248,
+  134, 244, 28, 0, 0,
+  9, 0, 18, 70, 24, 71, 100, 84, 96, 85, 28, 200, 30, 230, 40, 242, 118, 248, 118,
+  10, 0, 174, 60, 170, 139, 168, 140, 92, 154, 96, 155, 168, 220, 170, 236, 156, 242, 150, 248, 150,
+  2, 142, 108, 7, 64, 196, 8,
+  4, 150, 50, 58, 122, 126, 202, 86, 232,
+  0,
+  // 5 WINDWAY: wind pushes right, then left. Watch the dust.
+  0, 96, 440, 0, 276,
+  44, 272, 28, 0, 0,
+  5, 0, 20, 100, 24, 180, 20, 262, 24, 276, 24,
+  7, 0, 172, 100, 168, 180, 172, 236, 162, 260, 72, 270, 62, 276, 62,
+  1, 104, 142, 6,
+  3, 148, 92, 46, 182, 100, 236,
+  2, 46, 128, 40, 150, 228, -40,
+  // 6 NEEDLE: a passage barely three ships wide.
+  0, 96, 440, 0, 312,
+  96, 308, 28, 0, 0,
+  9, 0, 24, 80, 50, 118, 81, 182, 81, 200, 60, 250, 40, 300, 77, 308, 79, 312, 79,
+  9, 0, 168, 80, 142, 118, 111, 182, 111, 200, 132, 250, 150, 300, 115, 308, 113, 312, 113,
+  0,
+  4, 96, 56, 96, 150, 58, 236, 134, 246,
+  0,
+  // 7 DRIFTING LAMP: the pad floats over a pit. Match its drift.
+  0, 96, 430, 0, 252,
+  96, 196, 30, 44, 6,
+  4, 0, 20, 120, 30, 180, 16, 252, 16,
+  4, 0, 172, 120, 162, 180, 176, 252, 176,
+  2, 44, 106, 7, 150, 88, 6,
+  3, 96, 100, 40, 156, 152, 156,
+  0,
+  // 8 GLASS CARGO: shelves, a crosswind, and cargo that breaks easily.
+  0, 150, 480, 1, 304,
+  44, 300, 28, 0, 0,
+  7, 0, 20, 90, 22, 91, 110, 104, 104, 105, 24, 220, 22, 304, 26,
+  9, 0, 172, 160, 170, 161, 80, 174, 84, 175, 170, 256, 168, 290, 88, 298, 62, 304, 62,
+  0,
+  4, 60, 60, 140, 128, 48, 200, 116, 258,
+  1, 186, 252, 34,
+  // 9 STAR STAIR: shelves, rocks and a windy narrows.
+  0, 40, 520, 0, 372,
+  106, 368, 28, 0, 0,
+  12, 0, 16, 60, 20, 61, 120, 74, 116, 75, 20, 150, 30, 196, 70, 262, 70, 282, 40, 340, 30, 362, 89, 372, 89,
+  11, 0, 176, 130, 170, 131, 70, 144, 74, 145, 172, 196, 128, 262, 128, 282, 160, 340, 166, 362, 123, 372, 123,
+  3, 36, 112, 6, 134, 176, 6, 96, 306, 9,
+  5, 150, 40, 40, 112, 100, 228, 58, 320, 142, 322,
+  1, 190, 270, -36,
+  // 10 THE DEEP LIGHT: everything, and the cargo, and a drifting pad at the very bottom.
+  0, 96, 600, 1, 452,
+  96, 410, 28, 46, 5,
+  12, 0, 20, 80, 40, 118, 79, 172, 79, 200, 30, 260, 24, 261, 104, 272, 100, 273, 24, 340, 20, 440, 16, 452, 16,
+  10, 0, 172, 80, 152, 118, 113, 172, 113, 200, 150, 320, 168, 321, 90, 332, 94, 333, 168, 452, 176,
+  2, 122, 352, 7, 28, 394, 6,
+  5, 96, 60, 96, 146, 140, 232, 50, 300, 96, 386,
+  2, 214, 300, 30, 350, 440, -26
+]
+var woff: int[NWELLS]
+var well_names: str[NWELLS] = ["THE MOUTH", "LANTERN STEP", "LONG DROP", "THE CRUCIBLE",
+  "WINDWAY", "NEEDLE", "DRIFTING LAMP", "GLASS CARGO", "STAR STAIR", "THE DEEP LIGHT"]
+
+// ---- the current well ---------------------------------------------------------------
+var Lw: byte[MAXH]           // first open x of each row
+var Rw: byte[MAXH]           // first solid x on the right of each row
+var well = 0                 // 0-based
+var wfloor = 100             // rows from here down are solid rock
+var start_x = 96
+var fuel0 = 300
+var cargo = false
+var pad_cx = 96              // pad centre at rest
+var pad_top = 100            // y of the pad's landing surface
+var pad_w = 28
+var pad_range = 0            // drift: 0 = still
+var pad_spd = 0
+var pad_phase = 0
+var pad_x = 0.0              // current left edge
+var pad_vx = 0.0             // current drift velocity
+
+struct Rock { x: int, y: int, r: int }
+const MAX_ROCKS = 4
+var rocks: Rock[MAX_ROCKS]
+var nrocks = 0
+
+struct Star { x: int, y: int, alive: bool }
+const MAX_STARS = 6
+var stars: Star[MAX_STARS]
+var nstars = 0
+var stars_got = 0
+
+struct Wind { y0: int, y1: int, push: fix }
+const MAX_WINDS = 2
+var winds: Wind[MAX_WINDS]
+var nwinds = 0
+
+const MAX_DECO = 72
+var deco_x: byte[MAX_DECO]   // star specks set into the rock
+var deco_y: int[MAX_DECO]
+var ndeco = 0
+
+// ---- the ship ------------------------------------------------------------------------
+var sx = 96.0
+var sy = 16.0
+var svx = 0.0
+var svy = 0.0
+var ang = 0.0                // turns, 0 = upright, + is clockwise
+var fuel = 0
+var turn_t = 0
+var thrusting = false
+var ship_shown = true
+var ships = 3
+var safe_now = false         // would touching down now be safe?
+var over_pad = false
+
+// The seven points the ship collides with, in ship space (y down, the ship's up is -y).
+// 0 and 1 are the feet; the rest is the body. A little inside the sprite: kind.
+const NPTS = 7
+var pt_x: fix[NPTS] = [-4.5, 4.5, -3.0, 3.0, 0.0, -4.0, 4.0]
+var pt_y: fix[NPTS] = [5.0, 5.0, -2.5, -2.5, -5.0, 2.0, 2.0]
+
+// ---- game ------------------------------------------------------------------------------
+var state = TITLE
+var state_t = 0
+var paused = false
+var score = 0
+var best = 0
+var deepest = 0
+var new_best = false
+var cam_y = 0.0
+var freeze = 0
+var shake = 0
+var flash = 0
+var fade = 0.0               // 0 black .. 1 normal
+var fade_dir = 0             // +1 fading in, -1 fading out
+var after_fade = 0           // what to do when a fade-out ends: 1 next well, 2 retry, 3 title, 4 over, 5 win
+var banner_t = 0
+var crash_reason: str = nil
+var t_game = 0
+var low_beep_t = 0
+var hold_t = 0                // the ship hangs at the mouth until the player acts
+
+// landing tally
+var tally_land = 0
+var tally_fuel = 0
+var tally_stars = 0
+var tally_perfect = false
+var tally_shown = 0          // lines revealed so far
+var land_vy = 0.0
+
+// ---- particles ----------------------------------------------------------------------
+const P_EXHAUST = 0
+const P_SPARK = 1
+const P_DUST = 2
+const P_WIND = 3
+const P_GLINT = 4
+const P_DEBRIS = 5
+const P_SMOKE = 6
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, max: int, kind: int }
+const MAX_PARTS = 128
+var parts: Part[MAX_PARTS]
+var part_next = 0
+
+// ---- background stars, title -------------------------------------------------------
+const NBG = 48
+var bg_x: byte[NBG]
+var bg_y: byte[NBG]
+var bg_c: byte[NBG]
+
+const MAX_LIT = 260
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var ramp: int[8] = [5, 5, 6, 6, 7, 7, 8, 8]
+
+const PALETTE_REGS = 0x7100
+var base_pal: byte[48]
+
+// ---- sound ---------------------------------------------------------------------------
+const SFX_THRUST = 16
+const SFX_STAR = 17
+const SFX_CRASH = 18
+const SFX_LAND = 19
+const SFX_PERFECT = 20
+const SFX_BLIP = 21
+const SFX_LOW = 22
+const SFX_TICK = 23
+const SFX_SPUTTER = 24
+const SFX_OVER = 25
+const SFX_WIN = 26
+const SFX_START = 27
+const THRUST_CH = 3
+const STATUS = 0x7160
+
+// =====================================================================================
+fn init() {
+  for i in 0..48 { base_pal[i] = peek(PALETTE_REGS + i) }
+  index_wells()
+  capture("STARWELL")
+  // the far stars: fixed, so every power-on looks the same
+  let h = 12345
+  for i in 0..NBG {
+    h = (h * 1103 + 12345) & 0xFFFF
+    bg_x[i] = h % 192
+    h = (h * 1103 + 12345) & 0xFFFF
+    bg_y[i] = h % 128
+    let c = 2
+    if i % 5 == 0 { c = 3 }
+    if i % 11 == 0 { c = 15 }
+    bg_c[i] = c
+  }
+  best = load(SLOT_BEST)
+  deepest = load(SLOT_DEEP)
+  go_title()
+}
+
+// Find where each well's record starts in WD.
+fn index_wells() {
+  let p = 0
+  for w in 0..NWELLS {
+    woff[w] = p
+    p += 10
+    p += 1 + WD[p] * 2          // left wall
+    p += 1 + WD[p] * 2          // right wall
+    p += 1 + WD[p] * 3          // rocks
+    p += 1 + WD[p] * 2          // stars
+    p += 1 + WD[p] * 3          // wind
+  }
+}
+
+// Print a word, read its pixels back, keep the lit ones for the big title.
+fn capture(word: str) {
+  clear(0)
+  print(word, 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+// ---- building a well ----------------------------------------------------------------
+fn load_well(n: int) {
+  let p = woff[n]
+  start_x = WD[p + 1]
+  fuel0 = WD[p + 2]
+  cargo = WD[p + 3] & 1 != 0
+  wfloor = WD[p + 4]
+  pad_cx = WD[p + 5]
+  pad_top = WD[p + 6]
+  pad_w = WD[p + 7]
+  pad_range = WD[p + 8]
+  pad_spd = WD[p + 9]
+  pad_phase = 0
+  pad_x = fix(pad_cx - pad_w / 2)
+  pad_vx = 0.0
+  p += 10
+  let n_l = WD[p]
+  build_wall(p + 1, n_l, true, n * 7 + 1)
+  p += 1 + n_l * 2
+  let n_r = WD[p]
+  build_wall(p + 1, n_r, false, n * 5 + 3)
+  p += 1 + n_r * 2
+  nrocks = min(WD[p], MAX_ROCKS)
+  for i in 0..nrocks {
+    let r = &rocks[i]
+    r.x = WD[p + 1 + i * 3]
+    r.y = WD[p + 2 + i * 3]
+    r.r = WD[p + 3 + i * 3]
+  }
+  p += 1 + WD[p] * 3
+  nstars = min(WD[p], MAX_STARS)
+  for i in 0..nstars {
+    stars[i].x = WD[p + 1 + i * 2]
+    stars[i].y = WD[p + 2 + i * 2]
+    stars[i].alive = true
+  }
+  p += 1 + WD[p] * 2
+  nwinds = min(WD[p], MAX_WINDS)
+  for i in 0..nwinds {
+    let w = &winds[i]
+    w.y0 = WD[p + 1 + i * 3]
+    w.y1 = WD[p + 2 + i * 3]
+    w.push = fix(WD[p + 3 + i * 3]) / 10000
+  }
+  build_deco(n)
+}
+
+// Fill one wall profile from its keypoints, with a gentle deterministic wobble so the
+// rock looks hewn rather than ruled.
+fn build_wall(p: int, n: int, left: bool, ph: int) {
+  let phase = fix(ph) * 0.137
+  let last = WD[p + 1]
+  for k in 0..n - 1 {
+    let y0 = WD[p + k * 2]
+    let x0 = WD[p + k * 2 + 1]
+    let y1 = WD[p + k * 2 + 2]
+    let x1 = WD[p + k * 2 + 3]
+    for y in y0..y1 {
+      let x = x0 + (x1 - x0) * (y - y0) / (y1 - y0)
+      let wob = int(sin(fix(y) * 0.021 + phase) * 1.6 + sin(fix(y) * 0.067 + phase * 2) * 1.1)
+      if left { x += wob } else { x -= wob }
+      set_wall(y, x, left)
+    }
+    last = x1
+  }
+  let y_end = WD[p + (n - 1) * 2]
+  for y in y_end..MAXH { set_wall(y, last, left) }
+}
+
+fn set_wall(y: int, x: int, left: bool) {
+  if y < 0 || y >= MAXH { return }
+  x = clamp(x, 0, 192)
+  if left { Lw[y] = x } else { Rw[y] = x }
+}
+
+// Star specks set into the rock walls: the well glitters.
+fn build_deco(n: int) {
+  ndeco = 0
+  let h = 777 + n * 191
+  let y = 4
+  while y < wfloor && ndeco < MAX_DECO {
+    h = (h * 1103 + 12345) & 0xFFFF
+    let depth = 4 + h % 14
+    let left = h & 64 != 0
+    let x = 0
+    if left { x = Lw[y] - depth } else { x = Rw[y] + depth }
+    if x > 1 && x < 190 {
+      deco_x[ndeco] = x
+      deco_y[ndeco] = y
+      ndeco += 1
+    }
+    y += 5 + (h >> 4) % 7
+  }
+}
+
+fn reset_ship() {
+  sx = fix(start_x)
+  sy = 14.0
+  svx = 0.0
+  svy = 0.25
+  ang = 0.0
+  fuel = fuel0
+  turn_t = 0
+  thrusting = false
+  ship_shown = true
+  stars_got = 0
+  for i in 0..nstars { stars[i].alive = true }
+  pad_phase = 0
+  pad_x = fix(pad_cx - pad_w / 2)
+  pad_vx = 0.0
+  cam_y = -10.0
+  banner_t = 150
+  hold_t = 75
+  low_beep_t = 0
+  clear_parts()
+}
+
+// ---- states ---------------------------------------------------------------------------
+fn go(s: int) {
+  state = s
+  state_t = 0
+}
+
+fn go_title() {
+  go(TITLE)
+  music(0)
+  clear_parts()
+  fade = 0.0
+  fade_dir = 1
+  paused = false
+}
+
+fn new_game() {
+  score = 0
+  ships = 3
+  well = 0
+  new_best = false
+  start_well()
+}
+
+fn start_well() {
+  load_well(well)
+  reset_ship()
+  go(PLAY)
+  fade = 0.0
+  fade_dir = 1
+  play(SFX_START)
+}
+
+fn fade_out(then: int) {
+  if fade_dir == -1 { return }
+  fade_dir = -1
+  after_fade = then
+}
+
+fn finish_fade() {
+  let a = after_fade
+  after_fade = 0
+  if a == 1 {
+    well += 1
+    if well >= NWELLS {
+      end_game(true)
+      return
+    }
+    start_well()
+  } else if a == 2 {
+    start_well()
+  } else if a == 3 {
+    go_title()
+  } else if a == 4 {
+    end_game(false)
+  }
+}
+
+fn end_game(won: bool) {
+  let reached = well + 1
+  if won { reached = NWELLS + 1 }
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  if reached > deepest {
+    deepest = reached
+    save(SLOT_DEEP, deepest)
+  }
+  silence(THRUST_CH)
+  clear_parts()
+  if won {
+    score += ships * 1000
+    go(WIN)
+    play(SFX_WIN)
+  } else {
+    go(OVER)
+    play(SFX_OVER)
+  }
+  music(-1)
+  fade = 0.0
+  fade_dir = 1
+}
+
+// =====================================================================================
+fn update() {
+  t_game += 1
+  if fade_dir != 0 {
+    if fade_dir > 0 {
+      fade += 0.07
+      if fade >= 1.0 { fade = 1.0; fade_dir = 0 }
+    } else {
+      fade -= 0.07
+      if fade <= 0.0 {
+        fade = 0.0
+        fade_dir = 0
+        finish_fade()
+        return
+      }
+    }
+  }
+  if flash > 0 { flash -= 1 }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  state_t += 1
+  if state == TITLE {
+    update_title()
+  } else if state == PLAY {
+    if pressed(BTN_START) {
+      paused = !paused
+      play(SFX_BLIP)
+      if paused { silence(THRUST_CH) }
+    }
+    if paused { return }
+    update_play()
+  } else if state == LANDED {
+    update_landed()
+  } else if state == CRASHED {
+    update_crashed()
+  } else {
+    update_end()
+  }
+  update_parts()
+}
+
+fn update_title() {
+  // the little ship hovers over its pad, breathing
+  sx = 96.0
+  sy = 100.0 + sin(fix(state_t) / 240) * 3.0
+  ang = sin(fix(state_t) / 400) * 0.03
+  if state_t % 3 == 0 || sin(fix(state_t) / 240) > 0.2 { exhaust(1) }
+  if fade_dir == 0 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    play(SFX_BLIP)
+    new_game()
+  }
+}
+
+fn update_play() {
+  if banner_t > 0 { banner_t -= 1 }
+  move_pad()
+  if hold_t > 0 {
+    hold_t -= 1
+    if state_t > 6 && (held(BTN_A) || held(BTN_LEFT) || held(BTN_RIGHT) || held(BTN_B)) {
+      hold_t = 0
+    } else {
+      sy = 14.0 + sin(fix(state_t) / 90) * 1.5
+      follow_camera(false)
+      return
+    }
+  }
+  // turning: a tap is a nudge, a hold speeds up
+  let turn = 0
+  if held(BTN_LEFT) { turn -= 1 }
+  if held(BTN_RIGHT) { turn += 1 }
+  if turn != 0 {
+    turn_t += 1
+    let rate = min(TURN_MIN + fix(turn_t) * TURN_ACC, TURN_MAX)
+    ang += rate * turn
+  } else {
+    turn_t = 0
+    if held(BTN_B) {
+      let e = tilt()
+      if abs(e) <= TURN_MAX { ang = 0.0 } else if e > 0.0 { ang -= TURN_MAX } else { ang += TURN_MAX }
+    }
+  }
+  if ang >= 1.0 { ang -= 1.0 }
+  if ang < 0.0 { ang += 1.0 }
+
+  let c = cos(ang)
+  let s = sin(ang)
+  let was = thrusting
+  thrusting = false
+  if held(BTN_A) {
+    if fuel > 0 {
+      thrusting = true
+      let t = THRUST
+      if cargo { t = THRUST * 0.92 }
+      svx += s * t
+      svy -= c * t
+      fuel -= 1
+      exhaust(2)
+      if fuel < 100 {
+        low_beep_t -= 1
+        if low_beep_t <= 0 { play(SFX_LOW); low_beep_t = 24 }
+      }
+    } else if pressed(BTN_A) {
+      play(SFX_SPUTTER)
+      smoke_puff()
+    }
+  }
+  if thrusting {
+    let busy = peek(STATUS + THRUST_CH * 8 + 7) & 2 != 0
+    if !was || !busy { play(SFX_THRUST, THRUST_CH) }
+  } else if was {
+    silence(THRUST_CH)
+  }
+
+  let g = GRAV
+  if cargo { g = GRAV * 1.12 }
+  svy += g
+  apply_wind()
+  svx = clamp(svx, -MAX_V, MAX_V)
+  svy = clamp(svy, -MAX_V, MAX_V)
+  sx += svx
+  sy += svy
+  if sy < -6.0 {
+    sy = -6.0
+    if svy < 0.0 { svy = 0.0 }
+  }
+  collect_stars()
+  judge_now()
+  check_contact()
+  follow_camera(false)
+}
+
+// Signed tilt in turns, -0.5 .. 0.5.
+fn tilt() -> fix {
+  if ang > 0.5 { return ang - 1.0 }
+  return ang
+}
+
+fn move_pad() {
+  if pad_range == 0 { return }
+  pad_phase += pad_spd
+  let nx = fix(pad_cx - pad_w / 2) + sin(fix(pad_phase) / 4096) * pad_range
+  pad_vx = nx - pad_x
+  pad_x = nx
+}
+
+fn apply_wind() {
+  for i in 0..nwinds {
+    let w = &winds[i]
+    if sy >= fix(w.y0) && sy < fix(w.y1) {
+      let gust = 0.75 + sin(fix(t_game) / 150) * 0.25
+      svx += w.push * gust
+    }
+  }
+}
+
+fn safe_fall() -> fix {
+  if cargo { return CARGO_VY }
+  return SAFE_VY
+}
+
+// Would a touchdown right now be a safe one? Drives the lamp colour and the pad lights.
+fn judge_now() {
+  safe_now = svy <= safe_fall() && abs(svx - pad_vx) <= SAFE_VX && abs(tilt()) <= SAFE_ANG
+  over_pad = sx >= pad_x && sx < pad_x + pad_w && sy < fix(pad_top) && sy > fix(pad_top - 60)
+}
+
+fn follow_camera(snap: bool) {
+  let top = -10.0
+  let bottom = fix(max(-10, wfloor + 10 - SCREEN_H))
+  let want = clamp(sy - 52.0 + svy * 22.0, top, bottom)
+  if snap { cam_y = want } else { cam_y = lerp(cam_y, want, 0.1) }
+}
+
+fn collect_stars() {
+  for i in 0..nstars {
+    let st = &stars[i]
+    if st.alive {
+      let dx = abs(sx - st.x)
+      let dy = abs(sy - st.y)
+      if dx < 8.0 && dy < 8.0 {
+        st.alive = false
+        stars_got += 1
+        fuel = min(fuel + STAR_FUEL, FUEL_MAX)
+        play(SFX_STAR)
+        for k in 0..12 {
+          let p = new_part(P_GLINT, fix(st.x), fix(st.y), 18 + rnd(14))
+          let a = fix(k) / 12
+          let v = 0.6 + rndf() * 0.8
+          p.vx = cos(a) * v
+          p.vy = sin(a) * v
+        }
+      }
+    }
+  }
+}
+
+// ---- collision -----------------------------------------------------------------------
+fn solid(x: int, y: int) -> bool {
+  if x < 0 || x >= 192 { return true }
+  if y < 0 { return false }
+  if y >= wfloor { return true }
+  return x < Lw[y] || x >= Rw[y]
+}
+
+fn in_rock(x: int, y: int) -> bool {
+  for i in 0..nrocks {
+    let r = &rocks[i]
+    let dx = x - r.x
+    let dy = y - r.y
+    if abs(dx) <= r.r && abs(dy) <= r.r && dx * dx + dy * dy <= r.r * r.r { return true }
+  }
+  return false
+}
+
+fn in_pad(x: int, y: int) -> bool {
+  let px = int(pad_x)
+  return x >= px && x < px + pad_w && y >= pad_top && y < pad_top + 4
+}
+
+fn check_contact() {
+  let c = cos(ang)
+  let s = sin(ang)
+  let foot_pad = false
+  let foot_rock = false
+  for i in 0..NPTS {
+    let wx = int(sx + c * pt_x[i] - s * pt_y[i])
+    let wy = int(sy + s * pt_x[i] + c * pt_y[i])
+    let on_pad = in_pad(wx, wy)
+    let hard = solid(wx, wy)
+    let rock = in_rock(wx, wy)
+    if i < 2 {
+      if on_pad { foot_pad = true } else if hard || rock { foot_rock = true }
+    } else if on_pad || hard || rock {
+      if rock { crash("HIT A ROCK") } else if on_pad { crash("TOO STEEP") } else { crash("HIT THE WALL") }
+      return
+    }
+  }
+  if foot_rock && !foot_pad {
+    crash("NOT ON THE PAD")
+    return
+  }
+  if foot_pad { touchdown(foot_rock) }
+}
+
+fn touchdown(edge: bool) {
+  let dx = sx - (pad_x + fix(pad_w) / 2)
+  if edge || abs(dx) > fix(pad_w / 2 - 2) {
+    crash("OFF THE EDGE")
+    return
+  }
+  if abs(tilt()) > SAFE_ANG {
+    crash("TOO TILTED")
+    return
+  }
+  if svy > safe_fall() {
+    if cargo { crash("CARGO SHATTERED") } else { crash("TOO FAST") }
+    return
+  }
+  if abs(svx - pad_vx) > SAFE_VX {
+    crash("SLID TOO FAST")
+    return
+  }
+  // a landing
+  land_vy = svy
+  tally_perfect = svy <= SOFT_VY && abs(tilt()) < 0.02 && abs(dx) <= 3.0
+  tally_land = 200 + 50 * (well + 1)
+  tally_fuel = fuel / 2
+  tally_stars = stars_got
+  tally_shown = 0
+  sy = fix(pad_top) - 5.0 - 1.0
+  svx = 0.0
+  svy = 0.0
+  silence(THRUST_CH)
+  thrusting = false
+  play(SFX_LAND)
+  freeze = 4
+  shake = 3
+  for k in 0..14 {
+    let side = 1.0
+    if k % 2 == 0 { side = -1.0 }
+    let p = new_part(P_DUST, sx + side * 4.0, fix(pad_top) - 1.0, 16 + rnd(16))
+    p.vx = side * (0.3 + rndf() * 1.2)
+    p.vy = -rndf() * 0.5
+  }
+  go(LANDED)
+}
+
+fn crash(why: str) {
+  crash_reason = why
+  silence(THRUST_CH)
+  thrusting = false
+  play(SFX_CRASH)
+  freeze = 8
+  shake = 22
+  flash = 6
+  ship_shown = false
+  for k in 0..40 {
+    let p = new_part(P_SPARK, sx, sy, 20 + rnd(30))
+    let a = rndf()
+    let v = 0.4 + rndf() * 2.0
+    p.vx = cos(a) * v + svx * 0.3
+    p.vy = sin(a) * v + svy * 0.3
+  }
+  for k in 0..8 {
+    let p = new_part(P_DEBRIS, sx, sy, 50 + rnd(30))
+    let a = rndf()
+    let v = 0.6 + rndf() * 1.2
+    p.vx = cos(a) * v
+    p.vy = sin(a) * v - 0.8
+  }
+  ships -= 1
+  go(CRASHED)
+}
+
+// ---- after a landing or a crash ------------------------------------------------------
+fn update_landed() {
+  move_pad()
+  sx += pad_vx
+  // the ship settles upright on its legs
+  let e = tilt() * 0.8
+  if abs(e) < 0.002 { e = 0.0 }
+  ang = e
+  if ang < 0.0 { ang += 1.0 }
+  follow_camera(false)
+  let lines = 3
+  if tally_perfect { lines = 4 }
+  if state_t > 30 && tally_shown < lines && state_t % 16 == 0 {
+    tally_shown += 1
+    if tally_shown == 1 { add_score(tally_land) }
+    if tally_shown == 2 { add_score(tally_fuel) }
+    if tally_shown == 3 { add_score(tally_stars * 150) }
+    if tally_shown == 4 {
+      add_score(500)
+      if ships < 5 { ships += 1 }
+      play(SFX_PERFECT)
+    } else {
+      play(SFX_TICK)
+    }
+  }
+  if tally_shown >= lines && state_t > 60 + lines * 16 {
+    if pressed(BTN_A) || pressed(BTN_START) || state_t > 300 {
+      fade_out(1)
+    }
+  }
+}
+
+fn add_score(n: int) {
+  score += n
+}
+
+fn update_crashed() {
+  follow_camera(false)
+  move_pad()
+  if state_t > 100 || (state_t > 40 && pressed(BTN_A)) {
+    if ships > 0 { fade_out(2) } else { fade_out(4) }
+  }
+}
+
+fn update_end() {
+  if state_t % 9 == 0 && state == WIN { firework() }
+  if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) { fade_out(3) }
+  if state_t > 1200 { fade_out(3) }
+}
+
+fn firework() {
+  let x = fix(30 + rnd(132))
+  let y = fix(30 + rnd(50))
+  for k in 0..10 {
+    let p = new_part(P_GLINT, x, y, 20 + rnd(20))
+    let a = fix(k) / 10 + rndf() * 0.05
+    let v = 0.5 + rndf() * 0.6
+    p.vx = cos(a) * v
+    p.vy = sin(a) * v
+  }
+}
+
+// ---- particles ---------------------------------------------------------------------------
+fn new_part(kind: int, x: fix, y: fix, life: int) -> ref Part {
+  let p = &parts[part_next]
+  part_next = (part_next + 1) % MAX_PARTS
+  p.kind = kind
+  p.x = x
+  p.y = y
+  p.vx = 0.0
+  p.vy = 0.0
+  p.life = life
+  p.max = life
+  return p
+}
+
+fn clear_parts() {
+  for i in 0..MAX_PARTS { parts[i].life = 0 }
+}
+
+// Flame from the ship's skirt, opposite its up.
+fn exhaust(n: int) {
+  let c = cos(ang)
+  let s = sin(ang)
+  for k in 0..n {
+    let spread = (rndf() - 0.5) * 0.9
+    let v = 1.0 + rndf() * 0.9
+    let bx = sx - s * 4.0
+    let by = sy + c * 4.0
+    let p = new_part(P_EXHAUST, bx + (rndf() - 0.5) * 2.0, by, 10 + rnd(10))
+    p.vx = svx * 0.5 - s * v + c * spread
+    p.vy = svy * 0.5 + c * v + s * spread
+  }
+}
+
+fn smoke_puff() {
+  let c = cos(ang)
+  let s = sin(ang)
+  for k in 0..4 {
+    let p = new_part(P_SMOKE, sx - s * 4.0, sy + c * 4.0, 20 + rnd(10))
+    p.vx = (rndf() - 0.5) * 0.4
+    p.vy = -0.1 - rndf() * 0.2
+  }
+}
+
+fn update_parts() {
+  // wind dust: streaks that show where the wind blows
+  if state == PLAY && nwinds > 0 && t_game % 3 == 0 {
+    let w = &winds[rnd(nwinds)]
+    let y = fix(w.y0 + rnd(w.y1 - w.y0))
+    if y > cam_y && y < cam_y + 128.0 {
+      let x = 0.0
+      if w.push < 0.0 { x = 191.0 }
+      let p = new_part(P_WIND, x, y, 70 + rnd(40))
+      p.vx = w.push * 180.0 + (rndf() - 0.5) * 0.3
+    }
+  }
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      let k = p.kind
+      if k == P_EXHAUST {
+        let nx = p.x + p.vx
+        let ny = p.y + p.vy
+        if state != TITLE && solid(int(nx), int(ny)) {
+          // flame hits rock: splash sideways as dust
+          p.kind = P_DUST
+          p.vy = -abs(p.vy) * 0.25
+          p.vx = p.vx * 1.4 + (rndf() - 0.5) * 1.5
+        } else if state == TITLE && ny > 107.0 {
+          p.kind = P_DUST
+          p.vy = -abs(p.vy) * 0.25
+          p.vx = p.vx * 1.4 + (rndf() - 0.5) * 1.5
+        } else {
+          p.x = nx
+          p.y = ny
+        }
+        p.vx = p.vx * 0.96
+        p.vy = p.vy * 0.96
+      } else if k == P_SPARK || k == P_GLINT {
+        p.x += p.vx
+        p.y += p.vy
+        p.vx = p.vx * 0.95
+        p.vy = p.vy * 0.95 + 0.01
+      } else if k == P_DEBRIS {
+        p.x += p.vx
+        p.y += p.vy
+        p.vy += 0.04
+        if solid(int(p.x), int(p.y)) {
+          p.vy = -p.vy * 0.4
+          p.vx = p.vx * 0.6
+          p.y += p.vy * 2
+        }
+      } else if k == P_WIND {
+        p.x += p.vx
+        if p.x < -4.0 || p.x > 196.0 { p.life = 0 }
+      } else {
+        p.x += p.vx
+        p.y += p.vy
+        p.vx = p.vx * 0.9
+        p.vy = p.vy * 0.9
+      }
+    }
+  }
+}
+
+// =====================================================================================
+fn draw() {
+  apply_palette()
+  clear(0)
+  if state == TITLE {
+    draw_title()
+    return
+  }
+  if state == OVER || state == WIN {
+    draw_end()
+    return
+  }
+  let shx = 0
+  let shy = 0
+  if shake > 0 {
+    shake -= 1
+    let a = shake / 5 + 1
+    shx = rnd(a * 2 + 1) - a
+    shy = rnd(a * 2 + 1) - a
+  }
+  let cy = int(cam_y)
+  draw_sky(cy)
+  camera(shx, cy + shy)
+  draw_beam()
+  draw_rock(cy + shy)
+  draw_rocks()
+  draw_stars()
+  draw_pad()
+  draw_parts()
+  if state == PLAY && banner_t > 0 {
+    camera()
+    draw_banner()
+    camera(shx, cy + shy)
+  }
+  if ship_shown { draw_ship() }
+  camera()
+  draw_pad_arrow(cy)
+  draw_hud()
+  if state == LANDED { draw_tally() }
+  if state == CRASHED { draw_crash() }
+  if paused { draw_paused() }
+}
+
+fn apply_palette() {
+  let white = 0.0
+  if flash > 0 { white = fix(flash) / 8 }
+  for i in 0..16 {
+    let r = fix(base_pal[i * 3]) * fade
+    let g = fix(base_pal[i * 3 + 1]) * fade
+    let b = fix(base_pal[i * 3 + 2]) * fade
+    if flash > 0 {
+      r = lerp(r, 255.0, white)
+      g = lerp(g, 240.0, white)
+      b = lerp(b, 220.0, white)
+    }
+    palette(i, int(r), int(g), int(b))
+  }
+}
+
+// The far stars drift past slower than the rock: depth.
+fn draw_sky(cy: int) {
+  let off = cy * 2 / 5
+  for i in 0..NBG {
+    let y = ((bg_y[i] - off) % 128 + 128) % 128
+    let c = bg_c[i]
+    if c == 15 && (t_game + i * 13) % 90 < 6 { c = 5 }
+    plot(bg_x[i], y, c)
+  }
+}
+
+// Light rising from the pad: a beacon, brighter once landed.
+fn draw_beam() {
+  let px = int(pad_x)
+  let c = 1
+  if state == LANDED { c = 2 }
+  let drift = (t_game / 3) % 6
+  for k in 0..12 {
+    let y = pad_top - 3 - k * 6 - drift
+    let inset = 2 + k / 3
+    fill(px + inset, y, pad_w - inset * 2, 1, c)
+  }
+}
+
+// The walls, row by row: dark rock, a dusk band, a rim lit by the ship's lamp.
+fn draw_rock(cy: int) {
+  let shipx = int(sx)
+  let shipy = int(sy)
+  let fy = wfloor - cy
+  let last = min(fy, 128)
+  for row in HUD_H..last {
+    let wy = row + cy
+    let yy = max(wy, 0)
+    let l = Lw[yy]
+    let r = Rw[yy]
+    fill(-8, wy, l + 8, 1, 1)
+    fill(r, wy, 200 - r, 1, 1)
+    // lamp light on the rim
+    let dy = abs(wy - shipy)
+    let rl = 3
+    let rr = 3
+    if ship_shown && dy < 34 {
+      let dl = max(dy, abs(l - shipx))
+      let dr = max(dy, abs(r - shipx))
+      if dl < 18 { rl = 6 } else if dl < 34 { rl = 4 }
+      if dr < 18 { rr = 6 } else if dr < 34 { rr = 4 }
+    }
+    fill(l - 3, wy, 2, 1, 2)
+    plot(l - 1, wy, rl)
+    plot(r, wy, rr)
+    fill(r + 1, wy, 2, 1, 2)
+    // shelf tops and undersides
+    if yy > 0 {
+      let lp = Lw[yy - 1]
+      if l > lp + 1 { fill(lp, wy, l - lp, 1, rl) }
+      let rp = Rw[yy - 1]
+      if r < rp - 1 { fill(r, wy, rp - r, 1, rr) }
+    }
+    if yy + 1 < MAXH {
+      let ln = Lw[yy + 1]
+      if ln < l - 1 { fill(ln, wy, l - ln, 1, 2) }
+      let rn = Rw[yy + 1]
+      if rn > r + 1 { fill(r, wy, rn - r, 1, 2) }
+    }
+  }
+  if fy < 128 {
+    // the floor of the well
+    fill(-8, wfloor, 208, 128, 1)
+    let l = Lw[wfloor - 1]
+    let r = Rw[wfloor - 1]
+    fill(l, wfloor, r - l, 1, 3)
+    fill(l, wfloor + 1, r - l, 2, 2)
+  }
+  // specks of starlight in the rock
+  for i in 0..ndeco {
+    let y = deco_y[i]
+    if y >= cy + HUD_H && y < cy + 128 {
+      let c = 2
+      if (i * 7 + t_game / 8) % 23 == 0 { c = 15 } else if i % 3 == 0 { c = 3 }
+      plot(deco_x[i], y, c)
+    }
+  }
+}
+
+fn draw_rocks() {
+  for i in 0..nrocks {
+    let r = &rocks[i]
+    disc(r.x, r.y, r.r + 1, 0)
+    disc(r.x, r.y, r.r, 1)
+    disc(r.x - 1, r.y - 1, r.r - 1, 2)
+    disc(r.x - 2, r.y - 2, r.r / 2, 3)
+    plot(r.x - r.r / 2 - 1, r.y - r.r / 2, 4)
+    plot(r.x + r.r / 3, r.y + r.r / 3, 15)
+  }
+}
+
+fn draw_stars() {
+  for i in 0..nstars {
+    let st = &stars[i]
+    if st.alive {
+      let bob = int(sin(fix(t_game + i * 20) / 90) * 2.0)
+      let f = 0
+      if (t_game / 10 + i) % 4 == 0 { f = 1 }
+      sprite(2 + f, st.x - 4, st.y - 4 + bob)
+    }
+  }
+}
+
+fn draw_pad() {
+  let px = int(pad_x)
+  let top = pad_top
+  let w = pad_w
+  if pad_range != 0 {
+    // a floating raft: little lamps underneath keep it up
+    let fl = 7
+    if t_game % 4 < 2 { fl = 8 }
+    plot(px + 3, top + 4, fl)
+    plot(px + w - 4, top + 4, fl)
+    plot(px + 3, top + 5 + t_game % 3, 8)
+    plot(px + w - 4, top + 5 + (t_game + 1) % 3, 8)
+  }
+  fill(px, top, w, 4, 2)
+  fill(px, top, w, 1, 4)
+  fill(px + 1, top + 3, w - 2, 1, 1)
+  // landing lights chase along the deck
+  let lit = (t_game / 6) % 4
+  for k in 0..w / 4 {
+    let c = 3
+    if state == LANDED { c = 6 } else if k % 4 == lit { c = 6 }
+    plot(px + 2 + k * 4, top + 1, c)
+  }
+  // posts with signal lamps: green when a touchdown now would hold, red when not
+  let lamp = 6
+  if state == PLAY && over_pad {
+    if safe_now { lamp = 12 } else { lamp = 8 }
+  }
+  if state == LANDED { lamp = 6 }
+  if state == PLAY && !over_pad && t_game % 40 >= 20 { lamp = 7 }
+  fill(px, top - 3, 1, 3, 3)
+  fill(px + w - 1, top - 3, 1, 3, 3)
+  plot(px, top - 4, lamp)
+  plot(px + w - 1, top - 4, lamp)
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      let k = p.kind
+      let age = p.life * 8 / p.max        // 8 fresh .. 0 gone
+      let c = 2
+      if k == P_EXHAUST {
+        if age > 6 { c = 5 } else if age > 4 { c = 6 } else if age > 2 { c = 7 } else { c = 8 }
+        if age > 5 {
+          fill(p.x, p.y, 2, 2, c)
+        } else {
+          plot(p.x, p.y, c)
+        }
+      } else if k == P_SPARK {
+        if age > 5 { c = 5 } else if age > 3 { c = 6 } else if age > 1 { c = 7 } else { c = 8 }
+        plot(p.x, p.y, c)
+      } else if k == P_GLINT {
+        c = 15
+        if age > 5 { c = 5 } else if age < 2 { c = 14 }
+        plot(p.x, p.y, c)
+      } else if k == P_DEBRIS {
+        c = 4
+        if age < 3 { c = 3 }
+        fill(p.x, p.y, 2, 2, c)
+      } else if k == P_WIND {
+        c = 2
+        if i % 3 == 0 { c = 3 }
+        let len = 3 + i % 4
+        if p.vx < 0.0 { len = -len }
+        line(p.x, p.y, p.x - len, p.y, c)
+      } else {
+        // dust and smoke
+        c = 3
+        if age < 4 { c = 2 }
+        plot(p.x, p.y, c)
+      }
+    }
+  }
+}
+
+fn ship_sprite(a: fix) -> int {
+  let k = int(a * 32 + 0.5) & 31
+  return 128 + (k >> 3) * 32 + (k & 7) * 2
+}
+
+fn draw_ship() {
+  // the lamp burns red when the ship is falling too fast to land
+  let danger = state == PLAY && svy > safe_fall()
+  if danger && t_game % 8 < 6 {
+    remap(6, 8)
+    remap(5, 7)
+  }
+  if thrusting {
+    // a short flame tongue at the skirt
+    let c = cos(ang)
+    let s = sin(ang)
+    let len = 3.0 + fix(t_game % 3)
+    let bx = sx - s * 4.0
+    let by = sy + c * 4.0
+    line(bx, by, bx - s * len, by + c * len, 7)
+    plot(bx - s * (len + 1.0), by + c * (len + 1.0), 8)
+  }
+  sprite(ship_sprite(ang), int(sx) - 8, int(sy) - 8, 0, 2, 2)
+  remap()
+}
+
+// When the pad is below the screen, a blinking arrow points to it.
+fn draw_pad_arrow(cy: int) {
+  if state != PLAY { return }
+  if pad_top - cy < 124 { return }
+  if t_game % 30 < 10 { return }
+  let x = int(pad_x) + pad_w / 2 - 4
+  sprite(4, x, 119)
+}
+
+// ---- HUD and overlays ---------------------------------------------------------------
+fn draw_hud() {
+  fill(0, 0, 192, HUD_H - 1, 0)
+  fill(0, HUD_H - 1, 192, 1, 1)
+  let x = print("WELL ", 2, 1, 3)
+  print(well + 1, x, 1, 5)
+  // fuel: the lamp's starlight
+  sprite(5, 47, 0)
+  let fx = 56
+  rect(fx, 2, 42, 5, 2)
+  let w = fuel * 40 / FUEL_MAX
+  let fc = 6
+  if fuel < 100 && t_game % 16 < 8 { fc = 8 }
+  fill(fx + 1, 3, w, 3, fc)
+  // ships in reserve
+  for i in 0..ships - 1 {
+    if i < 4 { sprite(6, 104 + i * 7, 1) }
+  }
+  if cargo { sprite(7, 134, 1) }
+  print_padded(score, 6, 154, 1, 5)
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_padded(n: int, width: int, x: int, y: int, c: int) {
+  for k in 0..width - digits(n) { x = print("0", x, y, c) }
+  print(n, x, y, c)
+}
+
+fn print_centred(s: str, y: int, c: int) {
+  let x = (SCREEN_W - 6 * len(s)) / 2
+  print(s, x + 1, y + 1, 0)
+  print(s, x, y, c)
+}
+
+fn draw_banner() {
+  let y = 62
+  if banner_t < 20 && t_game % 4 < 2 { return }
+  let x = (SCREEN_W - 6 * (5 + digits(well + 1))) / 2
+  print("WELL ", x + 1, y + 1, 0)
+  x = print("WELL ", x, y, 3)
+  print(well + 1, x + 1, y + 1, 0)
+  print(well + 1, x, y, 6)
+  print_centred(well_names[well], y + 11, 5)
+  if cargo && banner_t < 110 {
+    print_centred("GLASS CARGO: LAND SOFTLY", y + 30, 15)
+  }
+}
+
+fn draw_tally() {
+  if state_t < 24 { return }
+  let bx = 40
+  let by = 30
+  fill(bx, by, 112, 62, 0)
+  rect(bx, by, 112, 62, 2)
+  rect(bx + 1, by + 1, 110, 60, 1)
+  let x = print("WELL ", 64, by + 5, 3)
+  x = print(well + 1, x, by + 5, 6)
+  print(" LIT", x, by + 5, 6)
+  let y = by + 18
+  if tally_shown >= 1 {
+    print("LANDING", bx + 6, y, 4)
+    print_right(tally_land, bx + 106, y, 5)
+  }
+  if tally_shown >= 2 {
+    print("FUEL", bx + 6, y + 9, 4)
+    print_right(tally_fuel, bx + 106, y + 9, 5)
+  }
+  if tally_shown >= 3 {
+    let sx2 = print("STARS ", bx + 6, y + 18, 4)
+    print(tally_stars, sx2, y + 18, 15)
+    print_right(tally_stars * 150, bx + 106, y + 18, 5)
+  }
+  if tally_shown >= 4 {
+    let c = 6
+    if t_game % 10 < 5 { c = 7 }
+    print("PERFECT +SHIP", bx + 6, y + 27, c)
+    print_right(500, bx + 106, y + 27, 5)
+  }
+  let lines = 3
+  if tally_perfect { lines = 4 }
+  if tally_shown >= lines && state_t > 60 + lines * 16 && t_game % 40 < 28 {
+    print_centred("PRESS A", by + 66, 4)
+  }
+}
+
+fn print_right(n: int, right: int, y: int, c: int) {
+  print(n, right - 6 * digits(n), y, c)
+}
+
+fn draw_crash() {
+  if state_t < 12 { return }
+  print_centred(crash_reason, 56, 8)
+  if ships > 0 {
+    if state_t > 40 {
+      print_centred("SHIPS LEFT", 70, 3)
+      for i in 0..ships {
+        sprite(6, 96 - ships * 4 + i * 8, 80)
+      }
+    }
+  } else {
+    print_centred("LAST SHIP", 70, 3)
+  }
+}
+
+fn draw_paused() {
+  fill(36, 40, 120, 48, 0)
+  rect(36, 40, 120, 48, 2)
+  print_centred("PAUSED", 46, 6)
+  print_centred("A  THRUST", 60, 4)
+  print_centred("<>  TURN  ", 69, 4)
+  print_centred("B  LEVEL  ", 78, 4)
+}
+
+// ---- title and endings ---------------------------------------------------------------------
+fn draw_big(x0: int, y0: int, size: int, wave: bool) {
+  for i in 0..lit_n {
+    let lift = 0
+    if wave { lift = int(sin(fix(t_game * 2 + lit_x[i] * 5) / 160) * 1.6) }
+    fill(x0 + lit_x[i] * size + 1, y0 + lit_y[i] * size + 2 + lift, size, size, 1)
+  }
+  for i in 0..lit_n {
+    let lift = 0
+    if wave { lift = int(sin(fix(t_game * 2 + lit_x[i] * 5) / 160) * 1.6) }
+    fill(x0 + lit_x[i] * size, y0 + lit_y[i] * size + lift, size, size, ramp[lit_y[i]])
+  }
+}
+
+fn draw_title() {
+  draw_sky(t_game / 2)
+  draw_big(24, 14, 3, true)
+  print_centred("A THRUST   <> TURN   B LEVEL", 44, 4)
+  print_centred("LAND SOFTLY ON THE LIT PAD", 54, 3)
+  // the little scene: a pad on a rock, the ship hovering above it
+  fill(0, 112, 192, 16, 1)
+  fill(0, 112, 192, 1, 3)
+  fill(0, 113, 192, 2, 2)
+  pad_x = 82.0
+  pad_top = 108
+  pad_w = 28
+  pad_range = 0
+  draw_beam()
+  draw_pad()
+  draw_parts()
+  sprite(ship_sprite(ang), int(sx) - 8, int(sy) - 8, 0, 2, 2)
+  let y = 64
+  if best > 0 {
+    let x = print("BEST ", 34, y, 3)
+    print_padded(best, 6, x, y, 5)
+    x = print("  DEEPEST ", x + 36, y, 3)
+    if deepest > NWELLS { print("ALL", x, y, 6) } else { print(deepest, x, y, 6) }
+  }
+  if t_game % 50 < 34 { print_centred("PRESS A", 80, 6) }
+}
+
+fn draw_end() {
+  draw_sky(t_game / 3)
+  if state == WIN {
+    draw_big(24, 12, 3, true)
+    print_centred("THE STARWELL IS LIT", 42, 6)
+    draw_parts()
+  } else {
+    print_centred("THE LAMP IS OUT", 24, 8)
+    let x = print("YOU REACHED WELL ", 33, 38, 3)
+    print(well + 1, x, 38, 6)
+  }
+  // ten lamps, lit for each well landed
+  let landed = well
+  if state == WIN { landed = NWELLS }
+  for i in 0..NWELLS {
+    let c = 2
+    if i < landed { c = 6 }
+    let lx = 42 + i * 11
+    fill(lx, 56, 1, 4, 3)
+    fill(lx - 1, 53, 3, 3, c)
+    if i < landed { plot(lx, 52, 5) }
+  }
+  let x = print("SCORE ", 60, 70, 3)
+  print_padded(score, 6, x, 70, 5)
+  if new_best && t_game % 30 < 20 { print_centred("NEW BEST!", 82, 6) }
+  if !new_best {
+    x = print("BEST  ", 60, 82, 3)
+    print_padded(best, 6, x, 82, 4)
+  }
+  if state_t > 50 && t_game % 50 < 34 { print_centred("PRESS A", 104, 4) }
+}
+== sprites ==
+; 2-3: a star to collect (two frames: still, twinkling). Ice and paper, nothing else uses ice.
+# 2
+...e....
+...f....
+..f5f...
+ef555fe.
+..f5f...
+...f....
+...e....
+........
+# 3
+...f....
+.e.f.e..
+..f5f...
+fff5fff.
+..f5f...
+.e.f.e..
+...f....
+........
+; 4: the arrow that points down to a pad below the screen
+# 4
+..1111..
+..1661..
+..1661..
+11166111
+.166661.
+..1661..
+...11...
+........
+; 5: fuel, the lamp's flame
+# 5
+...1....
+..161...
+.16761..
+.17771..
+1675761.
+.17571..
+..111...
+........
+; 6: a ship in reserve
+# 6
+..111...
+.14441..
+.14641..
+.14441..
+.13331..
+.3...3..
+3.....3.
+........
+; 7: glass cargo, a jar with a star in it
+# 7
+.11111..
+..1f1...
+.1fff1..
+1ff5ff1.
+1f555f1.
+1ff5ff1.
+.11111..
+........
+; lamp-ship, 32 angles (k/32 turn clockwise), generated by out/games/starwell/gen-ship.mjs
+# 128 2x2
+.......11.......
+......1771......
+.....155551.....
+....15555441....
+....15222241....
+...1556566431...
+...1556566331...
+...1542662331...
+...1444223331...
+...1344333331...
+...1333333331...
+...1311111131...
+..1331....1331..
+.13331....13331.
+..111......111..
+................
+# 130 2x2
+.........1......
+.......1171.....
+......15551.....
+.....1555441....
+....155262441...
+....152556231...
+....156666231...
+...1542666331...
+...1444223331...
+..1333333331....
+..13333333331...
+.133111113331...
+13331....1331...
+.111.....1331...
+.........13331..
+..........111...
+# 132 2x2
+................
+........111.....
+......115571....
+.....15554441...
+....155222441...
+....152656231...
+....152656631...
+...1542666231...
+..13344222331...
+111333333331....
+333311333331....
+1331..113331....
+.11.....1331....
+........1331....
+........1331....
+.........1331...
+# 134 2x2
+................
+...........1....
+.......111171...
+......1555471...
+.....15522441...
+....1552552431..
+...11556566331..
+..133546666331..
+1133334222331...
+333313343331....
+1311.1333331....
+.1....113331....
+.......1331.....
+.......1331.....
+.......1331.....
+.......1331.....
+# 136 2x2
+................
+................
+.......111111...
+......15554471..
+.....155224441..
+...11552656431..
+1.133556656231..
+31333542666231..
+33333342262331..
+1311133433331...
+.1...1333331....
+......13331.....
+......13331.....
+......1331......
+.....1331.......
+......1331......
+# 138 2x2
+................
+................
+........111.....
+.......1554111..
+....11155444771.
+11113555662431..
+33333552655231..
+33333342666231..
+11111342662331..
+....133433331...
+.....1333331....
+......13311.....
+.....13331......
+.....1331.......
+....1331........
+.....131........
+# 140 2x2
+................
+................
+................
+1......111111...
+31111115544441..
+333335552624371.
+133333526552331.
+.11133426562331.
+....1342666231..
+....1334222331..
+.....13333331...
+.....1333111....
+....13331.......
+...13311........
+...1331.........
+....131.........
+# 142 2x2
+................
+................
+.1..............
+131111.11111....
+1333331555441...
+133333555224411.
+.111335566523371
+....13526556331.
+....13426662331.
+....1334262331..
+....133433331...
+...113333111....
+..1333311.......
+..13311.........
+..131...........
+...1............
+# 160 2x2
+................
+..1.............
+.131.1..........
+.1331311111.....
+.133333555411...
+..111355544441..
+....13552662331.
+....135265523371
+....134266623371
+....13442662331.
+..111344333331..
+.133333333311...
+.1331111111.....
+.131............
+..1.............
+................
+# 162 2x2
+...1............
+..131...........
+..13311.........
+..1333311.......
+...113355111....
+....133554441...
+....1335262431..
+....13526652331.
+....13426656331.
+.111334466623371
+133333443223311.
+1333331333331...
+131111.11111....
+.1..............
+................
+................
+# 164 2x2
+....131.........
+...1331.........
+...13311........
+....13331.......
+.....1335111....
+.....13554441...
+....1335222431..
+....1352666231..
+.11133426552331.
+133333426662331.
+333334442623371.
+31111113333331..
+1......111111...
+................
+................
+................
+# 166 2x2
+.....131........
+....1331........
+.....1331.......
+.....13331......
+......13311.....
+.....1335441....
+....133544441...
+11111352662331..
+33333342655231..
+33333442665231..
+11113444662331..
+....11133333371.
+.......1333111..
+........111.....
+................
+................
+# 168 2x2
+......1331......
+.....1331.......
+......1331......
+......13331.....
+......13331.....
+.1...1335441....
+1311133544441...
+33333352262331..
+31333542666231..
+1.133446655231..
+...11442666331..
+.....143223331..
+......13333371..
+.......111111...
+................
+................
+# 170 2x2
+.......1331.....
+.......1331.....
+.......1331.....
+.......1331.....
+.1....113331....
+1311.1333441....
+333313354441....
+1133335222431...
+..133546666331..
+...11446656331..
+....1442652331..
+.....14322331...
+......1333331...
+.......111171...
+...........1....
+................
+# 172 2x2
+.........1331...
+........1331....
+........1331....
+.11.....1331....
+1331..113331....
+333311333341....
+111333354441....
+..13355222431...
+...1552666231...
+....142655631...
+....142665231...
+....144222331...
+.....13333331...
+......113371....
+........111.....
+................
+# 174 2x2
+..........111...
+.........13331..
+.111.....1331...
+13331....1331...
+.133111113331...
+..13333333331...
+..1333354441....
+...1555224431...
+...1552666331...
+....146656231...
+....142655231...
+....144262331...
+.....1333331....
+......13331.....
+.......1171.....
+.........1......
+# 192 2x2
+................
+..111......111..
+.13331....13331.
+..1331....1331..
+...1311111131...
+...13333333331..
+...1355544431...
+...1555224431...
+...1552662331...
+...1546656331...
+...1446656331...
+....14222231....
+....14333331....
+.....133331.....
+......1771......
+.......11.......
+# 194 2x2
+...111..........
+..13331.........
+...1331.....111.
+...1331....13331
+...133311111331.
+...13333333331..
+....1555433331..
+...1555224431...
+...1556662331...
+...152666631....
+...142655231....
+...144262331....
+....1433331.....
+.....13331......
+.....1711.......
+......1.........
+# 196 2x2
+...1331.........
+....1331........
+....1331........
+....1331.....11.
+....133311..1331
+....153333113333
+....155443333111
+...15522243331..
+...1526662331...
+...146656231....
+...142656231....
+...144222331....
+...14333331.....
+....173311......
+.....111........
+................
+# 198 2x2
+.....1331.......
+.....1331.......
+.....1331.......
+.....1331.......
+....133311....1.
+....1553331.1131
+....155443313333
+...1552224333311
+..155666633331..
+..15466563311...
+..1442552331....
+...14422331.....
+...1433331......
+...171111.......
+....1...........
+................
+# 200 2x2
+......1331......
+.......1331.....
+......1331......
+.....13331......
+.....13331......
+....1555331...1.
+...1555443311131
+..15526224333333
+..15266623333313
+..152656633331.1
+..14465623311...
+..144422331.....
+..17433331......
+...111111.......
+................
+................
+# 202 2x2
+........131.....
+........1331....
+.......1331.....
+......13331.....
+.....11331......
+....1555331.....
+...155544331....
+..15526624311111
+..15266623333333
+..15255623333333
+..14426633331111
+.17744333111....
+..1113331.......
+.....111........
+................
+................
+# 204 2x2
+.........131....
+.........1331...
+........11331...
+.......13331....
+....1115331.....
+...15554431.....
+..1552224331....
+..1526662331....
+.15526562333111.
+.154255623333331
+.174426233333333
+..14433331111113
+...111111......1
+................
+................
+................
+# 206 2x2
+............1...
+...........131..
+.........11331..
+.......1133331..
+....111543311...
+...155544331....
+..1552624331....
+.15526662331....
+.15565562331....
+175425663333111.
+.114422333333331
+...1433331333331
+....11111.111131
+..............1.
+................
+................
+# 224 2x2
+................
+.............1..
+............131.
+.....1111111331.
+...115554333331.
+..155554443111..
+.15526624431....
+175526662331....
+175525562331....
+.15426623331....
+..144433333111..
+...113333333331.
+.....1111131331.
+..........1.131.
+.............1..
+................
+# 226 2x2
+................
+................
+..............1.
+....11111.111131
+...1555541333331
+.115522444333331
+175526664433111.
+.15565662331....
+.15525662331....
+..1442623331....
+...144333331....
+....111333311...
+.......1133331..
+.........11331..
+...........131..
+............1...
+# 228 2x2
+................
+................
+................
+...111111......1
+..15555541111113
+.175526244433333
+.155266624333331
+.15525562333111.
+..1526662331....
+..1442223331....
+...14433331.....
+....1113331.....
+.......13331....
+........11331...
+.........1331...
+.........131....
+# 230 2x2
+................
+................
+.....111........
+..1115551.......
+.17755544111....
+..15526644431111
+..15256624333333
+..15255623333333
+..14426623311111
+...144433331....
+....1433331.....
+.....11331......
+......13331.....
+.......1331.....
+........1331....
+........131.....
+# 232 2x2
+................
+................
+...111111.......
+..17555541......
+..155522441.....
+..15566624311...
+..152556633331.1
+..15266623333313
+..14426223333333
+...1444333311131
+....1433331...1.
+.....13331......
+.....13331......
+......1331......
+.......1331.....
+......1331......
+# 234 2x2
+................
+....1...........
+...171111.......
+...1755541......
+...15522441.....
+..1552562441....
+..15565664311...
+..154666633331..
+...1442223333311
+....144333313333
+....1433331.1131
+....133311....1.
+.....1331.......
+.....1331.......
+.....1331.......
+.....1331.......
+# 236 2x2
+................
+.....111........
+....175511......
+...15555541.....
+...155222441....
+...152566241....
+...156556231....
+...1526662331...
+...14422233331..
+....144333333111
+....143333113333
+....133311..1331
+....1331.....11.
+....1331........
+....1331........
+...1331.........
+# 238 2x2
+......1.........
+.....1711.......
+.....15551......
+....1555541.....
+...155262441....
+...152556241....
+...152656631....
+...1546662331...
+...1444223331...
+....1443333331..
+...13333333331..
+...133311111331.
+...1331....13331
+...1331.....111.
+..13331.........
+...111..........
+== instruments ==
+; 0 lead: a soft pulse that holds; 1 bass: triangle; 2 arpeggio: thin pulse, quiet
+0: wave=1 attack=3 decay=12 sustain=7 release=10 vibrato=3 vibspeed=4
+1: wave=3 attack=1 decay=24 sustain=7 release=8
+2: wave=0 attack=0 decay=8 sustain=2 release=6
+; 3 thrust: a held noise rumble
+3: wave=5 attack=2 decay=6 sustain=10 release=4
+; 4 star chime, 5 crash, 6 landing bell, 7 menu blip, 8 low-fuel beep, 9 tally tick
+4: wave=2 decay=6 release=2
+5: wave=5 decay=40 release=10 sweep=-6
+6: wave=3 decay=18 release=8
+7: wave=1 decay=3 release=1
+8: wave=0 decay=5 release=2
+9: wave=2 decay=2 release=1
+; 10 sputter (empty lamp), 11 sad falling saw, 12 sparkle
+10: wave=5 decay=3 release=1 sweep=-20
+11: wave=4 decay=14 sustain=4 release=8 sweep=-2
+12: wave=1 decay=4 release=3 vibrato=6 vibspeed=12
+== patterns ==
+; The song "Lamp in the Well": D dorian, slow (speed 8, 32 rows = 256 ticks a row).
+; Chords per order row: Dm7 | Bbmaj7 | Fmaj7 | C(add9). Melody A (0-3), melody B (12-15),
+; bass (4-7), arpeggio (8-11). Channel 3 is left for effects.
+; -- melody A
+# 0 speed=8
+A-4 0 9
+...
+...
+...
+...
+...
+C-5 0 8
+...
+D-5 0 a
+...
+...
+...
+...
+...
+...
+...
+C-5 0 8
+...
+...
+...
+A-4 0 8
+...
+...
+...
+F-4 0 8
+...
+...
+...
+off
+...
+...
+...
+# 1 speed=8
+D-5 0 9
+...
+...
+...
+...
+...
+...
+...
+F-5 0 a
+...
+...
+...
+D-5 0 8
+...
+...
+...
+A-4 0 8
+...
+...
+...
+...
+...
+...
+...
+A#4 0 8
+...
+...
+...
+off
+...
+...
+...
+# 2 speed=8
+C-5 0 9
+...
+...
+...
+...
+...
+E-5 0 8
+...
+F-5 0 a
+...
+...
+...
+...
+...
+...
+...
+E-5 0 8
+...
+...
+...
+C-5 0 8
+...
+...
+...
+A-4 0 8
+...
+...
+...
+off
+...
+...
+...
+# 3 speed=8
+G-4 0 9
+...
+...
+...
+...
+...
+...
+...
+E-4 0 8
+...
+...
+...
+G-4 0 8
+...
+...
+...
+D-5 0 a
+...
+...
+...
+...
+...
+...
+...
+C-5 0 8
+...
+...
+...
+...
+...
+off
+...
+; -- bass
+# 4 speed=8
+D-2 1 c
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+D-2 1 9
+...
+...
+...
+A-2 1 b
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+D-3 1 8
+...
+...
+...
+# 5 speed=8
+A#1 1 c
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+A#1 1 9
+...
+...
+...
+F-2 1 b
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+A#2 1 8
+...
+...
+...
+# 6 speed=8
+F-2 1 c
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+F-2 1 9
+...
+...
+...
+C-3 1 b
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+F-2 1 8
+...
+...
+...
+# 7 speed=8
+C-2 1 c
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+C-2 1 9
+...
+...
+...
+G-2 1 b
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+A-2 1 8
+...
+...
+...
+; -- arpeggio, a note every two rows
+# 8 speed=8
+D-4 2 6
+...
+F-4 2 5
+...
+A-4 2 6
+...
+C-5 2 5
+...
+A-4 2 6
+...
+F-4 2 5
+...
+D-4 2 6
+...
+F-4 2 5
+...
+D-4 2 6
+...
+F-4 2 5
+...
+A-4 2 6
+...
+C-5 2 5
+...
+E-5 2 6
+...
+C-5 2 5
+...
+A-4 2 6
+...
+F-4 2 5
+...
+# 9 speed=8
+A#3 2 6
+...
+D-4 2 5
+...
+F-4 2 6
+...
+A-4 2 5
+...
+F-4 2 6
+...
+D-4 2 5
+...
+A#3 2 6
+...
+D-4 2 5
+...
+A#3 2 6
+...
+D-4 2 5
+...
+F-4 2 6
+...
+A-4 2 5
+...
+C-5 2 6
+...
+A-4 2 5
+...
+F-4 2 6
+...
+D-4 2 5
+...
+# 10 speed=8
+F-4 2 6
+...
+A-4 2 5
+...
+C-5 2 6
+...
+E-5 2 5
+...
+C-5 2 6
+...
+A-4 2 5
+...
+F-4 2 6
+...
+A-4 2 5
+...
+F-4 2 6
+...
+A-4 2 5
+...
+C-5 2 6
+...
+E-5 2 5
+...
+G-5 2 6
+...
+E-5 2 5
+...
+C-5 2 6
+...
+A-4 2 5
+...
+# 11 speed=8
+C-4 2 6
+...
+E-4 2 5
+...
+G-4 2 6
+...
+D-5 2 5
+...
+G-4 2 6
+...
+E-4 2 5
+...
+C-4 2 6
+...
+E-4 2 5
+...
+C-4 2 6
+...
+E-4 2 5
+...
+G-4 2 6
+...
+D-5 2 5
+...
+E-5 2 6
+...
+D-5 2 5
+...
+G-4 2 6
+...
+E-4 2 5
+...
+; -- melody B, higher and sparser
+# 12 speed=8
+F-5 0 8
+...
+...
+...
+...
+...
+...
+...
+E-5 0 7
+...
+...
+...
+D-5 0 8
+...
+...
+...
+A-4 0 8
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+off
+...
+...
+...
+# 13 speed=8
+F-5 0 8
+...
+...
+...
+D-5 0 7
+...
+...
+...
+A#4 0 8
+...
+...
+...
+...
+...
+...
+...
+A-4 0 8
+...
+...
+...
+F-4 0 7
+...
+...
+...
+off
+...
+...
+...
+...
+...
+...
+...
+# 14 speed=8
+A-5 0 8
+...
+...
+...
+...
+...
+...
+...
+G-5 0 7
+...
+...
+...
+E-5 0 8
+...
+...
+...
+C-5 0 8
+...
+...
+...
+...
+...
+...
+...
+off
+...
+...
+...
+...
+...
+...
+...
+# 15 speed=8
+E-5 0 8
+...
+...
+...
+...
+...
+...
+...
+D-5 0 7
+...
+...
+...
+...
+...
+...
+...
+G-4 0 8
+...
+...
+...
+off
+...
+...
+...
+C-5 0 7
+...
+...
+...
+D-5 0 8
+...
+...
+...
+; -- effects (channel 3 first)
+; 16 thrust: one long held rumble, re-started by the code while A is held
+# 16 speed=8
+C-3 3 9
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+; 17 star: two bright notes
+# 17 speed=3
+B-5 4 c
+E-6 4 c
+B-6 4 8
+; 18 crash
+# 18 speed=30
+C-3 5 f
+...
+; 19 landing: a bell arpeggio
+# 19 speed=4
+D-5 6 d
+F-5 6 c
+A-5 6 c
+D-6 6 d
+...
+...
+; 20 perfect: sparkle up
+# 20 speed=3
+D-5 c c
+F-5 c c
+A-5 c c
+D-6 c c
+F-6 c c
+A-6 c c
+D-7 c b
+...
+; 21 menu blip
+# 21 speed=2
+A-5 7 a
+...
+; 22 low fuel
+# 22 speed=4
+E-6 8 8
+...
+; 23 tally tick
+# 23 speed=2
+A-5 9 9
+D-6 9 9
+; 24 sputter
+# 24 speed=4
+G-3 a c
+...
+D-3 a a
+...
+; 25 game over: falling
+# 25 speed=10
+A-4 b c
+F-4 b b
+D-4 b b
+A-3 b a
+...
+...
+; 26 win: rising fanfare
+# 26 speed=6
+D-5 6 d
+F-5 6 d
+A-5 6 d
+C-6 6 d
+D-6 6 e
+...
+A-5 c c
+D-6 c d
+...
+...
+; 27 well start: a low chime
+# 27 speed=6
+D-4 6 b
+A-4 6 a
+...
+== order ==
+; rows 0-3: melody A over the chords; rows 4-7: melody B
+00 04 08 --
+01 05 09 --
+02 06 10 --
+03 07 11 --
+12 04 08 --
+13 05 09 --
+14 06 10 --
+15 07 11 --
+== songs ==
+0: start=0 end=7 loop=0
