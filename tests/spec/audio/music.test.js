@@ -157,9 +157,9 @@ test('the lead channel sets the row duration: shorter patterns end early, longer
   assert.ok(!col(3, 'freq').includes(294), 'D-4 (row 4 of the cut pattern) must never sound')
 })
 
-test('a cut pattern gets no note-off: its last note rings on into an empty order entry (reading R4)', () => {
-  // Only "played all its rows", a song stop and silence() send note-offs. Channel 1's
-  // pattern is cut after 4 of its 16 ticks and the next order row has nothing for it.
+test('a cut pattern gets a note-off on the last tick of its order row: the note fades into an empty order entry', () => {
+  // §3 "Cut patterns". Channel 1's pattern is cut after 4 of its 16 ticks and the next
+  // order row has nothing for it. (Before that paragraph existed the note rang on.)
   const { ram, apu } = makeChip()
   instrument(ram, 0, { sustain: 15, release: 4 })
   pattern(ram, 0, 1, [[N('C-3'), 0, 15], null, null, null]) // lead: 4 ticks
@@ -169,13 +169,23 @@ test('a cut pattern gets no note-off: its last note rings on into an empty order
   order(ram, 1, [2, null, null, null])
   song(ram, 0, 0, 1, null)
   apu.music(0)
-  ticks(apu, 4) // ticks 0–3; order row 1 is entered on tick 3
+  ticks(apu, 3) // ticks 0–2
+  expectStatus(ram, 1, { pattern: 1, freq: 196, level: 255, flags: 1 })
+  assert.equal(voice(apu, 1).released, false)
+  apu.tick() // tick 3: order row 1 is entered; channel 1's slot is emptied
   assert.equal(ram[ROW], 1)
+  expectStatus(ram, 1, { pattern: NONE, freq: 196, level: 255, flags: 1 }, 'tick 3')
+  assert.equal(voice(apu, 1).released, true, 'the note-off arrives on the tick of the row change')
+  // release 4 from full: 255 on the note-off tick, then 191, 127, 63, silence
+  const level = []
   for (let t = 4; t < 12; t++) {
     apu.tick()
-    expectStatus(ram, 1, { pattern: NONE, freq: 196, level: 255, flags: 1 }, `tick ${t}`)
-    assert.equal(voice(apu, 1).released, false, `tick ${t}`)
+    level.push(status(ram, 1).level)
+    expectStatus(ram, 1, { pattern: NONE }, `tick ${t}`)
   }
+  assert.deepEqual(level, [191, 127, 63, 0, 0, 0, 0, 0])
+  expectStatus(ram, 1, { flags: 0, freq: 0 })
+  expectStatus(ram, 0, { pattern: 2, freq: 147, level: 255, flags: 1 }, 'the song itself plays on')
 })
 
 test('a channel whose pattern ended and has none in the next row just fades out', () => {
@@ -395,6 +405,7 @@ test('music() switches to another song', () => {
   assert.equal(ram[ROW], 9)
   expectStatus(ram, 2, { pattern: 7, row: 0, freq: 440, flags: 1 })
   expectStatus(ram, 0, { pattern: NONE }, 'the old song no longer owns channel 0')
+  assert.equal(voice(apu, 0).released, true, "the old song's pattern was cut: its note is released")
   ticks(apu, 4)
   expectStatus(ram, 2, { pattern: 7, row: 1, freq: 880 })
   ticks(apu, 4) // tick 8 of song 5: looped

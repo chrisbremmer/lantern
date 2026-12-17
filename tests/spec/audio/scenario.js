@@ -2,10 +2,12 @@
 // scripts, and a runner that compares any chip against the reference model (model.js)
 // after every tick. Used by fuzz.test.js and by the mutation check in teeth.test.js.
 //
-// "safe" scripts stay inside what the spec pins down unambiguously. "literal" scripts
-// also exercise the readings R4–R6 listed at the top of model.js (cut patterns, direct
-// song restarts, replacing an sfx with a pattern that starts with an empty row, playing
-// an empty pattern, silence() on a channel with no sfx).
+// "safe" scripts stay inside what the spec pins down unambiguously. That includes
+// patterns cut short by their order row and songs started over a playing song: §3
+// "Cut patterns" says what happens to them (they were "literal" before it did).
+// "literal" scripts also exercise the readings R4–R6 listed at the top of model.js
+// (replacing an sfx with a pattern that starts with an empty row, playing an empty
+// pattern, silence() on a channel with no sfx). Both modes get the same sound data.
 
 import assert from 'node:assert/strict'
 import { AUDIO, REG, NONE, STATUS, rng, voice, registers } from './kit.js'
@@ -13,8 +15,12 @@ import { RefApu } from './model.js'
 
 const SAFE_SFX = 24 // patterns 0–23 always start with a note
 
-/** Fill `ram` with generated sound data. */
-export function generateData(ram, r, mode) {
+/**
+ * Fill `ram` with generated sound data. Nothing keeps the patterns of an order row to
+ * the lead's duration: with the seeds of fuzz.test.js almost half of the playable rows
+ * (803 of 1,711) cut at least one pattern short.
+ */
+export function generateData(ram, r) {
   ram.fill(0, AUDIO.INSTRUMENTS, 0x8000)
   ram.fill(NONE, AUDIO.ORDER, AUDIO.ORDER + AUDIO.ORDER_ROWS * 4)
 
@@ -30,7 +36,6 @@ export function generateData(ram, r, mode) {
     ram[a + 7] = r.pick([0, 0, 0, 1, -1, 4, -6, 15, -20]) & 0xff
   }
 
-  const duration = []
   for (let p = 0; p < AUDIO.PATTERN_COUNT; p++) {
     const a = AUDIO.PATTERNS + p * AUDIO.PATTERN_SIZE
     const speed = r.pick([0, 1, 1, 2, 2, 3, 4, 6])
@@ -55,21 +60,11 @@ export function generateData(ram, r, mode) {
       length = 0 // four empty patterns
     }
     ram[a + 1] = length
-    duration[p] = (speed || 1) * length
   }
 
   for (let row = 0; row < 32; row++) {
     const entries = [0, 1, 2, 3].map(() => (r.chance(0.35) ? NONE : r.int(AUDIO.PATTERN_COUNT)))
     if (r.chance(0.08)) entries.fill(NONE)
-    if (mode === 'safe') {
-      // no cut patterns: nothing may outlast the lead
-      const lead = entries.find((p) => p !== NONE && duration[p] > 0)
-      if (lead !== undefined) {
-        for (let ch = 0; ch < 4; ch++) {
-          if (entries[ch] !== NONE && duration[entries[ch]] > duration[lead]) entries[ch] = NONE
-        }
-      }
-    }
     for (let ch = 0; ch < 4; ch++) ram[AUDIO.ORDER + row * 4 + ch] = entries[ch]
   }
 
@@ -106,10 +101,7 @@ export function chooseCalls(r, mode, model) {
     if (!safe || !model.songPlaying) calls.push(['silence', -1])
   }
   if (r.chance(0.005)) calls.push(['silence', r.pick([4, 9, -2])])
-  if (r.chance(0.02)) {
-    if (safe) calls.push(['music', -1])
-    calls.push(['music', r.int(8)])
-  }
+  if (r.chance(0.02)) calls.push(['music', r.int(8)]) // often over a playing song: its patterns are cut
   if (r.chance(0.006)) calls.push(['music', r.pick([-1, -1, 8, 200, -3])])
   if (r.chance(0.002)) calls.push(['reset'])
   return calls
@@ -117,8 +109,8 @@ export function chooseCalls(r, mode, model) {
 
 /**
  * voices[].freq may be the exact frequency or the rounded mirror value (the spec does
- * not say which). Above the mirror's range that means the saturated 65535 (reading R7
- * in model.js) or the exact value to within what two pow() implementations can differ.
+ * not say which). Above the mirror's range that means the mirrored 65535 (§3, "Worth
+ * knowing") or the exact value to within what two pow() implementations can differ.
  */
 function sameVoiceFreq(got, exact) {
   if (got === exact) return true // also covers an overflowed, infinite frequency
@@ -140,7 +132,7 @@ function describe(call) {
 export function runScenario({ Chip, seed, mode, tickCount, check, render = false }) {
   const r = rng(seed)
   const ram = new Uint8Array(65536)
-  generateData(ram, r, mode)
+  generateData(ram, r)
   const modelRam = ram.slice()
   const apu = new Chip(ram)
   apu.reset()
@@ -180,7 +172,7 @@ export function runScenario({ Chip, seed, mode, tickCount, check, render = false
         }
         if (!model.freqUncertain(ch)) {
           const got = ram[m + 2] | (ram[m + 3] << 8)
-          // rounded, and 65535 for anything that does not fit 16 bits (reading R7 in model.js)
+          // rounded; "A frequency above 65,535 Hz is mirrored as 65,535" (§3)
           const exact = Math.min(model.exactFreq(ch), 65535)
           if (Math.abs(got - exact) > 0.5 + 1e-3) fail(t, `channel ${ch} mirror frequency`, `${exact.toFixed(3)} Hz rounded`, got)
         }

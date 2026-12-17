@@ -261,11 +261,10 @@ test('vibrato: round(depth * sin(2π * ((age * speed) mod 64) / 64))', () => {
   }
 })
 
-// 03-audio.md §3: "frequency in Hz, rounded, unsigned 16-bit" does not say what happens
-// above 65535 Hz. The chip saturates, because 00-overview.md requires "the same memory
-// and the same sound registers, on every host", and a wrapped value would be the last
-// bits of the host's pow() (see notes/issues/apu-reconcile.md).
-test('the mirrored frequency saturates at 65535 Hz and bottoms out at 0', () => {
+// 03-audio.md §3, "Worth knowing": "A frequency above 65,535 Hz is mirrored as 65,535."
+// (A wrapped value would be the last bits of the host's pow(), which is why the chip
+// did this before the spec said so; see notes/issues/apu-reconcile.md, R7.)
+test('a frequency above 65535 Hz is mirrored as 65535; a falling one bottoms out at 0', () => {
   const { apu, ram } = chip()
   instrument(ram, 0, { sweep: 127 })
   instrument(ram, 1, { sweep: -128 })

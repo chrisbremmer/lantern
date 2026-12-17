@@ -159,7 +159,8 @@ export class Apu {
 
   /**
    * Start a song at its start row, or stop the music (03-audio.md §4). The first events
-   * are applied by the next tick().
+   * are applied by the next tick(). If a song was playing, the patterns its music slots
+   * still hold are cut: their voices get a note-off (§3, "Cut patterns").
    * @param {number} [song]  0–7; anything else stops the music
    */
   music(song = -1) {
@@ -334,19 +335,23 @@ export class Apu {
 
   /**
    * Load every channel's music slot from an order row (rows past the end of the order
-   * list hold nothing). Voices are left alone: a note keeps sounding until the next
-   * event on its channel. With no pattern on any channel the song stops.
+   * list hold nothing). A slot that still holds a pattern is cut first: its voice gets
+   * a note-off unless sfx is overriding the channel (03-audio.md §3, "Cut patterns").
+   * A slot whose pattern already played all its rows is empty and gets nothing more.
+   * With no pattern on any channel the song stops.
    */
   _enterOrderRow(row) {
     this.orderRow = row
     let duration = 0
     for (let ch = 0; ch < CHANNELS; ch++) {
+      const slot = this._music[ch]
+      if (slot.pattern !== NONE && this._sfx[ch].pattern === NONE) this._noteOff(this.voices[ch])
       const entry = row < AUDIO.ORDER_ROWS ? this.ram[AUDIO.ORDER + row * 4 + ch] : NONE
       if (entry < AUDIO.PATTERN_COUNT && this._patternLength(entry) > 0) {
-        loadSlot(this._music[ch], entry)
+        loadSlot(slot, entry)
         if (duration === 0) duration = this._patternSpeed(entry) * this._patternLength(entry)
       } else {
-        loadSlot(this._music[ch], NONE)
+        loadSlot(slot, NONE)
       }
     }
     if (duration === 0) this._stopSong()
@@ -386,15 +391,10 @@ export class Apu {
       const v = this.voices[ch]
       const sfxBusy = this._sfx[ch].pattern !== NONE
       const slot = sfxBusy ? this._sfx[ch] : this._music[ch]
-      // 03-audio.md §3 says "frequency in Hz, rounded, unsigned 16-bit" and nothing
-      // about a frequency that does not fit (a long upward sweep). It saturates at
-      // 65535 rather than wrapping, because of 00-overview.md, design principle 1:
-      // "Given the same ROM, seed and per-tick button inputs, the machine produces the
-      // same pixels, the same memory and the same sound registers, on every host."
-      // The low 16 bits of a huge rounded float are the last bits of the host's pow(),
-      // which engines are not required to agree on; below 65535.5 Hz every reachable
-      // pitch is at least 2.6e-8 (relative) away from a rounding boundary, so rounding
-      // is safe.
+      // 03-audio.md §3: "A frequency above 65,535 Hz is mirrored as 65,535." (A long
+      // upward sweep gets there.) Wrapping instead would put the last bits of the
+      // host's pow() into RAM; below 65535.5 Hz every reachable pitch is at least
+      // 2.6e-8 (relative) away from a rounding boundary, so rounding is host-independent.
       const hz = v.active ? Math.min(Math.round(v.freq), 0xffff) : 0
       const at = REG.APU_STATUS + ch * 8
       ram[at] = ram[AUDIO.INSTRUMENTS + v.instrument * AUDIO.INSTRUMENT_SIZE]

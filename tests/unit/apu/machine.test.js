@@ -215,3 +215,108 @@ test('machine: a program can read the status mirror of the previous tick with pe
   // visible in MUSIC_SONG at once
   assert.deepEqual(m.traceLog, ['0', '0', '0', '0', '84', '0', '170', '0'])
 })
+
+// ---- added with the spec revision: cut patterns (03-audio.md §3–4) --------------------
+
+/** Two one-row songs: song 0 on channels 0 and 1, song 1 on channel 2. Pattern 5 is an sfx whose first row is empty. */
+function twoSongAudio() {
+  const ram = new Uint8Array(65536)
+  ram.fill(AUDIO.NONE, AUDIO.ORDER, AUDIO.ORDER + AUDIO.ORDER_ROWS * 4)
+  instrument(ram, 0, { release: 4 })
+  pattern(ram, 0, 30, [[25, 0, 15], null]) // C-3
+  pattern(ram, 1, 30, [[32, 0, 15], null]) // G-3
+  pattern(ram, 2, 30, [[46, 0, 15], null]) // A-4
+  pattern(ram, 5, 3, [null, [58, 0, 15]]) // –, A-5
+  order(ram, 0, [0, 1, null, null])
+  order(ram, 1, [null, null, 2, null])
+  song(ram, 0, 0, 0, 0)
+  song(ram, 1, 1, 1, 1)
+  return ram.slice(MEM.AUDIO, MEM.AUDIO + MEM.AUDIO_SIZE)
+}
+
+/** init: music(0). update: A → music(1); B → play(5, 0) then music(1); START → music(1) then play(5, 0). */
+const SWITCH_SONGS = `
+init:
+  PUSH8 0
+  SYS music
+  DROP
+  PUSH8 0
+  RET
+update:
+  PUSH8 4
+  PUSH8 0
+  SYS pressed
+  JZ not_a
+  PUSH8 1
+  SYS music
+  DROP
+not_a:
+  PUSH8 5
+  PUSH8 0
+  SYS pressed
+  JZ not_b
+  PUSH8 5
+  PUSH8 0
+  SYS play
+  DROP
+  PUSH8 1
+  SYS music
+  DROP
+not_b:
+  PUSH8 6
+  PUSH8 0
+  SYS pressed
+  JZ done
+  PUSH8 1
+  SYS music
+  DROP
+  PUSH8 5
+  PUSH8 0
+  SYS play
+  DROP
+done:
+  PUSH8 0
+  RET
+`
+
+function bootSwitch() {
+  const { code, labels } = assemble(SWITCH_SONGS)
+  const m = new Machine()
+  m.load({ code, entries: { init: labels.init, update: labels.update, draw: NO_ENTRY }, audio: twoSongAudio() })
+  for (let t = 0; t < 4; t++) m.tick(0, 0)
+  assert.equal(m.fault, null)
+  assert.deepEqual([0, 1, 2].map((ch) => status(m.ram, ch).level), [255, 255, 0])
+  return m
+}
+
+/** Tick with `buttons` down, then 4 more ticks; one channel's [freq, level, released, sfx] after each. */
+function follow(m, buttons, ch) {
+  const seen = []
+  for (let t = 0; t < 5; t++) {
+    m.tick(t === 0 ? buttons : 0, 0)
+    seen.push([status(m.ram, ch).freq, status(m.ram, ch).level, m.apu.voices[ch].released, status(m.ram, ch).sfx])
+  }
+  assert.equal(m.fault, null)
+  return seen
+}
+
+test("machine: music(n) from a program cuts the playing song in that tick's APU step", () => {
+  const m = bootSwitch()
+  const old = follow(m, 16, 0) // A
+  // the tick of the call already mirrors the released voice; release 4 → 191, 127, 63, gone
+  assert.deepEqual(old, [[131, 255, true, false], [131, 191, true, false], [131, 127, true, false], [131, 63, true, false], [0, 0, true, false]])
+  assert.equal(m.ram[0x7180], 1)
+  assert.equal(m.ram[0x7181], 1)
+  assert.equal(status(m.ram, 1).active, false, 'channel 1 faded with it')
+  assert.deepEqual([status(m.ram, 2).freq, status(m.ram, 2).level, status(m.ram, 2).pattern], [440, 255, 2])
+  assert.equal(m.apu.voices[2].age, 5, 'the new song started on the tick of the call')
+})
+
+test('machine: play() before music(n) in one update shields the channel from the cut; after it, it does not', () => {
+  // The sfx starts with an empty row, so for three ticks the voice is still the old
+  // song's C-3: ringing on if the sfx slot was busy when the song changed, fading if not.
+  const shielded = follow(bootSwitch(), 32, 0) // B: play(5, 0), then music(1)
+  assert.deepEqual(shielded, [[131, 255, false, true], [131, 255, false, true], [131, 255, false, true], [880, 255, false, true], [880, 255, false, true]])
+  const cut = follow(bootSwitch(), 64, 0) // START: music(1), then play(5, 0)
+  assert.deepEqual(cut, [[131, 255, true, true], [131, 191, true, true], [131, 127, true, true], [880, 255, false, true], [880, 255, false, true]])
+})

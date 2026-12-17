@@ -12,16 +12,19 @@
 //       suppressed it; 0 for an empty slot or one that has not run yet.
 //   R3  The slot that finishes a pattern is emptied in the same tick (the tick numbered
 //       speed × length − 1), and the song moves to its next order row in that tick.
-//   R4  Nothing but "played all its rows", "song stopped" and silence() sends a
-//       note-off: replacing or emptying a slot leaves the voice alone.
+//   R4  play() over a busy sfx slot replaces the pattern and sends no note-off: §4
+//       says only "replacing any sfx there". (R4 used to cover music slots as well:
+//       a cut pattern or a song started over another left the voice ringing. The
+//       "Cut patterns" paragraph of §3 replaced that reading; see _enterRow and _cut.)
 //   R5  play() of a pattern with length 0 does nothing at all.
 //   R6  silence() sends the note-off whether or not the sfx slot was busy.
-//   R7  (added at reconciliation) A frequency that does not fit the mirror's unsigned
-//       16 bits is reported as 65535. §3 only says "frequency in Hz, rounded, unsigned
-//       16-bit"; 00-overview.md decides it: "the machine produces the same pixels, the
-//       same memory and the same sound registers, on every host". The low 16 bits of
-//       a huge rounded float are the last bits of the host's pow(), which hosts are
-//       not required to agree on, so wrapping cannot promise that and saturating can.
+//   R8  "Loaded with another pattern" in "Cut patterns" means any load of a slot that
+//       still holds a pattern, also one with the same pattern number (a row that loops
+//       to itself, music(n) of the song that is playing). The paragraph's own summary
+//       decides it: "a note never rings on across a song change or past the end of an
+//       order row".
+// The mirror frequency saturating at 65,535 was reading R7 until §3 said so itself
+// ("A frequency above 65,535 Hz is mirrored as 65,535"); _mirrorFreq.
 // The tests avoid depending on R4–R6 except where a test says so in its name.
 
 import { AUDIO, REG } from '../../../src/spec/memory.js'
@@ -181,7 +184,7 @@ export class RefApu {
     return slot.lastRow
   }
 
-  /** Mirror bytes 2–3 for an active voice: rounded, saturating at 65535 (reading R7). */
+  /** Mirror bytes 2–3 for an active voice: rounded; above 65,535 Hz it is 65,535 (§3, "Worth knowing"). */
   _mirrorFreq(f) {
     return Math.min(Math.round(f), 0xffff)
   }
@@ -247,8 +250,12 @@ export class RefApu {
     this._orderRow = row
     for (let ch = 0; ch < CH; ch++) {
       const p = this.ram[AUDIO.ORDER + row * 4 + ch]
-      if (p >= AUDIO.PATTERN_COUNT || this._patLength(p) === 0) this._music[ch] = null
-      else this._music[ch] = { pattern: p, row: 0, tick: 0, lastRow: 0 }
+      const next = p >= AUDIO.PATTERN_COUNT || this._patLength(p) === 0 ? null : { pattern: p, row: 0, tick: 0, lastRow: 0 }
+      // §3 "Cut patterns": a slot that still holds a pattern is about to be loaded
+      // with another one or emptied, so its voice first gets a note-off. A slot whose
+      // pattern played all its rows was emptied when it did and gets nothing more.
+      if (this._music[ch] !== null) this._cut(ch, next)
+      this._music[ch] = next
     }
     const lead = this._leadOrder().find((ch) => this._music[ch] !== null) ?? -1
     if (lead < 0) {
@@ -256,6 +263,15 @@ export class RefApu {
       return
     }
     this._rowLeft = this._rowDuration(this._music[lead].pattern)
+  }
+
+  /**
+   * The music slot of `ch` still holds a pattern and is being replaced by `next` (a
+   * fresh slot, or null for "emptied"): note-off, unless sfx is busy on the channel.
+   * `next` does not matter to the rule (reading R8); it is here for mutants.js.
+   */
+  _cut(ch, next) {
+    if (!this._overridden(ch)) this._noteOff(ch)
   }
 
   /** How many ticks an order row led by pattern p lasts. */

@@ -21,7 +21,7 @@ test('generated scenarios (safe): voices[] matches the model on every tick', () 
   assert.ok(n > 10000, `only ${n} active-voice comparisons`)
 })
 
-test('generated scenarios (literal readings R4–R6): mirror and voices match the model', () => {
+test('generated scenarios (literal: readings R4–R6 as well): mirror and voices match the model', () => {
   let n = 0
   for (const seed of SEEDS) n += runScenario({ Chip: Apu, seed: seed ^ 0x5a5a5a, mode: 'literal', tickCount: 1500, check: 'both' })
   assert.ok(n > 10000)
@@ -36,7 +36,7 @@ test('sequencer results are identical whether or not render() is called in betwe
     for (const mode of ['safe', 'literal']) {
       const r = rng(seed + 17)
       const ramA = new Uint8Array(65536)
-      generateData(ramA, r, mode)
+      generateData(ramA, r)
       const ramB = ramA.slice()
       const ramM = ramA.slice()
       const quiet = new Apu(ramA)

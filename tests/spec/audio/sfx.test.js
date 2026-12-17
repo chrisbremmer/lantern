@@ -231,8 +231,9 @@ test('playing the pattern that is already playing restarts it', () => {
 })
 
 test('replacing an sfx does not by itself release the sounding voice (reading R4)', () => {
-  // play() "starts a pattern in the slot"; no note-off is specified. The new pattern's
-  // first row is empty, so the old note keeps sounding until row 1.
+  // play() "starts a pattern in the slot"; no note-off is specified. (§3 "Cut patterns"
+  // is about music slots only.) The new pattern's first row is empty, so the old note
+  // keeps sounding until row 1.
   const { ram, apu } = makeChip()
   instrument(ram, 0, { sustain: 15, release: 4 })
   pattern(ram, 10, 20, [[N('C-3'), 0, 15], null])

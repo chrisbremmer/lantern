@@ -7,6 +7,9 @@
 //
 // `mode` is the weakest scenario mode that must catch the mutant: 'safe' scripts avoid
 // the readings R4–R6 (see model.js), so a mutant that only differs there needs 'literal'.
+//
+// The mutants of §3 "Cut patterns" are the one in the old place of that rule (see the
+// note there) and the group at the end of the list.
 
 import { AUDIO } from '../../../src/spec/memory.js'
 import { RefApu } from './model.js'
@@ -459,14 +462,17 @@ export const MUTANTS = [
       }
     },
   },
+  // This place held "entering an order row releases every music voice", a mutant of
+  // the old reading R4. Since §3 "Cut patterns" it is not a mutant at all: a channel
+  // whose music and sfx slots are both empty never has an unreleased voice (every way
+  // of emptying a slot sends the note-off, or leaves the other slot to send it), so a
+  // note-off for every channel does exactly what a note-off for the slots that still
+  // hold a pattern does. Its place is taken by the opposite mistake, the old reading.
   {
-    name: 'entering an order row releases every music voice (cut patterns get a note-off)',
-    mode: 'literal',
+    name: 'a cut pattern gets no note-off: only a played-out pattern, a song stop and silence() release (the reading before "Cut patterns")',
+    mode: 'safe',
     Chip: class extends RefApu {
-      _enterRow(row) {
-        for (let ch = 0; ch < CH; ch++) if (!this._overridden(ch)) this._noteOff(ch)
-        super._enterRow(row)
-      }
+      _cut() {}
     },
   },
   {
@@ -485,11 +491,140 @@ export const MUTANTS = [
   },
   // added at reconciliation; kept last so the earlier mutant numbers do not move
   {
-    name: 'the mirror frequency wraps above 65,535 Hz instead of saturating (reading R7)',
+    name: 'the mirror frequency wraps above 65,535 Hz instead of being mirrored as 65,535',
     mode: 'safe',
     Chip: class extends RefApu {
       _mirrorFreq(f) {
         return Math.round(f) & 0xffff
+      }
+    },
+  },
+  // ---- §3 "Cut patterns", added with the spec revision ------------------------------
+  {
+    name: 'music(n) over a playing song does not cut its patterns (only order rows do)',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      music(song = -1) {
+        this._starting = true
+        super.music(song)
+        this._starting = false
+      }
+
+      _cut(ch, next) {
+        if (!this._starting) super._cut(ch, next)
+      }
+    },
+  },
+  {
+    name: 'an order row cuts nothing (only music(n) over a playing song does)',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      music(song = -1) {
+        this._starting = true
+        super.music(song)
+        this._starting = false
+      }
+
+      _cut(ch, next) {
+        if (this._starting) super._cut(ch, next)
+      }
+    },
+  },
+  {
+    name: 'a cut reaches a voice that sfx is overriding',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      _cut(ch) {
+        this._noteOff(ch)
+      }
+    },
+  },
+  {
+    name: 'a slot is cut only when it is emptied, not when it is loaded with another pattern',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      _cut(ch, next) {
+        if (next === null) super._cut(ch, next)
+      }
+    },
+  },
+  {
+    name: 'a slot is cut only when it is loaded with another pattern, not when it is emptied',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      _cut(ch, next) {
+        if (next !== null) super._cut(ch, next)
+      }
+    },
+  },
+  {
+    name: 'a slot reloaded with the pattern number it already holds is not cut (against reading R8)',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      _cut(ch, next) {
+        if (next === null || next.pattern !== this._music[ch].pattern) super._cut(ch, next)
+      }
+    },
+  },
+  {
+    name: 'the note-off of a cut at a row change arrives one tick late',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      reset() {
+        super.reset()
+        this._late = [false, false, false, false]
+      }
+
+      _cut(ch) {
+        if (!this._overridden(ch)) this._late[ch] = true
+      }
+
+      tick() {
+        for (let ch = 0; ch < CH; ch++) {
+          if (this._late[ch]) this._noteOff(ch)
+          this._late[ch] = false
+        }
+        super.tick()
+      }
+    },
+  },
+  {
+    name: "the note-off of a cut lands after the new pattern's first event and kills its note",
+    mode: 'safe',
+    Chip: class extends RefApu {
+      reset() {
+        super.reset()
+        this._late = [false, false, false, false]
+      }
+
+      _cut(ch, next) {
+        if (next === null) super._cut(ch, next)
+        else if (!this._overridden(ch)) this._late[ch] = true
+      }
+
+      _applyRow(ch, slot) {
+        super._applyRow(ch, slot)
+        if (slot === this._music[ch] && this._late[ch]) {
+          this._late[ch] = false
+          this._noteOff(ch)
+        }
+      }
+    },
+  },
+  {
+    name: 'entering an order row sends a fresh note-off to a slot that had already finished (its release starts again)',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      _enterRow(row) {
+        for (let ch = 0; ch < CH; ch++) {
+          const v = this._voice[ch]
+          if (this._music[ch] !== null || this._overridden(ch) || !v.active || !v.released) continue
+          const env = releasedEnvelope(v.relStart, v.relAge, this._ins(v.instrument).release)
+          if (env === null) continue
+          v.relStart = env
+          v.relAge = 0
+        }
+        super._enterRow(row)
       }
     },
   },
