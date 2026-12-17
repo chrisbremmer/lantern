@@ -1498,6 +1498,7 @@
 .lt-toast.is-leaving {
   opacity: 0;
   transition: opacity var(--t) linear;
+  pointer-events: none;
 }
 
 @keyframes lt-toast-in {
@@ -1530,6 +1531,8 @@
 .lt-backdrop.is-leaving {
   opacity: 0;
   transition: opacity var(--t-fast) linear;
+  /* A dialog that has been answered is gone: the click that follows goes to the page. */
+  pointer-events: none;
 }
 
 .lt-dialog {
