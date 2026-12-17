@@ -20,3 +20,9 @@ cost time and might be worth a line in `docs/gamedev-guide.md` §5.6 (I did not 
    Drumlight's charts are deliberately silent patterns (the instrument names the drum
    lane), so the cart shows about 200 of these warnings. Not a bug; a way to mark a
    pattern as "data, not sound" would quieten it. `lantern check` and `verify` are clean.
+
+## After the playtest (second maker)
+
+No new console, compiler or tool problems were found while fixing the playtest's
+bugs; all five were in the cart's own logic and are fixed there (see "Changes after
+playtest" in `games/notes/drumlight.md`).
