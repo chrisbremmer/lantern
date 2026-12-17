@@ -759,7 +759,7 @@ fn collect_stars() {
         play(SFX_STAR)
         pop_t = 45
         pop_x = st.x
-        pop_y = st.y - 8
+        pop_y = st.y - 14
         fuel_flash = 30
         for k in 0..12 {
           let p = new_part(P_GLINT, fix(st.x), fix(st.y), 18 + rnd(14))
@@ -1178,20 +1178,21 @@ fn draw() {
   draw_stars()
   draw_pad()
   draw_parts()
-  if pop_t > 0 && state == PLAY {
-    let px = clamp(pop_x - 15, 2, 160)
-    let py = pop_y - (45 - pop_t) / 3
-    let c = 15
-    if pop_t < 12 { c = 14 }
-    print("+FUEL", px + 1, py + 1, 0)
-    print("+FUEL", px, py, c)
-  }
   if state == PLAY && banner_t > 0 {
     camera()
     draw_banner()
     camera(shx, cy + shy)
   }
   if ship_shown { draw_ship() }
+  if pop_t > 0 && state == PLAY {
+    // over the ship, rising away from it
+    let px = clamp(pop_x - 15, 2, 160)
+    let py = pop_y - (45 - pop_t) / 2
+    let c = 15
+    if pop_t < 12 { c = 14 }
+    print("+FUEL", px + 1, py + 1, 0)
+    print("+FUEL", px, py, c)
+  }
   if state == LANDED && state_t < 26 && grade != nil {
     let gx = int(sx) - 3 * len(grade)
     let gy = int(sy) - 16 - state_t / 3

@@ -103,8 +103,8 @@ Tuning constants are at the top of the code: `GRAV`, `THRUST`, `TURN_*`, `SAFE_*
 
 ## Cost
 
-`lantern profile` over the whole winning run (8,400 ticks): average 7.7% of the budget,
-peak 24.5% on the tick that builds well 10 (wall profiles for 452 rows). No lag.
+`lantern profile` over the whole winning run (8,400 ticks): average 7.8% of the budget,
+peak 24.6% on the tick that builds well 10 (wall profiles for 452 rows). No lag.
 Drawing the rock walls row by row is the biggest cost (about 20,500 cycles a frame).
 
 ## Input scripts
