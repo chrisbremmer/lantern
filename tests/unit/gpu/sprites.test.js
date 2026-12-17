@@ -512,3 +512,18 @@ test('tiles: cells past 32767 keep their 8-pixel spacing (only the x and y argum
   assert.equal(countLit(ram), 3 * 64)
 })
 
+test('tileSet and tile: every side of the map is closed', () => {
+  // §4: tile_set "does nothing outside the map"; tile returns 0 there.
+  const { ram, gpu } = fresh()
+  const before = ram.slice()
+  for (const [mx, my] of [[0, -1], [5, -1], [-1, 0], [-1, 5], [128, 0], [0, 64], [127, 64], [128, 63], [-128, 1], [0, -64]]) {
+    gpu.tileSet(mx, my, 9)
+    assert.deepEqual(ram, before, `tileSet(${mx}, ${my}, 9) must not write anywhere`)
+  }
+  ram.fill(7, MEM.MAP - 256, MEM.MAP) // bytes just before the map (the sheet's last rows)
+  ram.fill(7, MEM.MAP + MEM.MAP_SIZE, MEM.MAP + MEM.MAP_SIZE + 256) // and just after (flags)
+  ram.fill(3, MEM.MAP, MEM.MAP + MEM.MAP_SIZE)
+  for (const [mx, my] of [[0, -1], [-1, 0], [-1, 1], [128, 0], [128, 62], [0, 64], [127, 64]]) {
+    assert.equal(gpu.tile(mx, my), 0, `tile(${mx}, ${my})`)
+  }
+})

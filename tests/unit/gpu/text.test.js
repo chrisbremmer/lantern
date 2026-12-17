@@ -200,3 +200,44 @@ test('print: a long string runs off the right edge without wrapping', () => {
   assert.equal(countLit(ram), glyphInk(77) * 32)
   assert.deepEqual(lit(ram).filter((p) => Number(p.split(',')[1].split(':')[0]) >= 8), [])
 })
+
+test('print: a glyph is drawn when only its last inked row or column is inside the clip rectangle', () => {
+  // Found by mutating the Gpu's whole-glyph cull. 'g' has a descender on row 6; 'M'
+  // has ink in column 4. (Row 7 and column 5 are blank in every glyph.)
+  const g = 'g'.charCodeAt(0)
+  assert.ok([0, 1, 2, 3, 4].some((col) => fontBit(g, col, 6)), "this test needs 'g' to use row 6")
+  {
+    const { ram, gpu } = fresh()
+    gpu.clip(0, 46, 192, 82) // first visible row is the descender row of text at y = 40
+    gpu.print('g', 30, 40, 7)
+    for (let col = 0; col < 6; col++) assert.equal(px(ram, 30 + col, 46), fontBit(g, col, 6) ? 7 : 0, `descender column ${col}`)
+    assert.equal(countLit(ram), [0, 1, 2, 3, 4].filter((col) => fontBit(g, col, 6)).length)
+  }
+  {
+    const m = 'M'.charCodeAt(0)
+    const { ram, gpu } = fresh()
+    gpu.clip(34, 0, 158, 128) // first visible column is column 4 of the cell at x = 30
+    gpu.print('M', 30, 40, 7)
+    let expected = 0
+    for (let row = 0; row < 8; row++) {
+      assert.equal(px(ram, 34, 40 + row), fontBit(m, 4, row) ? 7 : 0, `row ${row}`)
+      if (fontBit(m, 4, row)) expected++
+    }
+    assert.ok(expected > 0, "this test needs 'M' to use column 4")
+    assert.equal(countLit(ram), expected)
+  }
+})
+
+test('print: the pen runs past 32767 without being clamped', () => {
+  // §1 clamps arguments; §5: "Each character advances the pen 6 pixels" and "The result
+  // is the pen's x position after the last character". Neither is clamped again
+  // (notes/issues/gpu-reconcile.md items 2 and 3).
+  const { ram, gpu } = fresh()
+  gpu.camera(32767 - 100, 0)
+  assert.equal(gpu.print('AB', 32764, 0, 7), 32776)
+  assertGlyph(ram, 65, 97, 0, 7)
+  assertGlyph(ram, 66, 103, 0, 7) // this cell starts at logical x = 32770
+  assert.equal(gpu.print('AB', 40000, 20, 7), 32779)
+  assertGlyph(ram, 65, 100, 20, 7)
+  assertGlyph(ram, 66, 106, 20, 7)
+})

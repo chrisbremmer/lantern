@@ -132,6 +132,9 @@ test('clip follows its formula literally for very large arguments', () => {
   assert.deepEqual(clipBytes(ram), [0, 0, 192, 128])
   gpu.clip(2147483647, 2147483647, 2147483647, 2147483647) // no 32-bit wrap-around
   assert.deepEqual(clipBytes(ram), [192, 128, 0, 0])
+  // x + w = 2147483747: wrapped to 32 bits it would be negative and close the rectangle
+  gpu.clip(100, 60, 2147483647, 2147483647)
+  assert.deepEqual(clipBytes(ram), [100, 60, 92, 68])
 })
 
 test('clip is in screen space: the camera does not move it', () => {

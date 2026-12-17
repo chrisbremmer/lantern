@@ -633,3 +633,80 @@ test('shapes read REMAP at draw time, so a poke works like remap()', () => {
   gpu.plot(12, 0, 2)
   assert.equal(px(ram, 12, 0), 3)
 })
+
+// ---------------------------------------------- gaps found by mutating gpu.js
+// Each of these was caught only by tests/spec/gfx when the matching line of the Gpu
+// was broken on purpose (reconcile stage); they pin the same rules down here.
+
+test('point: x and y are clamped, and an off-screen x does not read the neighbouring row', () => {
+  // §1: "Coordinate arguments are clamped to the range −32768 … 32767 before use."
+  const { ram, gpu } = fresh()
+  gpu.plot(10, 20, 9)
+  gpu.camera(32767 - 10, 32767 - 20)
+  assert.equal(gpu.point(99999, 99999), 9)
+  assert.equal(gpu.point(65536 + 32767, 32767), 9)
+  assert.equal(gpu.point(32767, 65536 + 32767), 9)
+  gpu.camera(0, 0)
+  // §2: point "returns the colour at screen position (x − CAMERA_X, y − CAMERA_Y), or 0
+  // if that is off screen": x = 192 on row 0 is not x = 0 on row 1, and so on.
+  gpu.clear(5)
+  assert.equal(gpu.point(192, 0), 0)
+  assert.equal(gpu.point(-1, 1), 0)
+  assert.equal(gpu.point(192 + 50, 3), 0)
+  assert.equal(gpu.point(-192, 127), 0)
+})
+
+test('rect, disc and ring: sizes and radii are clamped to the coordinate range', () => {
+  // w, h and r are `coord` parameters in src/spec/isa.js, so §1's clamp applies to them
+  // (notes/issues/gpu-reconcile.md item 1). 40000 becomes 32767.
+  const { ram, gpu } = fresh()
+  gpu.rect(-32768, -32768, 40000, 40000, 6) // x and y span −32768 … −2
+  gpu.disc(-32768, 0, 40000, 6) // reaches x = −1
+  gpu.ring(-32768, 0, 40000, 6)
+  gpu.fill(0, -32768, 5, 40000, 6) // y spans −32768 … −2
+  assert.equal(countLit(ram), 0)
+
+  gpu.camera(-100, -50) // logical −2 is screen column 98 / row 48
+  gpu.rect(-32768, -32768, 40000, 40000, 6)
+  assert.equal(px(ram, 98, 0), 6)
+  assert.equal(px(ram, 98, 48), 6)
+  assert.equal(px(ram, 0, 48), 6)
+  assert.equal(countLit(ram), 99 + 48)
+
+  gpu.clear()
+  gpu.camera(-100, 0) // the disc's edge column x = −1 is screen column 99
+  gpu.ring(-32768, 0, 40000, 6)
+  assert.equal(countLit(ram), 128)
+  for (let y = 0; y < SCREEN_H; y += 9) assert.equal(px(ram, 99, y), 6)
+  gpu.disc(-32768, 0, 40000, 6)
+  assert.equal(countLit(ram), 100 * 128)
+  assert.equal(px(ram, 100, 64), 0)
+
+  gpu.clear()
+  gpu.fill(-100, -32768, 3, 40000, 6) // rows −32768 … −2; nothing on screen rows 0 …
+  assert.equal(countLit(ram), 0)
+  gpu.camera(-100, -50)
+  gpu.fill(-100, -32768, 3, 40000, 6)
+  assert.equal(countLit(ram), 3 * 49)
+})
+
+test('disc and ring: a shape whose only visible column is the last clip column is drawn', () => {
+  // r = 5: dx = −5 is inside for dy² <= 30 − 25, so the leftmost column has |dy| <= 2.
+  // r = 3: dx = ±3 is inside for dy² <= 12 − 9, so the end columns have |dy| <= 1.
+  const { ram, gpu } = fresh()
+  const column191 = ['191,58:7', '191,59:7', '191,60:7', '191,61:7', '191,62:7']
+  gpu.ring(191 + 5, 60, 5, 7) // the ring's leftmost column is x = 191
+  assert.deepEqual(lit(ram), column191)
+  gpu.clear()
+  gpu.disc(191 + 5, 60, 5, 7)
+  assert.deepEqual(lit(ram), column191)
+  gpu.clear()
+  gpu.clip(20, 20, 30, 30) // columns 20 … 49
+  gpu.ring(49 + 3, 30, 3, 7)
+  gpu.ring(20 - 3, 40, 3, 7)
+  assert.deepEqual(lit(ram), ['49,29:7', '49,30:7', '49,31:7', '20,39:7', '20,40:7', '20,41:7'])
+  gpu.clear()
+  gpu.disc(49 + 3, 30, 3, 7)
+  gpu.disc(20 - 3, 40, 3, 7)
+  assert.deepEqual(lit(ram), ['49,29:7', '49,30:7', '49,31:7', '20,39:7', '20,40:7', '20,41:7'])
+})
