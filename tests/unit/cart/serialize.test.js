@@ -209,19 +209,33 @@ test('code may hold lines that only resemble section lines', () => {
   c.flags[1] = 1
   assert.deepEqual(validateCart(c), [])
   assert.deepEqual(parsed(serializeCart(c)), c)
+  // a section line followed by a carriage return is not exactly a section line either
+  // (06-cart.md §1: "a line of exactly `== name ==`"), so it is code and is kept
+  c.code = '/*\n== flags ==\r\n*/'
+  assert.deepEqual(validateCart(c), [])
+  assert.deepEqual(parsed(serializeCart(c)), c)
+  assert.equal(c.flags[1], 1)
 })
 
-test('harmless differences are normalised, not refused', () => {
+test('what the text cannot hold is normalised, not refused; carriage returns in code are kept', () => {
+  // Changed in reconciliation (notes/issues/cart-reconcile.md, C1). This test used to
+  // expect "\r" before a line end in code to be dropped on writing. But
+  // 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)" — one of them, so
+  //   the text "x\r\r\n" is the code line "x\r", and parseCart returns it;
+  // 06-cart.md §2: "for every valid cart object `c`, `parseCart(serializeCart(c)).cart`
+  //   deep-equals `c`" — so serializeCart has to write that line back as it is.
+  // Trailing blank lines and padded header values are different: no text can hold them.
   const c = emptyCart()
   c.code = 'fn init() { }\r\n  x\r\n\r\n   \n\n'
   c.meta.title = '  Padded  '
   c.meta.desc = 'two\nlines\r\n  and a third '
   delete c.meta.author
   const text = serializeCart(c)
-  assert.equal(text, 'lantern cart v1\ntitle: Padded\nauthor:\ndesc: two lines and a third\n\n== code ==\nfn init() { }\n  x\n')
+  assert.equal(text, 'lantern cart v1\ntitle: Padded\nauthor:\ndesc: two lines and a third\n\n== code ==\nfn init() { }\r\r\n  x\r\r\n')
   const back = parsed(text)
-  assert.equal(back.code, 'fn init() { }\n  x')
+  assert.equal(back.code, 'fn init() { }\r\n  x\r')
   assert.equal(serializeCart(back), text)
+  assert.deepEqual(parsed(serializeCart(back)), back)
 })
 
 test('validateCart lists everything the text format cannot hold; serializeCart throws that list', () => {
@@ -233,7 +247,6 @@ test('validateCart lists everything the text format cannot hold; serializeCart t
     [(c) => { c.code = null }, 'code', /cart\.code must be a string, found null/],
     [(c) => { c.code = 'a\n== sprites ==\nb' }, 'code', /code line 2 \("== sprites =="\) would be read as a section line/],
     [(c) => { c.code = '== anything ==' }, 'code', /code line 1/],
-    [(c) => { c.code = '== flags ==\r\n' }, 'code', /code line 1/],
     [(c) => { c.meta = null }, 'header', /cart\.meta must be an object/],
     [(c) => { c.meta.title = 7 }, 'header', /cart\.meta\.title must be a string/],
     [(c) => { c.meta['a:b'] = 'x' }, 'header', /header key "a:b" cannot contain ":"/],

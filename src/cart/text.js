@@ -274,7 +274,11 @@ function describeType(value) {
   return Array.isArray(value) ? 'an array' : `a value of type ${typeof value}`
 }
 
-/** Lines without their terminators: `\n`, with one `\r` before it ignored. */
+/**
+ * Lines without their terminators: `\n`, with one `\r` before it ignored.
+ * 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)." A second `\r`
+ * is therefore text; codeLine() below is the inverse, for the one place it survives.
+ */
 function splitLines(text) {
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -363,6 +367,15 @@ function joinCode(lines) {
   let end = lines.length
   while (end > 0 && lines[end - 1].trim() === '') end -= 1
   return lines.slice(0, end).join('\n')
+}
+
+/**
+ * A line of code as it is written to a cart file, so that reading it gives the same
+ * line back. Reading ignores one `\r` before the line end (splitLines), so a line that
+ * itself ends in `\r` is written with one more.
+ */
+function codeLine(line) {
+  return line.endsWith('\r') ? `${line}\r` : line
 }
 
 /**
@@ -1030,9 +1043,8 @@ export function validateCart(cart) {
   } else {
     const lines = cart.code.split('\n')
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].replace(/\r+$/, '')
-      if (SECTION_LINE.test(line)) {
-        bad('code', `code line ${i + 1} (${quote(line)}) would be read as a section line when the cart is loaded; change or remove it`)
+      if (SECTION_LINE.test(lines[i])) {
+        bad('code', `code line ${i + 1} (${quote(lines[i])}) would be read as a section line when the cart is loaded; change or remove it`)
       }
     }
   }
@@ -1131,12 +1143,16 @@ function checkAudio(audio, bad) {
  * Write a cart object as text, in the canonical form of docs/spec/06-cart.md §2.
  * For every valid cart object `c`, `parseCart(serializeCart(c)).cart` deep-equals `c`.
  *
- * Two harmless things are normalised rather than refused, because editors produce
- * them all the time: in `code`, `\r` before a line end is dropped (so `\r\n` becomes
- * `\n`) and trailing blank lines are removed; in header values, surrounding spaces are
- * dropped and line breaks become single spaces. A missing `title`, `author` or `desc`
- * is written as empty. Writing is stable: serialising the parsed result gives the same
- * text again.
+ * Everything parseCart returns is written back exactly. Two things that the text
+ * format has no way to hold are normalised rather than refused, because editors
+ * produce them all the time: trailing blank lines in `code` are removed, and in header
+ * values surrounding spaces are dropped and line breaks become single spaces. A missing
+ * `title`, `author` or `desc` is written as empty. Writing is stable: serialising the
+ * parsed result gives the same text again.
+ *
+ * Code is otherwise verbatim, carriage returns included: a code line that ends in
+ * `\r` is written as that line, one more `\r` and `\n`, because reading ignores one
+ * `\r` before the line end (06-cart.md §1).
  *
  * @param {Cart} cart
  * @returns {string}
@@ -1162,8 +1178,8 @@ export function serializeCart(cart) {
   out.push('')
 
   out.push('== code ==')
-  const code = joinCode(cart.code.split('\n').map((line) => line.replace(/\r+$/, '')))
-  if (code !== '') out.push(code)
+  const code = joinCode(cart.code.split('\n'))
+  if (code !== '') out.push(...code.split('\n').map(codeLine))
 
   section(out, 'sprites', spriteLines(cart.sprites))
   section(out, 'flags', flagLines(cart.flags))
