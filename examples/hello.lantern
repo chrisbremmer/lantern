@@ -1,0 +1,63 @@
+lantern cart v1
+title: Hello Lantern
+author: Lantern
+desc: A lantern that sways. Press A to chime.
+
+== code ==
+// The smallest complete cart: one sprite, one song, one sound effect.
+var t = 0
+
+fn init() {
+  music(0)
+}
+
+fn update() {
+  t += 1
+  if pressed(BTN_A) { play(1) }
+}
+
+fn draw() {
+  clear(1)
+  let x = 92 + sin(fix(t) / 120) * 8
+  sprite(1, x, 56)
+  print("LANTERN", 75, 100, 6)
+}
+== sprites ==
+; the lantern
+# 1
+..6666..
+.6....6.
+.677776.
+67766776
+67766776
+.677776.
+.6....6.
+..6666..
+== flags ==
+1: 01
+== map ==
+@ 2 1
+0101..01
+01
+== instruments ==
+0: wave=3 attack=2 decay=10 sustain=8 release=12
+1: wave=2 attack=0 decay=6 sustain=0 release=4 sweep=-8
+== patterns ==
+# 0 speed=12
+C-3 0 a
+...
+G-3 0 a
+...
+E-3 0 a
+...
+G-3 0 a
+off
+# 1 speed=3
+C-5 1 f
+E-5 1 f
+G-5 1 f
+C-6 1 c
+== order ==
+00 -- -- --
+== songs ==
+0: start=0 end=0 loop=0
