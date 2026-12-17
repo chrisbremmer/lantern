@@ -1070,7 +1070,7 @@ fn update_stairs() {
   } else if state_t == 14 {
     fade = 0.0
     if stairs_to >= 0 { enter_floor(stairs_to, stairs_down) }
-    if starting { say("THE RELIC IS ON B5. GO DOWN.", nil, nil, 4) }
+    if starting { say("THE RELIC WAITS ON B5.", nil, nil, 4) }
     starting = false
     banner_t = 0
   } else if state_t < 32 {
