@@ -127,7 +127,7 @@ var goal = 600
 var time_left = 0
 var timeup_t = 0
 var best = 0
-var best_night = 0
+var best_night = 0           // furthest night reached; 6 = saw the dawn
 var paused = false
 var goal_hit = false
 var goal_t = 0
@@ -310,11 +310,10 @@ fn update_tally() {
   }
 }
 
+// The run is over: keep the best score and the furthest night (6 means dawn).
 fn finish_run() {
-  let reached = night - 1
-  if !passed { reached = night - 1 }
-  if reached > best_night {
-    best_night = reached
+  if night > best_night {
+    best_night = night
     save(SLOT_NIGHT, best_night)
   }
   if score > best {
@@ -1090,14 +1089,23 @@ fn print_right(n: int, xr: int, y: int, c: int) {
   print(n, xr - 6 * digits(n), y, c)
 }
 
-// Text with a dark outline, for reading over the board.
-fn print_o(s: str, x: int, y: int, c: int) {
+// Text with a dark outline, for reading over the board. Returns the pen x.
+fn print_o(s: str, x: int, y: int, c: int) -> int {
   print(s, x - 1, y, 0)
   print(s, x + 1, y, 0)
   print(s, x, y - 1, 0)
   print(s, x, y + 1, 0)
   print(s, x + 1, y + 1, 0)
-  print(s, x, y, c)
+  return print(s, x, y, c)
+}
+
+fn print_on(n: int, x: int, y: int, c: int) -> int {
+  print(n, x - 1, y, 0)
+  print(n, x + 1, y, 0)
+  print(n, x, y - 1, 0)
+  print(n, x, y + 1, 0)
+  print(n, x + 1, y + 1, 0)
+  return print(n, x, y, c)
 }
 
 fn print_center(s: str, cx: int, y: int, c: int) {
@@ -1262,12 +1270,14 @@ fn draw_board() {
         y += nudge_dy * (nudge_t % 3)
       }
     }
+    let glow = false
     if hinting && (i == hint_a || i == hint_b) {
       let other = hint_b
       if i == hint_b { other = hint_a }
-      let pull = max(sin(fix(idle_t) / 40), 0.0) * 2.5
+      let pull = max(sin(fix(idle_t - hint_delay()) / 50), 0.0) * 3.5
       x += sgn(cell_x(other) - cell_x(i)) * pull
       y += sgn(cell_y(other) - cell_y(i)) * pull
+      glow = pull > 2.0 && k != MOON && spec[i] == 0
     }
     if lit && mark[i] != 0 && make[i] == 0 {
       if phase_t < 4 {
@@ -1283,6 +1293,8 @@ fn draw_board() {
       if phase_t % 4 < 2 { for c in 1..16 { remap(c, 6) } }
       draw_lantern(k, spec[i], x, y)
       remap()
+    } else if glow {
+      sprite(32 + (k - 1) * 2, x, y, 0, 2, 2)
     } else {
       draw_lantern(k, spec[i], x, y)
     }
@@ -1314,8 +1326,8 @@ fn draw_board() {
 }
 
 fn hint_delay() -> int {
-  if night == 1 { return 150 }
-  return 330
+  if night == 1 { return 90 }
+  return 300
 }
 
 fn draw_cursor() {
@@ -1519,19 +1531,23 @@ fn draw_title() {
   draw_stars(128)
   draw_floats()
   draw_garland(1, false)
-  draw_big(W_NIGHT, 96, 26, 4, 5, 6, 7, 8, 9, true)
-  draw_big(W_MARKET, 96, 60, 3, 5, 6, 7, 8, 9, true)
-  print_center_o("LINE UP 3 LANTERNS OF A COLOUR", 96, 92, 4)
-  print_center_o("A GRAB   D-PAD SWAP", 96, 101, 3)
+  draw_big(W_NIGHT, 96, 22, 4, 5, 6, 7, 8, 9, true)
+  draw_big(W_MARKET, 96, 54, 3, 5, 6, 7, 8, 9, true)
+  print_center_o("LINE UP 3 LANTERNS OF A COLOUR", 96, 83, 4)
+  print_center_o("A GRAB   D-PAD SWAP", 96, 92, 3)
   if best > 0 {
-    let e = print("BEST ", 46, 112, 3)
-    e = print(best, e, 112, 6)
-    e = print("  NIGHT ", e, 112, 3)
-    print(max(best_night, 1), e, 112, 6)
+    let w = 6 * (5 + digits(best) + 8)
+    if best_night <= NIGHTS { w += 6 }
+    let e = print_o("BEST ", 96 - w / 2, 104, 3)
+    e = print_on(best, e, 104, 6)
+    if best_night > NIGHTS { print_o("  DAWN!", e, 104, 6) } else {
+      e = print_o("  NIGHT ", e, 104, 3)
+      print_on(max(best_night, 1), e, 104, 6)
+    }
   }
   if (tick / 24) % 2 == 0 || state_t < 20 {
-    let y = 120
-    if best == 0 { y = 114 }
+    let y = 116
+    if best == 0 { y = 108 }
     print_center_o("PRESS A", 96, y, 5)
   }
 }
