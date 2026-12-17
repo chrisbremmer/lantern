@@ -66,12 +66,20 @@ class Emitter {
     this.calls.push({ at: this.pc - 3, fn })
   }
 
+  /**
+   * Record that the statement at line:col starts at the current pc.
+   *
+   * 07-interfaces.md §5: "lines: [[pc, line, col], …], // one per statement start,
+   * ascending pc". Every compiled statement gets its own entry, so a statement that
+   * needs no instruction of its own (a `loop` header, a bare block, an `if` whose
+   * condition is a constant) shares its pc with the statement that follows it: the
+   * pcs ascend but are not all different. For a pc lookup the last entry at or
+   * before the pc is the innermost statement.
+   */
   mark(line, col) {
     const last = this.lines[this.lines.length - 1]
-    if (last && last[0] === this.pc) {
-      last[1] = line
-      last[2] = col
-    } else this.lines.push([this.pc, line, col])
+    if (last && last[0] === this.pc && last[1] === line && last[2] === col) return
+    this.lines.push([this.pc, line, col])
   }
 
   patch16(at, value) {
@@ -163,7 +171,7 @@ class Codegen {
 
   statement(node) {
     const out = this.out
-    if (node.kind !== 'Block') out.mark(node.line, node.col)
+    out.mark(node.line, node.col)
     switch (node.kind) {
       case 'Let':
         if (node.init) this.expr(node.init)
@@ -222,13 +230,9 @@ class Codegen {
       }
       return
     }
-    // `if c { break }` and `if c { continue }` are a single conditional jump
-    const only = node.then.stmts.length === 1 ? node.then.stmts[0] : null
-    if (!node.else && only && (only.kind === 'Break' || only.kind === 'Continue')) {
-      const loop = this.loops[this.loops.length - 1]
-      this.branch(cond, only.kind === 'Break' ? loop.breakTo : loop.continueTo, true)
-      return
-    }
+    // `if c { break }` is not folded into one conditional jump: the `break` keeps a
+    // JMP of its own so that it has an address a debugger can stop at only when it
+    // really runs (07-interfaces.md §5: debug.lines has "one per statement start").
     const otherwise = out.label()
     this.branch(cond, otherwise, false)
     this.block(node.then)

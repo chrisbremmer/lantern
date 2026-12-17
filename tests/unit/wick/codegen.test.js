@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SYSCALLS, SYS, NO_ENTRY } from '../../../src/spec/isa.js'
 import { compile, disassemble, good, rejects, asm, asmOf, out, body, run } from './_util.js'
+import { Machine } from '../../../src/machine/machine.js'
 
 const count = (list, re) => list.filter((t) => re.test(t)).length
 
@@ -501,7 +502,9 @@ test('debug.lines: one entry per statement start, ascending, on instruction boun
     assert.ok(Number.isInteger(pc) && Number.isInteger(line) && Number.isInteger(col))
     assert.ok(starts.has(pc), `pc ${pc} starts an instruction`)
     assert.ok(line >= 1 && col >= 1)
-    if (k > 0) assert.ok(pc > lines[k - 1][0], 'strictly ascending pc')
+    // 07-interfaces.md §5: "one per statement start, ascending pc". Statements that need
+    // no instruction of their own share a pc with the next one, so equal pcs are allowed.
+    if (k > 0) assert.ok(pc >= lines[k - 1][0], 'ascending pc')
   }
   // every statement of the sample has an entry at its own line
   const have = new Set(lines.map((l) => l[1]))
@@ -519,6 +522,70 @@ test('debug.lines: one entry per statement start, ascending, on instruction boun
   for (const [p, l] of r2.debug.lines) if (p <= m.fault.pc) found = l
   assert.equal(found, 5, 'the faulting pc maps back to its source line')
   assert.equal(lineOf(0), 7)
+})
+
+test('debug.lines: statements with no code of their own still get an entry', () => {
+  // 07-interfaces.md §5: "lines: [[pc, line, col], …], // one per statement start, ascending pc"
+  const src = [
+    'fn init() {', //              1
+    '  for n in 0..3 {', //        2
+    '    if n == 1 {', //          3
+    '      continue', //           4
+    '    }', //                    5
+    '    trace(n)', //             6
+    '  }', //                      7
+    '  loop {', //                 8
+    '    break', //                9
+    '  }', //                     10
+    '  {', //                     11
+    '    trace(7)', //            12
+    '  }', //                     13
+    '  if true { trace(8) }', //  14
+    '  return', //                15
+    '}', //                       16
+  ].join('\n')
+  const r = good(src)
+  const at = (line, col) => {
+    const e = r.debug.lines.find(([, l, c]) => l === line && c === col)
+    assert.ok(e, `no entry for ${line}:${col} in ${JSON.stringify(r.debug.lines)}`)
+    return e[0]
+  }
+  const code = new Map(disassemble(r.code).map((i) => [i.pc, i]))
+  // continue and break are a JMP of their own, so a breakpoint there means what it says
+  assert.equal(code.get(at(4, 7)).name, 'JMP')
+  assert.equal(code.get(at(9, 5)).name, 'JMP')
+  // headers that emit nothing share the pc of the first statement inside them
+  assert.equal(at(8, 3), at(9, 5), 'loop { and its first statement')
+  assert.equal(at(11, 3), at(12, 5), 'a bare block and its first statement')
+  assert.equal(at(14, 3), at(14, 13), 'if true { and its first statement')
+  assert.equal(code.get(at(15, 3)).name, 'PUSH8', 'a bare return pushes the zero result')
+  // a lookup takes the last entry at or before the pc: the innermost statement
+  const lineOf = (pc) => {
+    let found = 0
+    for (const [p, l] of r.debug.lines) if (p <= pc) found = l
+    return found
+  }
+  assert.equal(lineOf(at(8, 3)), 9)
+  assert.equal(lineOf(at(11, 3)), 12)
+
+  // the breakpoint on `continue` is reached exactly when the continue runs
+  const m = new Machine()
+  m.load({ code: r.code, data: r.data, entries: r.entries })
+  m.breakpoints.add(at(4, 7))
+  m.tick(0, 0)
+  assert.equal(m.paused, true)
+  assert.deepEqual(m.traceLog, ['0'], 'stopped in the n == 1 iteration, not the first one')
+  m.breakpoints.clear()
+  m.resume()
+  m.tick(0, 0)
+  assert.deepEqual(m.traceLog, ['0', '2', '7', '8'])
+})
+
+test('debug.lines: statements in a branch that is compiled away have no entry', () => {
+  const r = good('fn init() {\n  if false {\n    trace(1)\n  } else {\n    trace(2)\n  }\n}')
+  const lines = r.debug.lines.map(([, l]) => l)
+  assert.ok(lines.includes(2) && lines.includes(5))
+  assert.ok(!lines.includes(3), 'trace(1) is never compiled, so it has no address')
 })
 
 test('debug.globals, structs and consts', () => {
