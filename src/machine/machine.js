@@ -73,6 +73,20 @@ function copySection(ram, base, size, src) {
   for (let i = 0; i < n; i++) ram[base + i] = src[i]
 }
 
+/** ram[start … end) as a string, one character per byte. */
+function bytesToString(ram, start, end) {
+  let text = ''
+  if (end - start <= 32) {
+    for (let i = start; i < end; i++) text += String.fromCharCode(ram[i])
+    return text
+  }
+  // Long strings in chunks: flat strings, and no argument-count limits.
+  for (let i = start; i < end; i += 4096) {
+    text += String.fromCharCode.apply(null, ram.subarray(i, Math.min(end, i + 4096)))
+  }
+  return text
+}
+
 function checkSection(rom, name, max) {
   const s = rom[name]
   if (s === undefined || s === null) return
@@ -361,7 +375,9 @@ export class Machine {
   resume() {
     if (!this.paused) return
     this.paused = false
-    this._skipBreak = true
+    // Do not stop again on the instruction we continue from. If stepping already
+    // finished the entry there is no such instruction, and nothing to skip.
+    this._skipBreak = this._inEntry
   }
 
   /**
@@ -1321,12 +1337,16 @@ export class Machine {
     ram[(addr + 3) & 0xffff] = v >>> 24
   }
 
-  /** Bytes before the NUL of the string at `addr` (already wrapped to 16 bits). */
+  /**
+   * Bytes before the NUL of the string at `addr` (already wrapped to 16 bits). The
+   * search wraps past the top of memory and gives up after one lap (65,536).
+   */
   _stringLength(addr) {
     const ram = this.ram
-    let n = 0
-    while (n < RAM_SIZE && ram[(addr + n) & 0xffff] !== 0) n++
-    return n
+    let end = ram.indexOf(0, addr)
+    if (end >= 0) return end - addr
+    end = ram.indexOf(0)
+    return end >= 0 ? RAM_SIZE - addr + end : RAM_SIZE
   }
 
   /**
@@ -1339,9 +1359,9 @@ export class Machine {
     const n = this._stringLength(addr)
     if (n === 0) return ''
     const ram = this.ram
-    let text = ''
-    for (let i = 0; i < n; i++) text += String.fromCharCode(ram[(addr + i) & 0xffff])
-    return text
+    const first = Math.min(n, RAM_SIZE - addr)
+    const text = bytesToString(ram, addr, addr + first)
+    return first < n ? text + bytesToString(ram, 0, n - first) : text
   }
 
   _memcpy(dst, src, n) {

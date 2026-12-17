@@ -244,6 +244,23 @@ test('resume() never stops again on the instruction it resumes from, but step() 
   assert.deepEqual(m.tick(0, 0), { presented: true })
 })
 
+test('stepping out of an entry while paused does not hide a breakpoint at the start of the next', () => {
+  const { m, labels } = bootAsm(GAME)
+  m.breakpoints.add(labels.store)
+  m.breakpoints.add(labels.draw)
+  m.tick(0, 0)
+  assert.equal(m.cpu.pc, labels.store)
+  m.step() // STG32
+  m.step() // PUSH8 0
+  m.step() // RET: update is over, draw has not started
+  m.resume()
+  assert.deepEqual(m.tick(0, 0), { presented: false })
+  assert.equal(m.paused, true)
+  assert.equal(m.cpu.pc, labels.draw)
+  m.resume()
+  assert.deepEqual(m.tick(0, 0), { presented: true })
+})
+
 test('callStack lists return addresses, innermost last', () => {
   const { m, labels } = bootAsm(`
     init:
