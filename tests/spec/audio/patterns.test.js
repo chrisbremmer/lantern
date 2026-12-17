@@ -176,6 +176,21 @@ test('the end of a pattern gives the voice a note-off', () => {
   ])
 })
 
+// §3, "Worth knowing": "The note-off at the end of a pattern arrives on the pattern's
+// last tick, so with `release = 0` the last row loses its final tick; sound effects want
+// `release ≥ 1`."
+test('with release 0 the last row of a pattern loses its final tick; with release 1 it sounds in full', () => {
+  const heard = (release) => {
+    const chip = makeChip()
+    instrument(chip.ram, 0, { sustain: 15, release })
+    pattern(chip.ram, 0, 3, [[N('C-3'), 0, 15], [N('D-3'), 0, 15]]) // 6 ticks: C-3 on 0–2, D-3 on 3–5
+    chip.apu.play(0, 0)
+    return trace(chip, 0, 8, (s) => [s.freq, s.level])
+  }
+  assert.deepEqual(heard(0), runs([131, 255], 3, [147, 255], 2, [0, 0], 3)) // D-3 for 2 ticks only
+  assert.deepEqual(heard(1), runs([131, 255], 3, [147, 255], 3, [0, 0], 2))
+})
+
 test('a busy slot with no note shows the pattern while the voice stays inactive', () => {
   const chip = makeChip()
   pattern(chip.ram, 21, 2, [null, null, null])

@@ -25,7 +25,8 @@
 //       order row".
 // The mirror frequency saturating at 65,535 was reading R7 until §3 said so itself
 // ("A frequency above 65,535 Hz is mirrored as 65,535"); _mirrorFreq.
-// The tests avoid depending on R4–R6 except where a test says so in its name.
+// The tests avoid depending on R4–R6 except where a test says so in its name. R8 is
+// taken as what the text means: the generated "safe" scenarios rely on it as well.
 
 import { AUDIO, REG } from '../../../src/spec/memory.js'
 import {
@@ -397,7 +398,9 @@ export class RefApu {
       this._prevLevel[ch] = to
       if (from === 0 && to === 0) continue
       const wave = this._ins(v.instrument).wave
-      const step = v.freq / sampleRate
+      // A sweep can take the frequency past anything a host would play, even to
+      // Infinity; capped here so the loops below always end.
+      const step = Math.min(v.freq, sampleRate * 4) / sampleRate
       let phase = this._phase[ch]
       let noisePhase = this._noisePhase[ch]
       let lfsr = this._lfsr[ch]
