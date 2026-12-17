@@ -193,8 +193,8 @@ var still = 0                   // challenge 6: frames since the water ran out
 var hud_w = 0                   // the challenge name plate, in cells (0 outside challenges)
 var hud_h = 0
 var fail_why = 0                // which fail card (fail_title)
-var fail_title: str[5] = ["THE FLOWER BURNED", "THE SEEDS BURNED", "THE WATER IS GONE", "THE WATER RAN OUT", "THE WEEDS ARE WET"]
-var fail_hint: str[5] = ["Wet plants do not burn.", "Melt the wax, not seeds.", "Fire and water make steam.", "Fill the pits with sand.", "Wet weeds do not burn."]
+var fail_title: str[6] = ["THE FLOWER BURNED", "THE SEEDS BURNED", "THE WATER IS GONE", "THE WATER RAN OUT", "THE WEEDS ARE WET", "A FLOWER BURNED"]
+var fail_hint: str[6] = ["Wet plants do not burn.", "Melt the wax, not seeds.", "Fire and water make steam.", "Fill the pits with sand.", "Wet weeds do not burn.", "Melt its cup first."]
 
 var chal_names: str[8] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "RAIN FROM WAX", "FIREBREAK", "DOWNHILL", "TWO LANTERNS", "FULL BLOOM"]
 var chal_goal1: str[8] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Melt the tank to water", "Burn every weed, but", "Dig the tank open and", "Melt the cups, then burn", "Make ten flowers bloom"]
@@ -1492,7 +1492,7 @@ fn check_goal() -> int {
     prog = weed_cells - w
     for k in 0..fl_n {
       let f = count_byte2(fl_x[k] - 2, fl_y[k] - 2, fl_x[k] + 3, fl_y[k] + 3, B_BLOOMWHITE, B_CENTRE)
-      if f * 3 < FLOWER_CELLS * 2 { fail_why = 0; return -1 }
+      if f * 3 < FLOWER_CELLS * 2 { fail_why = 0; if chal == 6 { fail_why = 5 }; return -1 }
     }
     if fire_n == 0 {
       if prog >= prog_max { return 1 }      // only once every flame is out
