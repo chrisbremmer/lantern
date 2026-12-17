@@ -21,6 +21,10 @@ import { renderSheet } from '../host/sheet.js'
 import { excerpt, faultReport, formatListing } from '../host/report.js'
 import { resolveWatch, readWatch, formatWatch } from '../host/watch.js'
 import { starterCart, titleFromName } from '../host/starter.js'
+import { profileCart, formatProfile } from '../host/profile.js'
+import { parseStrip, renderStrip } from '../host/strip.js'
+import { screenText, formatScreenText, screenDump } from '../host/screen.js'
+import { analyseSound, formatSound } from '../host/sound.js'
 import { SCREEN_W, SCREEN_H, REG, SAVE_SLOTS } from '../spec/memory.js'
 
 const CYCLES_PER_TICK = 500000
@@ -35,7 +39,10 @@ Usage: lantern <command> [arguments]        (run as: node src/cli/lantern.js …
 Commands:
   check  <cart>                 build a cart and report errors and warnings
   build  <cart> -o <file.rom>   build a cart into a binary ROM
-  run    <cart|rom> [options]   run headless: traces, screenshots, sound, a JSON summary
+  run    <cart|rom> [options]   run headless: traces, screenshots, filmstrips, screen text,
+                                watched variables, sound, a JSON summary
+  profile <cart|rom> [options]  where the cycles go: per tick, per function, per line
+  sound  <cart|rom> [options]   the sound data as text: envelopes, patterns, songs, warnings
   disasm <cart|rom>             list the bytecode beside the source
   sheet  <cart> -o <file.png>   draw the sprite sheet and tile map as a picture
   new    <name>                 write a starter cart, <name>.lantern
@@ -48,6 +55,9 @@ Examples:
   lantern new glow-worm
   lantern check glow-worm.lantern
   lantern run glow-worm.lantern --ticks 300 --keys "0:- 30:RIGHT 90:RIGHT+A" --shot 60,300 --out out/shots
+  lantern run glow-worm.lantern --demo --strip 120:240:8 --out out/strip
+  lantern run glow-worm.lantern --demo --ticks 600 --watch player.x,lives --watch-every 60
+  lantern profile glow-worm.lantern --demo --ticks 1200
 `
 
 const HELP = {
@@ -91,8 +101,20 @@ Options:
   --wav FILE           record the sound to a 44.1 kHz mono WAV file
   --save FILE          battery file: save memory (16 slots, 64 bytes) is read from FILE
                        if it exists and written back to it after the run
+  --demo               use the cart's own "demo:" header as the input script
+  --strip FROM:TO:STEP write a filmstrip: the frames after FROM, FROM+STEP, … TO ticks on
+                       one contact sheet, each labelled with its tick, written as
+                       DIR/strip-FROM-TO.png (more sheets, -2, -3 …, if they do not fit
+                       on one picture about 1600 pixels wide); a tick that presented no
+                       new frame is labelled so
+  --strip-scale N      size of each frame on the filmstrip, 1-4 (default 2)
+  --text A,B           print the text on screen after A and B ticks: what the built-in
+                       font drew, with position and colour, e.g. @(60,40) c6: GAME OVER
+  --dump A,B           print the screen after A and B ticks as characters: one hex digit
+                       per pixel, the most common colour as '.'
   --watch A,B          print these globals at each screenshot and in the summary;
-                       fields and elements work too: player.x, sparks[3].life
+                       fields and elements work too: player.x, sparks[3].life, pool[2]
+  --watch-every N      also print the watched globals every N ticks: watch @N: …
   --trace-ticks        prefix each trace line with the tick it was logged on: [12] text
   --quiet              do not print the trace log or warnings (faults and the summary still are)
 
@@ -135,6 +157,52 @@ Options:
   --author "TEXT"   author
   --force           overwrite an existing file
 `,
+  profile: `Usage: lantern profile <cart|rom> [options]
+
+Run the game headless, one instruction at a time, and report where its cycles go:
+
+- cycles per tick: average, peak (and on which tick), the ticks that lagged (presented
+  no frame because the 500,000-cycle budget ran out), and a bar of the load per second;
+- functions: calls per frame, self cycles (its own instructions and built-in calls) and
+  total cycles (with everything it calls), per frame and as a share of the run;
+- built-in calls: how often each is called and what it costs (drawing calls are charged
+  extra cycles for the pixels they touch, docs/spec/01-machine.md §2);
+- the busiest source lines, with their text (line numbers are lines of the cart file).
+
+The run is the same as "lantern run" with the same input and seed would make; the
+report says so if it could not reproduce it exactly.
+
+Options:
+  --ticks N            ticks to run (default 600)
+  --keys "SCRIPT"      input script, as for run
+  --input FILE         input script from a file
+  --demo               use the cart's own "demo:" header as the input
+  --seed N             random seed
+  --top N              rows per table (default 12)
+  --json               print the numbers as JSON instead of a report
+
+Exit code: 0 if the run finished without a fault, 1 on a fault or build error.
+`,
+  sound: `Usage: lantern sound <cart|rom> [options]
+
+Print a cart's sound data in a form you can judge without listening:
+
+- each instrument: its wave, the envelope as numbers and as a little graph of the level
+  over the first ticks of a note and after its release;
+- each pattern: speed, length, how long it lasts, and its rows with note names,
+  frequencies, instruments and volumes;
+- each song: its order rows with the pattern on each channel, the duration of every row
+  and of the whole song;
+- warnings: patterns of one order row that last different times (the shorter ones are
+  cut or fall silent), sound effects whose instrument has release 0 (their last row is
+  cut short), notes outside a comfortable range, clashing intervals sounding together
+  (a semitone or a tritone), and instruments that patterns use but that are empty.
+
+Options:
+  --song N       only this song (and the patterns it uses)
+  --pattern N    only this pattern
+  --json         print the analysis as JSON
+`,
   help: `Usage: lantern help [command]
 
 Show help for a command, or the list of commands.
@@ -157,9 +225,17 @@ const OPTIONS = {
     wav: 'value',
     save: 'value',
     watch: 'list',
+    'watch-every': 'value',
     'trace-ticks': 'flag',
     quiet: 'flag',
+    demo: 'flag',
+    strip: 'value',
+    'strip-scale': 'value',
+    text: 'list',
+    dump: 'list',
   },
+  profile: { ticks: 'value', keys: 'value', input: 'value', seed: 'value', demo: 'flag', top: 'value', json: 'flag' },
+  sound: { song: 'value', pattern: 'value', json: 'flag' },
   disasm: {},
   sheet: { out: 'value', scale: 'value', 'no-map': 'flag' },
   new: { title: 'value', author: 'value', force: 'flag' },
@@ -234,6 +310,8 @@ const COMMANDS = {
   check: commandCheck,
   build: commandBuild,
   run: commandRun,
+  profile: commandProfile,
+  sound: commandSound,
   disasm: commandDisasm,
   sheet: commandSheet,
   new: commandNew,
@@ -410,6 +488,7 @@ function printDiagnostics(io, file, text, diagnostics) {
 }
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const indent = (text) => text.split('\n').map((l) => '  ' + l).join('\n')
 
 /**
  * Load a game from a .lantern cart or a .rom file.
@@ -428,6 +507,7 @@ function loadGame(file, io, opts = {}) {
     // A ROM carries its cart's source, which lets faults be shown with their line.
     /** @type {import('../host/report.js').SourceInfo} */
     const source = { file }
+    let meta = { ...(rom.meta ?? {}) }
     if (typeof rom.source === 'string' && rom.source !== '') {
       const parsed = parseCart(rom.source)
       if (parsed.ok) {
@@ -435,9 +515,10 @@ function loadGame(file, io, opts = {}) {
         source.text = rom.source
         source.codeStartLine = parsed.codeStartLine
         source.code = parsed.cart.code
+        meta = { ...parsed.cart.meta }
       }
     }
-    return { ok: true, kind: 'rom', rom, source, warnings: [], text: null }
+    return { ok: true, kind: 'rom', rom, source, warnings: [], text: null, meta }
   }
   const text = cartText(file, bytes)
   const built = buildCart(text)
@@ -454,6 +535,38 @@ function loadGame(file, io, opts = {}) {
     source: { file, text, codeStartLine: built.codeStartLine, code: built.cart.code },
     warnings: built.warnings ?? [],
     text,
+    meta: { ...built.cart.meta },
+  }
+}
+
+/**
+ * The input for run and profile: --keys, --input FILE or --demo (the cart's header).
+ * @returns {((tick: number) => [number, number]) | undefined}
+ */
+function chooseInput(o, io, game) {
+  const given = ['keys', 'input', 'demo'].filter((k) => o[k] !== undefined)
+  if (given.length > 1) {
+    throw new UsageError(`give the input one way only: --keys "…", --input FILE or --demo (got ${given.map((k) => '--' + k).join(' and ')})`)
+  }
+  let text
+  let where
+  if (o.input !== undefined) {
+    text = new TextDecoder().decode(readBytes(o.input, io))
+    where = o.input
+  } else if (o.keys !== undefined) {
+    text = o.keys
+    where = '--keys'
+  } else if (o.demo) {
+    text = game?.meta?.demo
+    where = 'the cart\'s demo: header'
+    if (typeof text !== 'string' || text.trim() === '') {
+      throw new Failure('--demo: this cart has no "demo:" line in its header (see docs/games/brief.md, "The cart header")')
+    }
+  } else return undefined
+  try {
+    return parseInputScript(text)
+  } catch (err) {
+    throw new UsageError(`${where}: ${err.message}`)
   }
 }
 
@@ -514,34 +627,32 @@ function commandRun(args, io) {
 
   const shots = new Set((o.shot ?? []).map((s) => wholeNumber('--shot', s, 0, MAX_TICKS)))
   const explicitTicks = o.ticks !== undefined
-  const ticks = explicitTicks ? wholeNumber('--ticks', o.ticks, 0, MAX_TICKS) : Math.max(60, ...shots)
+  let ticks = explicitTicks ? wholeNumber('--ticks', o.ticks, 0, MAX_TICKS) : Math.max(60, ...shots)
   if (o['shot-every'] !== undefined) {
     const every = wholeNumber('--shot-every', o['shot-every'], 1, MAX_TICKS)
     for (let t = every; t <= ticks; t += every) shots.add(t)
   }
-  const late = [...shots].filter((t) => t > ticks).sort((a, b) => a - b)
   const scale = o.scale === undefined ? 3 : wholeNumber('--scale', o.scale, 1, 16)
   const seed = o.seed === undefined ? undefined : wholeNumber('--seed', o.seed, -0x80000000, 0xffffffff)
   const outDir = o.out ?? 'out/shots'
 
-  if (o.keys !== undefined && o.input !== undefined) {
-    throw new UsageError('give the input either with --keys "…" or with --input FILE, not both')
-  }
-  let input
-  if (o.input !== undefined) {
-    const text = new TextDecoder().decode(readBytes(o.input, io))
+  let stripTicks = []
+  if (o.strip !== undefined) {
     try {
-      input = parseInputScript(text)
+      stripTicks = parseStrip(o.strip)
     } catch (err) {
-      throw new UsageError(`${o.input}: ${err.message}`)
-    }
-  } else if (o.keys !== undefined) {
-    try {
-      input = parseInputScript(o.keys)
-    } catch (err) {
-      throw new UsageError(`--keys: ${err.message}`)
+      throw new UsageError(`--strip: ${err.message}`)
     }
   }
+  const stripScale = o['strip-scale'] === undefined ? undefined : wholeNumber('--strip-scale', o['strip-scale'], 1, 4)
+  const textTicks = new Set((o.text ?? []).map((t) => wholeNumber('--text', t, 1, MAX_TICKS)))
+  const dumpTicks = new Set((o.dump ?? []).map((t) => wholeNumber('--dump', t, 1, MAX_TICKS)))
+  const watchEvery = o['watch-every'] === undefined ? 0 : wholeNumber('--watch-every', o['watch-every'], 1, MAX_TICKS)
+  if (watchEvery && !o.watch) throw new UsageError('--watch-every needs --watch to say which globals to print')
+  // Without --ticks, run long enough to reach everything that was asked for.
+  const lastWanted = Math.max(0, ...stripTicks, ...textTicks, ...dumpTicks)
+  if (!explicitTicks && lastWanted > ticks) ticks = lastWanted
+  const late = [...new Set([...shots, ...stripTicks, ...textTicks, ...dumpTicks])].filter((t) => t > ticks).sort((a, b) => a - b)
 
   // 07-interfaces §1: "The machine persists nothing itself: the host reads ram
   // 0x7190–0x71CF to save." --save is that host duty for the command line, so that a
@@ -560,6 +671,7 @@ function commandRun(args, io) {
   const game = loadGame(file, io, { quiet: o.quiet })
   if (!game.ok) return 1
   const { rom } = game
+  const input = chooseInput(o, io, game)
 
   let watches = []
   if (o.watch) {
@@ -579,6 +691,11 @@ function commandRun(args, io) {
   let lastCycles = 0
   let peakCycles = 0
   const wantedShots = new Set([...shots].filter((t) => t <= ticks))
+  const stripWanted = new Set(stripTicks.filter((t) => t <= ticks))
+  /** @type {{ tick: number, front: Uint8Array, palette: Uint8Array, lag: boolean }[]} */
+  const stripFrames = []
+  if (stripWanted.has(0)) stripFrames.push({ tick: 0, front: new Uint8Array(SCREEN_W * SCREEN_H), palette: undefined, lag: true })
+  let lastFrame = 0
   const saveShot = (machine, n) => {
     const target = path.join(outDir, `shot-${n}.png`)
     writeBytes(target, encodePNG(toRGBA(machine.front, machine.frontPalette), SCREEN_W, SCREEN_H, scale), io)
@@ -605,13 +722,21 @@ function commandRun(args, io) {
         const used = machine.cpu.cycles - lastCycles
         lastCycles = machine.cpu.cycles
         if (used > peakCycles) peakCycles = used
+        const frame = machine.ram[REG.FRAME] | (machine.ram[REG.FRAME + 1] << 8) | (machine.ram[REG.FRAME + 2] << 16)
+        const freshFrame = frame !== lastFrame
+        lastFrame = frame
         for (; seenTraces < machine.traceLog.length; seenTraces++) {
           traceTicks.push(tick)
           if (!o.quiet) {
             io.out((o['trace-ticks'] ? `[${tick}] ` : '') + machine.traceLog[seenTraces] + '\n')
           }
         }
-        if (wantedShots.has(tick + 1)) saveShot(machine, tick + 1)
+        const n = tick + 1
+        if (wantedShots.has(n)) saveShot(machine, n)
+        if (stripWanted.has(n)) stripFrames.push({ tick: n, front: machine.front, palette: machine.frontPalette, lag: !freshFrame })
+        if (textTicks.has(n)) io.out(`text @${n}:\n${indent(formatScreenText(screenText(machine.front)))}\n`)
+        if (dumpTicks.has(n)) io.out(`dump @${n}: ${screenDump(machine.front)}\n`)
+        if (watchEvery && n % watchEvery === 0 && !wantedShots.has(n)) io.out(`watch @${n}: ${watchLine(machine)}\n`)
       },
     })
   } catch (err) {
@@ -633,6 +758,17 @@ function commandRun(args, io) {
       line: report.cartLine || report.line || null,
       message: result.fault.message,
     }
+  }
+
+  const stripFiles = []
+  if (stripFrames.length) {
+    const sheets = renderStrip(stripFrames, { scale: stripScale, title: `${rom.meta?.title || file}  ticks ${o.strip}` })
+    const [from, to] = [stripFrames[0].tick, stripFrames[stripFrames.length - 1].tick]
+    sheets.forEach((sheet, i) => {
+      const target = path.join(outDir, `strip-${from}-${to}${i ? '-' + (i + 1) : ''}.png`)
+      writeBytes(target, encodePNG(sheet.rgba, sheet.width, sheet.height), io)
+      stripFiles.push(target)
+    })
   }
 
   let wavFile
@@ -663,6 +799,7 @@ function commandRun(args, io) {
     },
     shots: shotFiles,
   }
+  if (stripFiles.length) summary.strip = stripFiles
   if (wavFile !== undefined) summary.wav = wavFile
   if (watches.length) {
     summary.watch = Object.fromEntries(watches.map((w) => [w.expr, readWatch(machine.ram, w, rom.debug)]))
@@ -675,6 +812,71 @@ function commandRun(args, io) {
   }
   io.out(JSON.stringify(summary) + '\n')
   return result.fault ? 1 : 0
+}
+
+function commandProfile(args, io) {
+  const file = onePositional(args, 'a cart or ROM file', 'lantern profile <cart|rom>', 'profile')
+  const o = args.options
+  const ticks = o.ticks === undefined ? 600 : wholeNumber('--ticks', o.ticks, 1, MAX_TICKS)
+  const seed = o.seed === undefined ? undefined : wholeNumber('--seed', o.seed, -0x80000000, 0xffffffff)
+  const top = o.top === undefined ? 12 : wholeNumber('--top', o.top, 1, 1000)
+  const game = loadGame(file, io, { quiet: true })
+  if (!game.ok) return 1
+  const input = chooseInput(o, io, game)
+  let p
+  try {
+    p = profileCart(game.rom, { ticks, input, seed })
+  } catch (err) {
+    throw new Failure(`could not profile "${file}": ${err.message}`)
+  }
+  // Report lines of the cart file, as "check" does.
+  const offset = (game.source.codeStartLine ?? 1) - 1
+  const shifted = {
+    ...p,
+    functions: p.functions.map((f) => ({ ...f, line: f.line ? f.line + offset : 0 })),
+    lines: p.lines.map((l) => ({ ...l, line: l.line ? l.line + offset : 0 })),
+  }
+  if (o.json) {
+    const { cycles, presented, ...rest } = shifted
+    io.out(JSON.stringify({ cart: file, ...rest, cycles: Array.from(cycles) }) + '\n')
+  } else {
+    const text = game.source.text ?? null
+    io.out(formatProfile(shifted, { top, code: text ?? undefined, title: file, cartLines: true }))
+  }
+  if (p.fault) {
+    io.err(`lantern: the program stopped with a ${p.fault.name} fault on tick ${p.fault.tick}; run it with "lantern run" for the report\n`)
+    return 1
+  }
+  return 0
+}
+
+function commandSound(args, io) {
+  const file = onePositional(args, 'a cart or ROM file', 'lantern sound <cart|rom>', 'sound')
+  const o = args.options
+  const song = o.song === undefined ? undefined : wholeNumber('--song', o.song, 0, 7)
+  const pattern = o.pattern === undefined ? undefined : wholeNumber('--pattern', o.pattern, 0, 47)
+  // Only the sound data is needed, so a cart whose code does not compile still works.
+  const bytes = readBytes(file, io)
+  let audio
+  if (isRomBytes(bytes)) {
+    try {
+      audio = decodeRom(new Uint8Array(bytes)).audio
+    } catch (err) {
+      throw new Failure(`"${file}" is not a usable ROM: ${err.message}`)
+    }
+  } else {
+    const text = cartText(file, bytes)
+    const parsed = parseCart(text)
+    if (!parsed.ok) {
+      printDiagnostics(io, file, text, parsed.errors.map((e) => ({ ...e, stage: 'cart', code: 'E_CART' })))
+      return 1
+    }
+    audio = parsed.cart.audio
+  }
+  const analysis = analyseSound(audio)
+  if (o.json) io.out(JSON.stringify(analysis) + '\n')
+  else io.out(formatSound(analysis, { song, pattern }))
+  return 0
 }
 
 function commandDisasm(args, io) {
