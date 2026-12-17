@@ -209,17 +209,25 @@ test('run: screenshots, summary and exit code for hello.lantern', () => {
   assert.equal(r.code, 0)
   assert.equal(r.err, '')
   assert.equal(r.out.trimEnd().split('\n').length, 1, 'no traces, so the summary is the only line')
-  assert.deepEqual(summaryOf(r), {
-    cart: 'hello.lantern',
-    title: 'Hello Lantern',
-    ticks: 120,
-    frames: 120,
-    state: 'running',
-    fault: null,
-    traces: 0,
-    cpu: { avg: 0, peak: 0 },
-    shots: ['shots/shot-60.png', 'shots/shot-120.png'],
-  })
+  const summary = summaryOf(r)
+  assert.deepEqual(Object.keys(summary), ['cart', 'title', 'ticks', 'frames', 'state', 'fault', 'traces', 'cpu', 'shots'])
+  assert.deepEqual(
+    { ...summary, cpu: null },
+    {
+      cart: 'hello.lantern',
+      title: 'Hello Lantern',
+      ticks: 120,
+      frames: 120,
+      state: 'running',
+      fault: null,
+      traces: 0,
+      cpu: null,
+      shots: ['shots/shot-60.png', 'shots/shot-120.png'],
+    }
+  )
+  // a tiny program: well under a tenth of a percent of the budget, but not nothing
+  assert.ok(summary.cpu.avg > 0 && summary.cpu.avg < 0.1, JSON.stringify(summary.cpu))
+  assert.ok(summary.cpu.peak >= summary.cpu.avg && summary.cpu.peak < 0.1, JSON.stringify(summary.cpu))
   const png = decodePNG(new Uint8Array(read('shots/shot-120.png')))
   assert.equal(png.width, 192 * 3)
   assert.equal(png.height, 128 * 3)

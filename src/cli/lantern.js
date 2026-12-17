@@ -627,7 +627,7 @@ function commandRun(args, io) {
     )
   }
 
-  const percent = (cycles) => Math.round((cycles / CYCLES_PER_TICK) * 1000) / 10
+  const percent = (cycles) => Math.round((cycles / CYCLES_PER_TICK) * 10000) / 100
   /** @type {Record<string, unknown>} */
   const summary = {
     cart: file,
