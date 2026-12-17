@@ -37,10 +37,13 @@ const LONE_NOISE = new Set([...".,'`-:;_|!^~\"*+=/\\()[]{}<>"])
 
 /**
  * Find the text drawn with the built-in font on a frame. A character is recognised
- * when its 6 × 8 cell holds exactly the glyph's pixels in one colour (and the column to
- * its left holds none of that colour), so text drawn over other things is found as long
- * as nothing else of the same colour touches it. Spaces between words are inferred from
- * the gaps; text partly off screen is not found.
+ * when its 6 × 8 cell holds exactly the glyph's pixels in one colour and the column to
+ * its left holds none of that colour, so text drawn over other things is found as long
+ * as nothing else of the same colour touches it. A letter or digit whose left column is
+ * touched (a sprite of the text's colour passing behind it) still counts when it sits on
+ * the character grid of another letter or digit of that colour on the same row, within
+ * three cells.
+ * Spaces between words are inferred from the gaps; text partly off screen is not found.
  *
  * @param {Uint8Array} front 192 × 128 colour indices (`machine.front`)
  * @returns {TextLine[]} top to bottom, then left to right
@@ -50,6 +53,8 @@ export function screenText(front) {
   const used = new Set(front)
   /** @type {{ x: number, y: number, c: number, ch: string }[]} */
   const hits = []
+  /** Glyphs whose left column has pixels of their colour: kept only if they line up with text. */
+  const touched = []
   const rowBits = new Uint8Array(SCREEN_H)
   for (const c of used) {
     for (let y = 0; y + FONT_H <= SCREEN_H; y++) {
@@ -71,12 +76,26 @@ export function screenText(front) {
         if (x > 0) {
           let touches = false
           for (let row = 0; row < FONT_H && !touches; row++) if (front[(y + row) * SCREEN_W + x - 1] === c) touches = true
-          if (touches) continue
+          if (touches) {
+            touched.push({ x, y, c, ch })
+            continue
+          }
         }
         hits.push({ x, y, c, ch })
       }
     }
   }
+  // Only letters and digits are rescued, and only beside a letter or digit: punctuation
+  // glyphs are a few pixels and match bits of shapes far too easily.
+  const wordy = (ch) => /[A-Za-z0-9]/.test(ch)
+  const aligned = touched.filter(
+    (t) =>
+      wordy(t.ch) &&
+      hits.some(
+        (h) => h.y === t.y && h.c === t.c && wordy(h.ch) && Math.abs(h.x - t.x) % FONT_W === 0 && Math.abs(h.x - t.x) <= FONT_W * 4
+      )
+  )
+  hits.push(...aligned)
   hits.sort((a, b) => a.y - b.y || a.c - b.c || a.x - b.x)
 
   /** @type {TextLine[]} */

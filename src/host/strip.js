@@ -19,6 +19,19 @@ export const MAX_SHEET_WIDTH = 1600
  * @throws {Error} for a malformed specification
  */
 export function parseStrip(text) {
+  return parseStripRange(text).ticks
+}
+
+/**
+ * Parse a strip specification and keep the range as written: `to` is the TO that was
+ * asked for even when FROM + k × STEP never lands on it, so that a file named after the
+ * range can be found from the command line alone.
+ *
+ * @param {string} text
+ * @returns {{ from: number, to: number, step: number, ticks: number[] }}
+ * @throws {Error} for a malformed specification
+ */
+export function parseStripRange(text) {
   const m = /^\s*(\d+)\s*:\s*(\d+)\s*(?::\s*(\d+)\s*)?$/.exec(String(text))
   if (!m) throw new Error(`"${text}" is not a strip; write FROM:TO:STEP in ticks, for example 0:120:10`)
   const from = Number(m[1])
@@ -29,7 +42,7 @@ export function parseStrip(text) {
   const ticks = []
   for (let t = from; t <= to; t += step) ticks.push(t)
   if (ticks.length > 400) throw new Error(`the strip ${text} has ${ticks.length} frames; keep it under 400 (raise STEP)`)
-  return ticks
+  return { from, to, step, ticks }
 }
 
 /**

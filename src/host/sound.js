@@ -113,13 +113,21 @@ export function analyseSound(audio) {
   const warnings = []
   const used = new Set()
   for (const p of patterns) {
-    for (const r of p.rows) {
-      if (r.note >= 1 && r.note <= 96) {
-        used.add(r.inst)
-        if (r.vol === 0) warnings.push(`pattern ${p.n} row ${r.row}: ${noteName(r.note)} has volume 0, so it is silent`)
-        if (r.note < 13 && instruments[r.inst].wave !== 5) warnings.push(`pattern ${p.n} row ${r.row}: ${noteName(r.note)} (${noteFrequency(r.note).toFixed(0)} Hz) is very low; it will sound like a buzz`)
-        if (r.note > 84 && instruments[r.inst].wave !== 5) warnings.push(`pattern ${p.n} row ${r.row}: ${noteName(r.note)} (${noteFrequency(r.note).toFixed(0)} Hz) is very high and thin`)
-      }
+    const notes = p.rows.filter((r) => r.note >= 1 && r.note <= 96)
+    const mute = notes.filter((r) => r.vol === 0)
+    // One line per pattern, not per note: a pattern of nothing but volume-0 notes is
+    // usually deliberate (a chart or timing track that is data, not sound).
+    if (mute.length === 1) {
+      warnings.push(`pattern ${p.n} row ${mute[0].row}: ${noteName(mute[0].note)} has volume 0, so it is silent`)
+    } else if (mute.length > 1 && mute.length === notes.length) {
+      warnings.push(`pattern ${p.n} has volume 0 on all ${mute.length} of its notes, so it makes no sound (fine if it only holds data, such as a rhythm chart)`)
+    } else if (mute.length > 1) {
+      warnings.push(`pattern ${p.n} rows ${listRows(mute.map((r) => r.row))}: ${mute.length} notes have volume 0, so they are silent`)
+    }
+    for (const r of notes) {
+      used.add(r.inst)
+      if (r.note < 13 && instruments[r.inst].wave !== 5) warnings.push(`pattern ${p.n} row ${r.row}: ${noteName(r.note)} (${noteFrequency(r.note).toFixed(0)} Hz) is very low; it will sound like a buzz`)
+      if (r.note > 84 && instruments[r.inst].wave !== 5) warnings.push(`pattern ${p.n} row ${r.row}: ${noteName(r.note)} (${noteFrequency(r.note).toFixed(0)} Hz) is very high and thin`)
     }
   }
   for (const i of used) {
@@ -150,6 +158,12 @@ export function analyseSound(audio) {
     for (const clash of songClashes(s, patternByN, instruments).slice(0, 6)) warnings.push(clash)
   }
   return { instruments, patterns, songs, warnings }
+}
+
+/** Row numbers as a short list: "0, 4, 8 … 60 (16 rows)" when there are many. */
+function listRows(rows) {
+  if (rows.length <= 8) return rows.join(', ')
+  return `${rows.slice(0, 6).join(', ')} … ${rows[rows.length - 1]} (${rows.length} rows)`
 }
 
 /**

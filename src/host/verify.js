@@ -120,7 +120,12 @@ export function verifyCart(text, opts = {}) {
     )
   }
   if (first.peak > CYCLES_PER_TICK * 0.8) {
-    notes.push(`the busiest tick (${first.peakTick}) uses ${Math.round((first.peak / CYCLES_PER_TICK) * 100)}% of the cycle budget`)
+    const share = Math.round((first.peak / CYCLES_PER_TICK) * 100)
+    notes.push(
+      first.peakTick === 0
+        ? `the busiest tick (0, which runs init) uses ${share}% of the cycle budget; a long init only delays the first frame, so this is harmless`
+        : `the busiest tick (${first.peakTick}) uses ${share}% of the cycle budget`
+    )
   }
   if (first.posterFrame) {
     const { colours, share } = frameVariety(first.posterFrame)

@@ -22,7 +22,7 @@ import { excerpt, faultReport, formatListing } from '../host/report.js'
 import { resolveWatch, readWatch, formatWatch } from '../host/watch.js'
 import { starterCart, titleFromName } from '../host/starter.js'
 import { profileCart, formatProfile } from '../host/profile.js'
-import { parseStrip, renderStrip } from '../host/strip.js'
+import { parseStripRange, renderStrip } from '../host/strip.js'
 import { screenText, formatScreenText, screenDump } from '../host/screen.js'
 import { analyseSound, formatSound } from '../host/sound.js'
 import { verifyCart, formatVerify, VERIFY_TICKS } from '../host/verify.js'
@@ -663,9 +663,11 @@ function commandRun(args, io) {
   const outDir = o.out ?? 'out/shots'
 
   let stripTicks = []
+  let stripRange = null
   if (o.strip !== undefined) {
     try {
-      stripTicks = parseStrip(o.strip)
+      stripRange = parseStripRange(o.strip)
+      stripTicks = stripRange.ticks
     } catch (err) {
       throw new UsageError(`--strip: ${err.message}`)
     }
@@ -789,7 +791,9 @@ function commandRun(args, io) {
   const stripFiles = []
   if (stripFrames.length) {
     const sheets = renderStrip(stripFrames, { scale: stripScale, title: `${rom.meta?.title || file}  ticks ${o.strip}` })
-    const [from, to] = [stripFrames[0].tick, stripFrames[stripFrames.length - 1].tick]
+    // Named after the range asked for (as the help says), not the frames drawn: a script
+    // can then find the file from its own arguments when STEP does not land on TO.
+    const { from, to } = stripRange
     sheets.forEach((sheet, i) => {
       const target = path.join(outDir, `strip-${from}-${to}${i ? '-' + (i + 1) : ''}.png`)
       writeBytes(target, encodePNG(sheet.rgba, sheet.width, sheet.height), io)

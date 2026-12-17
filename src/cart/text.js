@@ -202,7 +202,8 @@ export function parseCart(text) {
       codeStartLine = section.first
       continue
     }
-    SECTION_PARSERS[name](contentLines(section), cart, new SectionProblems(problems, name))
+    const content = contentLines(section)
+    SECTION_PARSERS[name](content, cart, new SectionProblems(problems, name, content))
   }
 
   problems.finish()
@@ -233,14 +234,27 @@ class Problems {
   }
 }
 
-/** The view of Problems that one section's parser gets. */
+/**
+ * The view of Problems that one section's parser gets. An error on a line that has a
+ * ";" after its data gets a hint: in data sections a comment must be a line of its own,
+ * and a trailing one otherwise surfaces as a puzzling complaint about the data.
+ */
 class SectionProblems {
-  constructor(problems, section) {
+  /**
+   * @param {Problems} problems
+   * @param {string} section
+   * @param {[string, number, number][]} [content] the section's lines as contentLines gives them
+   */
+  constructor(problems, section, content = []) {
     this.problems = problems
     this.section = section
+    this.trailingComment = new Set(content.filter(([text]) => text.includes(';')).map(([, lineNo]) => lineNo))
   }
 
   error(line, message, col) {
+    if (this.trailingComment.has(line)) {
+      message += '. A ";" starts a comment only at the start of a line: move the comment to a line of its own'
+    }
     this.problems.error(line, this.section, message, col)
   }
 
@@ -917,7 +931,10 @@ function readPatternRow(text, lineNo, problems) {
   }
   const inst = instText.length === 1 ? hexValue(instText) : -1
   if (inst < 0) {
-    problems.error(lineNo, `the instrument must be one hex digit (0–f), found ${quote(instText)}`)
+    const decimalInstrument = /^1[0-5]$/.test(instText)
+      ? `; instrument ${instText} is written "${Number(instText).toString(16)}" here (a–f are 10–15, while the instruments section numbers them in decimal)`
+      : ''
+    problems.error(lineNo, `the instrument must be one hex digit (0–f), found ${quote(instText)}${decimalInstrument}`)
     ok = false
   }
   const vol = volText.length === 1 ? hexValue(volText) : -1
