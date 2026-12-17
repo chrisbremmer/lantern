@@ -75,18 +75,27 @@ function copySection(ram, base, size, src) {
   for (let i = 0; i < n; i++) ram[base + i] = src[i]
 }
 
-// Turning the bytes of a long string into text is the one thing a traced string costs
-// the host, and trace is charged only one cycle per 32 bytes, so it has to be a bulk
-// operation. The platform's decoders are the only ones there are: plain ASCII goes
-// through the UTF-8 decoder (ASCII is the same in both), anything else is widened to
-// 16-bit units and goes through the UTF-16 decoder (one character per byte, like
-// String.fromCharCode, and about twice as fast as calling that in chunks).
-const SHORT_STRING = 32
+// Turning the bytes of a string into text is the one thing a traced string costs the
+// host, and trace is charged only one cycle per 32 bytes, so it has to be a bulk
+// operation. Measured (Node 25, arm64), per call:
+//   - up to SHORT_STRING bytes: String.fromCharCode applied to a plain array of
+//     exactly that length (about 2 ns a byte; a loop of += is 8 ns a byte);
+//   - longer and plain ASCII: the UTF-8 decoder (85 ns, then 0.07 ns a byte);
+//   - longer with bytes above 0x7F: the same array up to LONG_STRING bytes, beyond
+//     that widened to 16-bit units for the UTF-16 decoder. Either way about 2 ns a
+//     byte: there is no faster way to make such a string (notes/issues/revisions-machine.md).
+const SHORT_STRING = 40
+const LONG_STRING = 256
 const HAS_DECODER = typeof TextDecoder === 'function'
 const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
 const asciiDecoder = HAS_DECODER ? new TextDecoder('utf-8') : null
 const wideDecoder = HAS_DECODER && LITTLE_ENDIAN ? new TextDecoder('utf-16le') : null
 const wideUnits = wideDecoder === null ? null : new Uint16Array(RAM_SIZE)
+/** charCodes[n] is a scratch array of n character codes, made when first needed. */
+const charCodes = []
+
+/** A wrapping memcpy of at most this many bytes is a byte loop: quicker than block moves. */
+const SMALL_COPY = 160
 
 function checkSection(rom, name, max) {
   const s = rom[name]
@@ -1454,20 +1463,21 @@ export class Machine {
   _bytesToString(start, end) {
     const ram = this.ram
     const n = end - start
-    if (n <= SHORT_STRING) {
-      let text = ''
-      for (let i = start; i < end; i++) text += String.fromCharCode(ram[i])
-      return text
+    if (n > SHORT_STRING) {
+      if (asciiDecoder !== null && this._isAscii(start, end)) return asciiDecoder.decode(ram.subarray(start, end))
+      if (n > LONG_STRING && wideDecoder !== null) {
+        wideUnits.set(ram.subarray(start, end))
+        return wideDecoder.decode(wideUnits.subarray(0, n))
+      }
     }
-    if (asciiDecoder !== null && this._isAscii(start, end)) return asciiDecoder.decode(ram.subarray(start, end))
-    if (wideDecoder !== null) {
-      wideUnits.set(ram.subarray(start, end))
-      return wideDecoder.decode(wideUnits.subarray(0, n))
-    }
-    // No decoder on this host: in chunks, to stay inside argument-count limits.
     let text = ''
-    for (let i = start; i < end; i += 4096) {
-      text += String.fromCharCode.apply(null, ram.subarray(i, Math.min(end, i + 4096)))
+    for (let i = start; i < end; i += LONG_STRING) {
+      const count = end - i < LONG_STRING ? end - i : LONG_STRING
+      let codes = charCodes[count]
+      if (codes === undefined) codes = charCodes[count] = new Array(count).fill(0)
+      for (let k = 0; k < count; k++) codes[k] = ram[i + k]
+      const part = String.fromCharCode.apply(null, codes)
+      text = i === start ? part : text + part
     }
     return text
   }
@@ -1493,8 +1503,20 @@ export class Machine {
       ram.copyWithin(dst, src, src + n)
       return
     }
-    // A range wraps past the top of memory: go through a temporary buffer, each side
-    // in at most two block moves (a byte loop here cost 9 s per tick in a tight loop).
+    // A range wraps past the top of memory. A few bytes go by hand (the block moves
+    // below cost 120 ns whatever they move, more than a short copy is charged for),
+    // in the direction that reads every byte before it is overwritten ...
+    if (n <= SMALL_COPY) {
+      const ahead = (dst - src) & 0xffff // how far the destination is past the source
+      if (ahead >= n) {
+        for (let i = 0; i < n; i++) ram[(dst + i) & 0xffff] = ram[(src + i) & 0xffff]
+      } else if (ahead !== 0) {
+        for (let i = n - 1; i >= 0; i--) ram[(dst + i) & 0xffff] = ram[(src + i) & 0xffff]
+      }
+      return
+    }
+    // ... and many go through a temporary buffer, each side in at most two block moves
+    // (a byte loop for these cost 9 s per tick in a tight loop).
     if (this._scratch === null) this._scratch = new Uint8Array(RAM_SIZE)
     const tmp = this._scratch
     const srcHead = Math.min(n, RAM_SIZE - src)

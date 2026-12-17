@@ -11,7 +11,9 @@
 // shape is cut down to the clip rectangle *before* any loop runs, and the loops visit
 // only rows, columns, cells or steps that hold at least one pixel inside it. fill and
 // disc are charged for 32 pixels per cycle, which rules out touching their pixels one
-// at a time: they are written as blocks, several bytes per store.
+// at a time: the screen is written a word at a time. A row of VRAM is 24 32-bit words
+// of eight pixels each; read little-endian, pixel x is bits 4·(x & 7) … 4·(x & 7) + 3
+// of word x >> 3, and a run of pixels is a mask over one or more of those words.
 
 import {
   SCREEN_W,
@@ -45,35 +47,59 @@ const COST_PER_CELL = 32 // sprite and tiles: each visible cell
 const COST_PER_CHAR = 16 // print: each character
 const AREA_SHIFT = 5 // fill and disc: one cycle per 32 pixels
 
-/**
- * A disc whose visible part is taller than wide and at most this many columns wide is
- * drawn column by column instead of row by row (see disc()).
- */
-const NARROW = 24
-
-/** Blocks of fewer rows than this are written row by row, taller ones column by column. */
+/** Blocks of fewer rows than this are written row by row, taller ones a word column at a time. */
 const BLOCK_ROWS = 4
+const ALL = -1 // the mask of all eight pixels of a word
+const ROW_WORDS = VRAM_STRIDE >> 2
+const VRAM_WORD = MEM.VRAM >> 2
+
+// Masks are worked out for little-endian words; a big-endian host sees the same four
+// bytes in the opposite order, so there every mask has its bytes swapped before use.
+// (The ink needs no swap: it is the same in every nibble.)
+const BIG_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 0
+
+/** A little-endian pixel mask as this host's Uint32Array needs it. */
+function hostMask(mask) {
+  if (!BIG_ENDIAN) return mask
+  return ((mask & 0xff) << 24) | ((mask & 0xff00) << 8) | ((mask >> 8) & 0xff00) | ((mask >> 24) & 0xff)
+}
 
 /** Clamp a coordinate argument to the signed 16-bit range (02-graphics.md §1). */
 function coord(v) {
   return v < COORD_MIN ? COORD_MIN : v > COORD_MAX ? COORD_MAX : v | 0
 }
 
-/** Largest integer h with h*h <= v, for 0 <= v < 2^31. */
+/** isqrt() of 0 … 4095, which covers every disc and ring of radius 63 or less. */
+const SMALL_ROOTS = new Uint8Array(4096)
+for (let v = 0, h = 0; v < SMALL_ROOTS.length; v++) {
+  if ((h + 1) * (h + 1) <= v) h++
+  SMALL_ROOTS[v] = h
+}
+
+/**
+ * Largest integer h with h*h <= v, for 0 <= v < 2^31.
+ *
+ * The hardware root of an integer this small, rounded down, is already the answer; the
+ * two corrections (which never branch) only guard against a host whose Math.sqrt is
+ * off by a unit in the last place.
+ */
 function isqrt(v) {
-  let h = Math.floor(Math.sqrt(v))
-  while (h * h > v) h--
-  while ((h + 1) * (h + 1) <= v) h++
+  if (v < 4096) return SMALL_ROOTS[v]
+  let h = Math.sqrt(v) | 0
+  h -= (h * h > v) | 0
+  h += ((h + 1) * (h + 1) <= v) | 0
   return h
 }
 
 // A disc is walked one row (or column) at a time, and the half-width of the next row is
 // nearly always within a step or two of the last one. These three follow it with a few
 // multiplications and fall back to a square root when it jumps (the flat top and bottom
-// of a large disc). `rem` is r² + r − d² for the new row; all return isqrt(rem).
+// of a large disc); small discs just look it up. `rem` is r² + r − d² for the new row;
+// all return isqrt(rem).
 
 /** isqrt(rem), given h <= isqrt(rem). */
 function widen(h, rem) {
+  if (rem < 4096) return SMALL_ROOTS[rem]
   let n = h + 1
   if (n * n > rem) return h
   n++
@@ -85,6 +111,7 @@ function widen(h, rem) {
 
 /** isqrt(rem), given h >= isqrt(rem). */
 function narrow(h, rem) {
+  if (rem < 4096) return SMALL_ROOTS[rem]
   if (h * h <= rem) return h
   h--
   if (h * h <= rem) return h
@@ -108,8 +135,11 @@ export class Gpu {
      * @type {number}
      */
     this.cost = 0
-    // The same bytes, for writing four or two screen bytes in one store.
-    this._view = new DataView(ram.buffer, ram.byteOffset, ram.byteLength)
+    if (ram.byteOffset % 4 !== 0 || ram.byteLength % 4 !== 0 || MEM.VRAM % 4 !== 0) {
+      throw new Error('Gpu: the RAM must start and end on a 4-byte boundary of its buffer; pass a whole Uint8Array, not an odd slice of one')
+    }
+    // The same bytes as 32-bit words, for writing eight pixels in one store.
+    this._words = new Uint32Array(ram.buffer, ram.byteOffset, ram.byteLength >> 2)
     // Latched per call by _latch(): camera, and the clip rectangle ∩ screen as
     // [x0, x1) × [y0, y1) in screen space.
     this._camX = 0
@@ -162,35 +192,23 @@ export class Gpu {
   }
 
   // The writers below take pixels that are already inside the clip rectangle; they do
-  // no clipping of their own. Empty ranges (xa > xb, ya > yb) write nothing.
+  // no clipping of their own. `fill` is the ink in all eight pixels of a word.
 
-  /** Screen pixels xa…xb (inclusive) of row sy. */
-  _hrun(xa, xb, sy, ink) {
-    if (xa > xb) return
-    const ram = this.ram
-    let a = MEM.VRAM + sy * VRAM_STRIDE + (xa >> 1)
-    if (xa & 1) {
-      ram[a] = (ram[a] & 0x0f) | (ink << 4)
-      if (xa === xb) return
-      xa++
-      a++
+  /** Screen pixels x0…x1 (inclusive, x0 <= x1) of row sy. */
+  _span(x0, x1, sy, fill) {
+    const words = this._words
+    const row = VRAM_WORD + sy * ROW_WORDS
+    let i = row + (x0 >> 3)
+    const last = row + (x1 >> 3)
+    let mask = ALL << ((x0 & 7) << 2) // pixels x0 & 7 … 7 of the first word
+    if (i !== last) {
+      mask = hostMask(mask)
+      words[i] = (words[i] & ~mask) | (fill & mask)
+      for (i++; i < last; i++) words[i] = fill
+      mask = ALL
     }
-    const pixels = xb - xa + 1
-    const bytes = pixels >> 1
-    if (bytes !== 0) {
-      const fill = Math.imul(ink, 0x11111111)
-      if (bytes >= 4) {
-        const view = this._view
-        for (let k = bytes >> 2; k > 0; k--, a += 4) view.setUint32(a, fill, true)
-      }
-      if (bytes & 2) {
-        ram[a] = fill
-        ram[a + 1] = fill
-        a += 2
-      }
-      if (bytes & 1) ram[a++] = fill
-    }
-    if (pixels & 1) ram[a] = (ram[a] & 0xf0) | ink
+    mask = hostMask(mask & ~(-16 << ((x1 & 7) << 2))) // pixels 0 … x1 & 7 of the last word
+    words[last] = (words[last] & ~mask) | (fill & mask)
   }
 
   /** Screen pixels ya…yb (inclusive) of column sx. */
@@ -204,72 +222,49 @@ export class Gpu {
   }
 
   /**
-   * Two neighbouring columns that share a screen byte: rows ya…yb of the even column
-   * sx and rows yc…yd of column sx + 1. Rows that hold both pixels take one store.
+   * The pixels `mask` of one word in each row, from word index `i` down the screen to
+   * (not including) index `end`.
    */
-  _vpair(sx, ya, yb, yc, yd, ink) {
-    const top = ya > yc ? ya : yc
-    const bottom = yb < yd ? yb : yd
-    if (top > bottom) {
-      this._vrun(sx, ya, yb, ink)
-      this._vrun(sx + 1, yc, yd, ink)
+  _column(i, end, mask, fill) {
+    const words = this._words
+    if (mask === ALL) {
+      for (; i < end; i += ROW_WORDS) words[i] = fill
       return
     }
-    const ram = this.ram
-    const both = ink * 0x11
-    let a = MEM.VRAM + top * VRAM_STRIDE + (sx >> 1)
-    for (let sy = top; sy <= bottom; sy++, a += VRAM_STRIDE) ram[a] = both
-    if (ya < top) this._vrun(sx, ya, top - 1, ink)
-    if (yb > bottom) this._vrun(sx, bottom + 1, yb, ink)
-    if (yc < top) this._vrun(sx + 1, yc, top - 1, ink)
-    if (yd > bottom) this._vrun(sx + 1, bottom + 1, yd, ink)
+    mask = hostMask(mask)
+    const bits = fill & mask
+    const keep = ~mask
+    for (; i < end; i += ROW_WORDS) words[i] = (words[i] & keep) | bits
   }
 
   /**
-   * The rectangle of screen pixels xa…xb × ya…yb (inclusive).
+   * The rectangle of screen pixels xa…xb × ya…yb (inclusive, not empty).
    *
-   * A tall block is written one byte column at a time — the ragged left and right
-   * pixel columns first, then the whole bytes between them four, two or one per store
-   * — because a loop over rows with a loop over bytes inside costs more per row than a
-   * narrow row is charged for.
+   * A block of some height is written one word column at a time: going down a column
+   * the mask stays the same, so a row costs one store, where going along rows would
+   * cost a loop set-up for every row — more than a narrow row is charged for.
    */
-  _block(xa, xb, ya, yb, ink) {
-    if (xa > xb) return
-    const rows = yb - ya + 1
-    if (rows < BLOCK_ROWS) {
-      for (let sy = ya; sy <= yb; sy++) this._hrun(xa, xb, sy, ink)
+  _block(xa, xb, ya, yb, fill) {
+    if (xa === 0 && xb === SCREEN_W - 1) {
+      // whole rows: one run of memory
+      this.ram.fill(fill & 0xff, MEM.VRAM + ya * VRAM_STRIDE, MEM.VRAM + (yb + 1) * VRAM_STRIDE)
       return
     }
-    const ram = this.ram
-    const top = MEM.VRAM + ya * VRAM_STRIDE
-    const height = rows * VRAM_STRIDE
-    if (xa & 1) {
-      const bits = ink << 4
-      for (let a = top + (xa >> 1), end = a + height; a < end; a += VRAM_STRIDE) ram[a] = (ram[a] & 0x0f) | bits
-      xa++
-    }
-    if (xa <= xb && !(xb & 1)) {
-      for (let a = top + (xb >> 1), end = a + height; a < end; a += VRAM_STRIDE) ram[a] = (ram[a] & 0xf0) | ink
-      xb--
-    }
-    if (xa > xb) return
-    let column = top + (xa >> 1)
-    const bytes = (xb - xa + 1) >> 1
-    const fill = Math.imul(ink, 0x11111111)
-    if (bytes === VRAM_STRIDE) {
-      ram.fill(fill & 0xff, column, column + height) // whole rows: one run of memory
+    if (yb - ya + 1 < BLOCK_ROWS) {
+      for (let sy = ya; sy <= yb; sy++) this._span(xa, xb, sy, fill)
       return
     }
-    const view = this._view
-    for (let k = bytes >> 2; k > 0; k--, column += 4) {
-      for (let a = column, end = a + height; a < end; a += VRAM_STRIDE) view.setUint32(a, fill, true)
-    }
-    if (bytes & 2) {
-      for (let a = column, end = a + height; a < end; a += VRAM_STRIDE) view.setUint16(a, fill & 0xffff, true)
-      column += 2
-    }
-    if (bytes & 1) {
-      for (let a = column, end = a + height; a < end; a += VRAM_STRIDE) ram[a] = fill
+    const first = xa >> 3
+    const last = xb >> 3
+    const top = VRAM_WORD + ya * ROW_WORDS
+    const bottom = VRAM_WORD + (yb + 1) * ROW_WORDS
+    const head = ALL << ((xa & 7) << 2)
+    const tail = ~(-16 << ((xb & 7) << 2))
+    for (let w = first; w <= last; w++) {
+      let mask = ALL
+      if (w === first) mask &= head
+      if (w === last) mask &= tail
+      this._column(top + w, bottom + w, mask, fill)
     }
   }
 
@@ -448,13 +443,14 @@ export class Gpu {
     const left = xa > cx0 ? xa : cx0
     const right = xb < cx1 ? xb : cx1 - 1
     if (left <= right) {
+      const fill = Math.imul(ink, 0x11111111)
       if (ya >= cy0 && ya < cy1) {
         pixels += right - left + 1
-        this._hrun(left, right, ya, ink)
+        this._span(left, right, ya, fill)
       }
       if (yb > ya && yb >= cy0 && yb < cy1) {
         pixels += right - left + 1
-        this._hrun(left, right, yb, ink)
+        this._span(left, right, yb, fill)
       }
     }
     // Left and right edges: the visible rows strictly between top and bottom.
@@ -493,7 +489,7 @@ export class Gpu {
     if (yb >= this._cy1) yb = this._cy1 - 1
     if (xa > xb || ya > yb) return
     this.cost = ((xb - xa + 1) * (yb - ya + 1)) >> AREA_SHIFT
-    this._block(xa, xb, ya, yb, this._ink(c))
+    this._block(xa, xb, ya, yb, Math.imul(this._ink(c), 0x11111111))
   }
 
   /**
@@ -519,14 +515,23 @@ export class Gpu {
     const cx1 = this._cx1
     const cy1 = this._cy1
     if (cx0 >= cx1 || cy0 >= cy1) return
-    if (mx + r < cx0 || mx - r >= cx1 || my + r < cy0 || my - r >= cy1) return
+    // The clip rectangle seen from the centre: its nearest and farthest pixel.
+    const nx = mx < cx0 ? cx0 - mx : mx >= cx1 ? mx - cx1 + 1 : 0
+    const ny = my < cy0 ? cy0 - my : my >= cy1 ? my - cy1 + 1 : 0
+    const limit = r * r + r
+    if (nx * nx + ny * ny > limit) return // wholly outside the disc
+    const fx = mx - cx0 > cx1 - 1 - mx ? mx - cx0 : cx1 - 1 - mx
+    const fy = my - cy0 > cy1 - 1 - my ? my - cy0 : cy1 - 1 - my
+    // Wholly inside it, neighbours and all: no outline in sight. (Between these two
+    // tests the rectangle holds a pixel of the disc and a pixel that is not interior,
+    // so somewhere between them it holds a pixel of the outline.)
+    if ((fx + 1) * (fx + 1) + fy * fy <= limit && fx * fx + (fy + 1) * (fy + 1) <= limit) return
     const ink = this._ink(c)
     if (r === 0) {
       this.cost = 1
       this._put(mx, my, ink)
       return
     }
-    const limit = r * r + r
     const first = cy0 - my // the clip rows, as distances from the centre row
     const last = cy1 - 1 - my
     this.cost =
@@ -579,6 +584,7 @@ export class Gpu {
     const cx0 = this._cx0
     const cx1 = this._cx1
     const ram = this.ram
+    const fill = Math.imul(ink, 0x11111111)
     let pixels = 0
     let d = d0
     let k = d < 0 ? -d : d
@@ -596,7 +602,7 @@ export class Gpu {
         ram[a] = xa & 1 ? (ram[a] & 0x0f) | (ink << 4) : (ram[a] & 0xf0) | ink
       } else if (xa < xb) {
         pixels += xb - xa + 1
-        this._hrun(xa, xb, my + d, ink)
+        this._span(xa, xb, my + d, fill)
       }
       if (d === d1) return pixels
       d++
@@ -622,12 +628,11 @@ export class Gpu {
    * nothing, and written without a loop turn per pixel:
    *  - the bounding box of the visible part is worked out first (two square roots at
    *    most), so every row and column that is walked holds at least one pixel;
-   *  - the rows whose chord covers every visible column are one rectangle, written as
-   *    a block;
-   *  - the remaining rows are followed chord by chord. When the visible part is tall
-   *    and narrow (the side of a large disc in a slim clip rectangle) rows would mean
-   *    a loop turn for every pixel or two, so it is walked by columns instead, two
-   *    columns to a byte.
+   *  - a wide part is walked by rows: the rows whose chord covers every visible column
+   *    are one rectangle, written as a block, the others a masked run each;
+   *  - a tall or narrow part (the side of a large disc in a slim clip rectangle) would
+   *    be a loop turn for every pixel or two that way, so it is walked by columns
+   *    instead, eight to a word (see _chords()).
    */
   disc(x, y, r, c) {
     this._latch()
@@ -645,6 +650,10 @@ export class Gpu {
     if (ya < this._cy0) ya = this._cy0
     if (yb >= this._cy1) yb = this._cy1 - 1
     if (xa > xb || ya > yb) return
+    if (r === 0) {
+      this._put(mx, my, this._ink(c)) // one pixel: no charge
+      return
+    }
     const limit = r * r + r
     // The visible pixel nearest the centre is nx columns and ny rows away from it.
     const nx = mx < xa ? xa - mx : mx > xb ? mx - xb : 0
@@ -661,81 +670,118 @@ export class Gpu {
       if (xa < mx - reach) xa = mx - reach
       if (xb > mx + reach) xb = mx + reach
     }
-    const ink = this._ink(c)
+    const fill = Math.imul(this._ink(c), 0x11111111)
     const w = xb - xa + 1
     const h = yb - ya + 1
+    const firstWord = xa >> 3
+    const lastWord = xb >> 3
+    const words = lastWord - firstWord + 1
     let pixels = 0
 
-    if (h <= w || w > NARROW) {
-      // Row by row. Rows within `reach` of the centre row cover xa…xb entirely.
+    // Rows within `reach` of the centre row cover xa…xb entirely: one block.
+    let bandTop = 1
+    let bandBottom = 0
+    if (words > 2) {
       const fx = mx - xa > xb - mx ? mx - xa : xb - mx
-      let fullTop = 1
-      let fullBottom = 0
       if (fx * fx <= limit) {
         const reach = isqrt(limit - fx * fx)
-        fullTop = ya > my - reach ? ya : my - reach
-        fullBottom = yb < my + reach ? yb : my + reach
-        if (fullTop <= fullBottom) {
-          pixels += w * (fullBottom - fullTop + 1)
-          this._block(xa, xb, fullTop, fullBottom, ink)
+        bandTop = ya > my - reach ? ya : my - reach
+        bandBottom = yb < my + reach ? yb : my + reach
+      }
+    }
+    // By columns unless the part is wide and low or mostly that block; measured, not
+    // derived (scripts/bench.js, the disc rows of the worst-case table).
+    const byColumns = words > 2 ? h * 3 > w && (bandBottom - bandTop + 1) * 2 < h : h * 2 > w * 3
+
+    if (byColumns) {
+      for (let word = firstWord; word <= lastWord; word++) {
+        const lo = word === firstWord ? xa : word << 3
+        const hi = word === lastWord ? xb : (word << 3) + 7
+        // Left of the centre column and on it, then right of it: on each side the
+        // chords get longer toward the centre.
+        if (lo <= mx) pixels += this._chords(lo, hi < mx ? hi : mx, 1, mx, my, ya, yb, limit, fill)
+        if (hi > mx) pixels += this._chords(hi, lo > mx ? lo : mx + 1, -1, mx, my, ya, yb, limit, fill)
+      }
+    } else if (words <= 2) {
+      // Every row is a mask over the same one or two words: no loop along the row.
+      // p0…p1 are the row's pixels counted from the first word's first pixel, 0…15.
+      const store = this._words
+      const two = words === 2
+      const left = firstWord << 3
+      let i = VRAM_WORD + ya * ROW_WORDS + firstWord
+      let half = isqrt(limit - (ya - my) * (ya - my))
+      for (let sy = ya; sy <= yb; sy++, i += ROW_WORDS) {
+        const d = sy - my
+        half = follow(half, limit - d * d)
+        const p0 = (mx - half > xa ? mx - half : xa) - left
+        const p1 = (mx + half < xb ? mx + half : xb) - left
+        pixels += p1 - p0 + 1
+        let mask = hostMask((p0 < 8 ? ALL << (p0 << 2) : 0) & (p1 < 7 ? ~(-16 << (p1 << 2)) : ALL))
+        store[i] = (store[i] & ~mask) | (fill & mask)
+        if (two) {
+          mask = hostMask((p0 > 8 ? ALL << ((p0 - 8) << 2) : ALL) & (p1 >= 8 ? ~(-16 << ((p1 - 8) << 2)) : 0))
+          store[i + 1] = (store[i + 1] & ~mask) | (fill & mask)
         }
       }
-      const banded = fullTop <= fullBottom
-      let half = 0
+    } else {
+      const banded = bandTop <= bandBottom
+      if (banded) {
+        pixels += w * (bandBottom - bandTop + 1)
+        this._block(xa, xb, bandTop, bandBottom, fill)
+      }
+      let half = isqrt(limit - (ya - my) * (ya - my))
       for (let sy = ya; sy <= yb; sy++) {
-        if (banded && sy === fullTop) {
-          sy = fullBottom
+        if (banded && sy === bandTop) {
+          sy = bandBottom
           continue
         }
         const d = sy - my
         half = follow(half, limit - d * d)
         const x0 = mx - half > xa ? mx - half : xa
         const x1 = mx + half < xb ? mx + half : xb
-        if (x0 > x1) continue
         pixels += x1 - x0 + 1
-        this._hrun(x0, x1, sy, ink)
-      }
-    } else {
-      // Column by column: the same with the axes exchanged.
-      const fy = my - ya > yb - my ? my - ya : yb - my
-      let fullLeft = 1
-      let fullRight = 0
-      if (fy * fy <= limit) {
-        const reach = isqrt(limit - fy * fy)
-        fullLeft = xa > mx - reach ? xa : mx - reach
-        fullRight = xb < mx + reach ? xb : mx + reach
-        if (fullLeft <= fullRight) {
-          pixels += h * (fullRight - fullLeft + 1)
-          this._block(fullLeft, fullRight, ya, yb, ink)
-        }
-      }
-      const banded = fullLeft <= fullRight
-      let half = 0
-      for (let sx = xa; sx <= xb; sx++) {
-        if (banded && sx === fullLeft) {
-          sx = fullRight
-          continue
-        }
-        const d = sx - mx
-        half = follow(half, limit - d * d)
-        const y0 = my - half > ya ? my - half : ya
-        const y1 = my + half < yb ? my + half : yb
-        if (y0 > y1) continue
-        pixels += y1 - y0 + 1
-        if ((sx & 1) === 0 && sx < xb && !(banded && sx + 1 === fullLeft)) {
-          // The next column lives in the same byte: write the two together.
-          sx++
-          half = follow(half, limit - (d + 1) * (d + 1))
-          const y2 = my - half > ya ? my - half : ya
-          const y3 = my + half < yb ? my + half : yb
-          if (y2 <= y3) pixels += y3 - y2 + 1
-          this._vpair(sx - 1, y0, y1, y2, y3, ink)
-        } else {
-          this._vrun(sx, y0, y1, ink)
-        }
+        this._span(x0, x1, sy, fill)
       }
     }
     this.cost = pixels >> AREA_SHIFT
+  }
+
+  /**
+   * The disc's columns `from` … `to` (stepping by `step`), which lie in one VRAM word,
+   * on one side of the centre column, `from` the farthest from it. Rows ya…yb only.
+   * Returns the number of pixels.
+   *
+   * Every column's chord is centred on row my, and they get longer toward the centre,
+   * so each column adds rows above and below the ones before it. On the first column's
+   * rows all the columns are lit; on the rows the second adds, all but the first; and
+   * so on. Each of those is one mask written straight down the word column, so the
+   * whole word costs a store per row however many of its eight pixels are lit.
+   */
+  _chords(from, to, step, mx, my, ya, yb, limit, fill) {
+    const lo = from < to ? from : to
+    const hi = from < to ? to : from
+    let mask = (ALL << ((lo & 7) << 2)) & ~(-16 << ((hi & 7) << 2))
+    const base = VRAM_WORD + (from >> 3)
+    let d = from - mx
+    let half = isqrt(limit - d * d)
+    let top = my - half > ya ? my - half : ya
+    let bottom = my + half < yb ? my + half : yb
+    let pixels = bottom - top + 1
+    this._column(base + top * ROW_WORDS, base + (bottom + 1) * ROW_WORDS, mask, fill)
+    for (let sx = from; sx !== to; ) {
+      mask &= ~(15 << ((sx & 7) << 2)) // the column just done is dark on the rows to come
+      sx += step
+      d = sx - mx
+      half = widen(half, limit - d * d)
+      const t = my - half > ya ? my - half : ya
+      const b = my + half < yb ? my + half : yb
+      pixels += b - t + 1
+      if (t < top) this._column(base + t * ROW_WORDS, base + top * ROW_WORDS, mask, fill)
+      if (b > bottom) this._column(base + (bottom + 1) * ROW_WORDS, base + (b + 1) * ROW_WORDS, mask, fill)
+      top = t
+      bottom = b
+    }
+    return pixels
   }
 
   // ------------------------------------------------------------------ sprites
