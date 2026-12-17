@@ -15,6 +15,8 @@ export const CART_SIDE = 14
 /** The narrowest and widest gap between cartridges. */
 export const GAP_MIN = 24
 export const GAP_MAX = 48
+/** The widest gap on a shelf of several rows, which spreads to both edges of the page. */
+export const GAP_FULL_MAX = 96
 
 /** A poster is never smaller than 1× or larger than this many CSS pixels per console pixel. */
 export const SCALE_MAX = 2
@@ -81,7 +83,10 @@ export function shelfLayout({ width, dpr = 1, cards = 1 }) {
   const cardWidth = cardWidthAt(scale)
   const columns = Math.max(1, columnsAt(scale))
   const spare = room - columns * cardWidth
-  const gap = columns > 1 ? Math.max(GAP_MIN, Math.min(GAP_MAX, Math.floor(spare / (columns - 1)))) : GAP_MIN
+  // A shelf of several rows lines up with both edges of the page; a single short row
+  // keeps its cartridges together at the left.
+  const widest = cards > columns ? GAP_FULL_MAX : GAP_MAX
+  const gap = columns > 1 ? Math.max(GAP_MIN, Math.min(widest, Math.floor(spare / (columns - 1)))) : GAP_MIN
   return {
     scale,
     posterW: Math.round(POSTER_W * scale),

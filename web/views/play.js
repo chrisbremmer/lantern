@@ -452,7 +452,11 @@ export function mount(el, ctx) {
     if (mode === 'running') {
       if (inGame || atRest) focusScreen()
     } else if (inGame) {
-      overlay.querySelector('button, a[href]')?.focus({ preventScroll: true })
+      // An overlay without a control (the loading cover) keeps the keyboard on the
+      // screen, so that it is still "in the game" when the next overlay arrives.
+      const target = overlay.querySelector('button, a[href]')
+      if (target) target.focus({ preventScroll: true })
+      else focusScreen()
     }
   }
 

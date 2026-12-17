@@ -44,8 +44,15 @@ async function tidy(page, what) {
       const c = el.closest('.library-cart').getBoundingClientRect()
       return r.width > 0 && (r.left < c.left - 1 || r.right > c.right + 1)
     }).length
-    return { sw: view.scrollWidth, cw: view.clientWidth, dw: document.documentElement.scrollWidth, vw: innerWidth, overlaps, clipped, outside }
+    // A shelf of several rows reaches the right edge of the heading above it.
+    const columns = Number(getComputedStyle(document.querySelector('.library-shelf')).getPropertyValue('--shelf-columns')) || 1
+    const rows = rects.length > columns && columns > 1
+    const rightmost = Math.max(...rects.map((r) => r.right))
+    const edge = document.querySelector('.library-shelf__head').getBoundingClientRect().right
+    const ragged = rows ? Math.round(edge - rightmost) : 0
+    return { sw: view.scrollWidth, cw: view.clientWidth, dw: document.documentElement.scrollWidth, vw: innerWidth, overlaps, clipped, outside, ragged }
   })
+  check(m.ragged >= 0 && m.ragged <= 3, `${what}: a shelf of several rows lines up with the heading's right edge (${m.ragged} px short)`)
   check(m.sw <= m.cw && m.dw <= m.vw, `${what}: no sideways scrolling (${m.sw} in ${m.cw})`)
   equal(m.overlaps, 0, `${what}: cartridges that overlap`)
   equal(m.clipped, [], `${what}: text cut off inside a cartridge`)

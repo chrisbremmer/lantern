@@ -1,7 +1,7 @@
 // The shelf's layout arithmetic and the wording on cards.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { shelfLayout, posterScales, shelfCount, byline, brokenCard, faultNote, CART_SIDE, GAP_MIN, GAP_MAX, POSTER_W } from '../../../../web/views/library/shelf.js'
+import { shelfLayout, posterScales, shelfCount, byline, brokenCard, faultNote, CART_SIDE, GAP_MIN, GAP_MAX, GAP_FULL_MAX, POSTER_W } from '../../../../web/views/library/shelf.js'
 
 test('poster scales are whole numbers of device pixels between 1x and 2x', () => {
   assert.deepEqual(posterScales(1), [1, 2])
@@ -31,8 +31,8 @@ test('a desktop shelf: big cartridges for a small library, three or more in a ro
   const many = shelfLayout({ width: 1072, dpr: 1, cards: 18 })
   assert.equal(many.scale, 1)
   assert.equal(many.columns, 4)
-  assert.ok(many.gap >= GAP_MIN && many.gap <= GAP_MAX)
-  assert.ok(many.columns * many.cardWidth + (many.columns - 1) * many.gap <= 1072, 'the row fits')
+  assert.ok(many.gap >= GAP_MIN && many.gap <= GAP_FULL_MAX)
+  assert.equal(many.columns * many.cardWidth + (many.columns - 1) * many.gap, 1072, 'a shelf of several rows reaches both edges')
 
   const retina = shelfLayout({ width: 1072, dpr: 2, cards: 18 })
   assert.equal(retina.scale, 1.5)
@@ -60,7 +60,7 @@ test('the layout never divides by zero or returns nonsense', () => {
         assert.ok(layout.columns >= 1, `columns for ${width}/${dpr}/${cards}`)
         assert.ok(layout.scale >= 1 && layout.scale <= 2, `scale for ${width}/${dpr}/${cards}`)
         assert.equal(layout.cardWidth, Math.round(POSTER_W * layout.scale) + CART_SIDE * 2)
-        assert.ok(layout.gap >= GAP_MIN && layout.gap <= GAP_MAX)
+        assert.ok(layout.gap >= GAP_MIN && layout.gap <= (cards > layout.columns ? GAP_FULL_MAX : GAP_MAX))
         assert.ok(Number.isInteger(layout.titleWrap) && layout.titleWrap >= 8)
         if (width >= layout.cardWidth) {
           assert.ok(layout.columns * layout.cardWidth + (layout.columns - 1) * layout.gap <= width, `the row fits in ${width}`)
