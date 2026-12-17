@@ -1229,11 +1229,20 @@ fn draw_sky(cy: int) {
   let off = cy * 2 / 5
   for i in 0..NBG {
     let y = ((bg_y[i] - off) % 128 + 128) % 128
-    if state == TITLE && y >= 38 && y < 86 && bg_x[i] >= 8 && bg_x[i] < 184 { continue }
+    if behind_text(bg_x[i], y) { continue }
     let c = bg_c[i]
     if c == 15 && (t_game + i * 13) % 90 < 6 { c = 5 }
     plot(bg_x[i], y, c)
   }
+}
+
+// On the title and end screens a far star must not sit in a line of text, where it
+// reads as punctuation.
+fn behind_text(x: int, y: int) -> bool {
+  if state == PLAY || state == LANDED || state == CRASHED { return false }
+  if x < 8 || x >= 184 { return false }
+  if state == TITLE { return y >= 38 && y < 86 }
+  return (y >= 22 && y < 46) || (y >= 66 && y < 102) || (y >= 108 && y < 120)
 }
 
 // Motes of light rising from the pad: a beacon to steer for. A landed pad pours them.
