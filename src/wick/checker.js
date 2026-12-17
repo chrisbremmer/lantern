@@ -169,6 +169,8 @@ class Checker {
     this.loopDepth = 0
     /** > 0 while checking an expression that must be a compile-time constant */
     this.constDepth = 0
+    /** > 0 while checking code that can never run (the right side of `false && …`) */
+    this.skippedDepth = 0
     /** order index of the declaration being processed (declare-before-use) */
     this.order = 0
 
@@ -1107,7 +1109,13 @@ class Checker {
 
   binary(node) {
     node.left = this.value(node.left)
+    // The right side of `false && …` / `true || …` never runs, so a division by zero
+    // in it is neither a constant-expression error nor worth a warning.
+    const decided =
+      (node.op === '&&' && node.left.cv === 0) || (node.op === '||' && node.left.cv === 1)
+    if (decided) this.skippedDepth++
     node.right = this.value(node.right)
+    if (decided) this.skippedDepth--
     const lt = node.left.type
     const rt = node.right.type
     const op = node.op
@@ -1132,7 +1140,8 @@ class Checker {
       node.type = BOOL
       const a = node.left.cv
       const b = node.right.cv
-      if (typeof a === 'number' && typeof b === 'number') node.cv = op === '&&' ? a & b : a | b
+      if (decided) node.cv = a
+      else if (typeof a === 'number' && typeof b === 'number') node.cv = b
       return node
     }
 
@@ -1158,6 +1167,7 @@ class Checker {
       node.type = kind === 'int' ? INT : FIX
       node.opcode = ARITH_OPCODES[kind][op]
       if ((op === '/' || op === '%') && node.right.cv === 0) {
+        if (this.skippedDepth > 0) return node
         if (this.constDepth > 0) {
           this.error('E_CONST', node.right, 'division by zero in a constant expression')
           node.type = ERROR
