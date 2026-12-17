@@ -43,7 +43,11 @@ first, then the documents for your area, then `docs/spec/07-interfaces.md`.
    children*; run mutation checks with `node --test --test-isolation=none` in one
    process with a kill timer. Before your final answer, check with `ps` that nothing
    of yours is left. Orphaned test processes slowed this machine to a crawl once.
-9. **Originality.** Lantern and every game on it are original. Do not copy the name,
+9. **Continue, do not restart.** Work is sometimes cut off by usage limits and then
+   resumed. Before you write anything, check `git log` and `git status` for your paths:
+   if an earlier attempt at your job left commits or uncommitted files there, read them,
+   keep what is good, and carry on from where it stopped.
+10. **Originality.** Lantern and every game on it are original. Do not copy the name,
    API, art, music, levels or look of any existing console or game. Genre conventions
    are fine; recreations are not.
 

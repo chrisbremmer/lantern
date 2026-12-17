@@ -1,5 +1,15 @@
 # Lantern core — integration report
 
+> **Changed since this report (2026-12-17).** The spec was revised after it, and the
+> core follows the new text: syscalls now cost extra cycles in proportion to their work
+> (01-machine.md §2), so a tick is bounded in host time; Wick has `nil` and function
+> bodies see every top-level declaration (04-wick.md §2–3); a music pattern that is cut
+> (new order row, or `music(n)` over a playing song) releases its note, so notes never
+> hang, and a note cannot be held across an order row (03-audio.md §3); any CRs before a
+> line feed are ignored and the ROM checksum covers the header (06-cart.md). Details:
+> `notes/issues/revisions-*.md`. Sections 6 item 1–3 and 9, and questions A1, C1, D2,
+> D3, E1 and E2 below are answered by these revisions.
+
 State of the core (`src/spec`, `src/asm`, `src/machine`, `src/wick`, `src/cart`,
 `src/host`, `src/cli`) after the six areas were built, reconciled against the spec
 one by one, and then put together. Written by the integration pass; the per-area
