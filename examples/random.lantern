@@ -1,0 +1,145 @@
+lantern cart v1
+title: Random
+author: Lantern examples
+desc: A new little world from every seed: rnd(), srand() seeded by time on the title screen.
+genre: Example
+poster: 200
+demo: 0:- 95:A 97:- 260:A 262:- 400:B 402:- 520:A 522:- 640:UP 642:- 760:A 762:-
+
+== code ==
+// RANDOM — variety that can be replayed.
+//
+// rnd(n) gives a whole number 0 … n-1, rndf() a fix 0 … <1. Both come from one
+// generator in the machine, which starts from the same seed at every power-on: without
+// srand() every game would play out the same. The usual fix: count frames on the
+// title screen and call srand(frame()) when the player presses A. People never press
+// on the same frame twice.
+//
+// The same seed always gives the same world, which is great for testing, for "daily"
+// seeds and for replays. A makes a new world, UP makes the same world again, B goes
+// back to the title.
+
+const COLUMNS = 48                 // terrain columns, 4 pixels wide
+const STARS = 30
+const SYLLABLES = 12
+const PARTS = 3
+
+var syllables: str[SYLLABLES] = ["KA", "LU", "MOR", "EN", "SHA", "TI", "VEL", "OR", "DRA", "IN", "SU", "BEL"]
+var weathers: str[3] = ["CLEAR", "MISTY", "RAIN"]
+
+var on_title = true
+var seed = 0
+var height: byte[COLUMNS]
+var tree: bool[COLUMNS]
+var star_x: byte[STARS]
+var star_y: byte[STARS]
+var name: int[PARTS]               // syllable numbers; Wick cannot join strings, so
+var name_len = 0                   // the name is kept as parts and printed one by one
+var weather = 0
+var dice: int[11]                  // how often each total of two dice came up (2-12)
+var dice_max = 1
+var moon_x = 0
+
+fn generate(s: int) {
+  seed = s
+  srand(s)
+
+  // Terrain: a random walk. Each column is the last one plus -2 … +2, kept in range.
+  let h = 20 + rnd(20)
+  for i in 0..COLUMNS {
+    h = clamp(h + rnd(7) - 3, 8, 56)
+    height[i] = h
+    tree[i] = rnd(4) == 0          // one column in four, on average, has a tree
+  }
+  for i in 0..STARS {
+    star_x[i] = rnd(SCREEN_W)
+    star_y[i] = 14 + rnd(40)
+  }
+  moon_x = 16 + rnd(80)           // left of the histogram
+
+  // A name of two or three syllables.
+  name_len = 2 + rnd(2)
+  for i in 0..name_len { name[i] = rnd(SYLLABLES) }
+
+  // Weighted choice: 60% clear, 30% misty, 10% rain.
+  let r = rnd(100)
+  if r < 60 { weather = 0 } else if r < 90 { weather = 1 } else { weather = 2 }
+
+  // Two dice, 600 times: sums near 7 come up far more often than 2 or 12.
+  for i in 0..11 { dice[i] = 0 }
+  for k in 0..600 { dice[rnd(6) + rnd(6)] += 1 }
+  dice_max = 1
+  for i in 0..11 { dice_max = max(dice_max, dice[i]) }
+}
+
+fn update() {
+  if on_title {
+    if pressed(BTN_A) {
+      generate(frame())            // the seed is the time spent on the title
+      on_title = false
+    }
+    return
+  }
+  if pressed(BTN_A) { generate(frame()) }
+  if pressed(BTN_UP) { generate(seed) }
+  if pressed(BTN_B) { on_title = true }
+}
+
+fn draw_title() {
+  clear(1)
+  print("RANDOM WORLDS", 57, 30, 6)
+  print("FRAMES SINCE POWER-ON", 33, 56, 3)
+  print(frame(), 84, 68, 5)
+  if frame() % 60 < 40 { print("PRESS A", 75, 96, 6) }
+}
+
+fn draw() {
+  if on_title {
+    draw_title()
+    return
+  }
+  clear(0)
+  for i in 0..STARS { plot(star_x[i], star_y[i], 3) }
+  disc(moon_x, 26, 6, 4)
+  disc(moon_x + 3, 24, 5, 0)       // a crescent: a disc of sky over the moon
+
+  // The land, column by column, with a tree here and there.
+  for i in 0..COLUMNS {
+    let top = 112 - height[i]
+    fill(i * 4, top, 4, 112 - top, 13)
+    plot(i * 4 + 1, top, 12)
+    if tree[i] {
+      line(i * 4 + 2, top - 1, i * 4 + 2, top - 4, 10)
+      disc(i * 4 + 2, top - 7, 3, 12)
+    }
+  }
+  if weather == 1 {
+    // Mist: a sparse dither of dots, denser lower down.
+    for y in 0..12 {
+      let gap = 9 - y / 2
+      for x in 0..SCREEN_W / gap { plot(x * gap + y % 3 * 2, 64 + y * 4, 2) }
+    }
+  } else if weather == 2 {
+    for k in 0..40 {
+      let x = (k * 47 + frame() * 3) % 192
+      let y = (k * 29 + frame() * 5) % 100
+      line(x, y, x - 1, y + 3, 14)
+    }
+  }
+  fill(0, 112, SCREEN_W, 16, 1)
+
+  // The world's name, printed syllable by syllable.
+  let pen = print("THE LAND OF ", 4, 3, 4)
+  for i in 0..name_len { pen = print(syllables[name[i]], pen, 3, 6) }
+  print("SEED", 132, 3, 3)
+  print(seed, 158, 3, 5)
+  print(weathers[weather], 4, 116, 4)
+  print("A NEW  UP SAME  B BACK", 58, 116, 3)
+
+  // The dice histogram, top right.
+  for i in 0..11 {
+    let h = dice[i] * 20 / dice_max
+    fill(124 + i * 6, 34 - h, 5, h, 7)
+  }
+  print("2D6", 104, 26, 2)
+}
