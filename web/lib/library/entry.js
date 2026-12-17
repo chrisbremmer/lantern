@@ -63,8 +63,8 @@ export function parsePosterTick(text) {
  *
  * `errors` are things that keep the game out of the library; `warnings` are things
  * worth fixing. Both are sentences for a person. `entry` is null when there are errors.
- * The demo script is not parsed here (that needs the input-script reader; see
- * `checkDemo` in ./poster.js).
+ * The demo script is not parsed here: scripts/build-library.js checks it with the
+ * input-script reader and by playing the game to its poster tick.
  *
  * @param {string} file  file name inside games/, e.g. "glow-worm.lantern"
  * @param {Record<string, string>} meta  `cart.meta` from parseCart

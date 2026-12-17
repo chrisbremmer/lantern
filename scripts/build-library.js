@@ -17,8 +17,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildCart } from '../src/cart/build.js'
+import { parseInputScript } from '../src/host/input.js'
+import { runCart } from '../src/host/headless.js'
 import { entryFromCart, formatIndex, sortEntries } from '../web/lib/library/entry.js'
-import { checkDemo, runPoster } from '../web/lib/library/poster.js'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -59,20 +60,19 @@ export function checkCart(file, text, opts = {}) {
   for (const w of header.warnings) warnings.push(`${label}: ${w}`)
   for (const e of header.errors) errors.push(`${label}: ${e}`)
 
-  const demo = typeof built.cart.meta.demo === 'string' ? built.cart.meta.demo : ''
-  const demoProblem = checkDemo(demo)
+  const demoProblem = checkDemo(built.cart.meta.demo)
   if (demoProblem !== null) errors.push(`${label}: the demo script in the header is not a valid input script: ${demoProblem}`)
   if (header.entry === null || demoProblem !== null) return done(null)
 
   // Play it the way the library card will: to the poster tick, on the demo's inputs.
-  const run = runPoster(built.rom, header.entry)
+  const run = runCart(built.rom, { ticks: header.entry.poster, input: header.entry.demo })
   if (run.fault) {
     const line = lineOfPc(built.rom.debug, run.fault.pc)
     errors.push(
       `${label}:${line > 0 ? `${built.codeStartLine + line - 1}:1` : '0:1'}: FAULT ${run.fault.name} on tick ${run.faultTick}, ` +
         `before the poster tick ${header.entry.poster}: ${run.fault.message}`
     )
-  } else if (run.presented === 0 && header.entry.poster > 0) {
+  } else if (run.presentedFrames === 0 && header.entry.poster > 0) {
     warnings.push(`${label}: the game presents no frame in its first ${header.entry.poster} ticks, so its library card will be blank`)
   } else if (isOneColour(run.machine)) {
     warnings.push(`${label}: the frame at the poster tick ${header.entry.poster} is a single flat colour; choose a tick that shows the game`)
@@ -119,6 +119,22 @@ export function buildLibrary(opts = {}) {
 
   const entries = sortEntries(reports.flatMap((r) => (r.entry ? [r.entry] : [])))
   return { dir, reports, entries, text: formatIndex(entries), ok: reports.every((r) => r.errors.length === 0) }
+}
+
+/**
+ * What is wrong with a demo input script (07-interfaces.md §8), or null when it is
+ * fine or there is none.
+ * @param {unknown} demo
+ * @returns {string | null}
+ */
+export function checkDemo(demo) {
+  if (typeof demo !== 'string' || demo.trim() === '') return null
+  try {
+    parseInputScript(demo)
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
 }
 
 /** A path as messages show it: relative to where the command was run when it is inside, absolute otherwise. */

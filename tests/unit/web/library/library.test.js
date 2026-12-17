@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { Machine } from '../../../../src/machine/machine.js'
 import { parseCart } from '../../../../src/cart/text.js'
-import { Library, LibraryError, library, GAMES_BASE, runPoster } from '../../../../web/lib/library.js'
+import { runCart } from '../../../../src/host/headless.js'
+import { Library, LibraryError, library, GAMES_BASE } from '../../../../web/lib/library.js'
 import { entryFromCart } from '../../../../web/lib/library/entry.js'
 import { Workspace } from '../../../../web/lib/workspace.js'
 
@@ -141,8 +142,8 @@ describe('a game', () => {
     assert.equal(machine.fault, null)
     assert.equal(machine.front[0], 3)
 
-    const run = runPoster(game.rom, game.entry)
-    assert.equal(run.tick, 30)
+    const run = runCart(game.rom, { ticks: game.entry.poster, input: game.entry.demo })
+    assert.equal(run.presentedFrames, 30)
     assert.equal(run.fault, null)
   })
 
@@ -320,8 +321,7 @@ describe('the real library in games/', () => {
     assert.ok(entries.some((e) => e.slug === 'hello-lantern'), 'hello-lantern is on the shelf')
     for (const result of await lib.all()) {
       assert.equal(result.ok, true, `${result.slug}: ${result.message}`)
-      const run = runPoster(result.rom, result.entry)
-      assert.equal(run.demoProblem, null, `${result.slug}: demo script`)
+      const run = runCart(result.rom, { ticks: result.entry.poster, input: result.entry.demo })
       assert.equal(run.fault, null, `${result.slug}: fault before the poster tick`)
     }
   })
@@ -347,11 +347,11 @@ describe('the real library in games/', () => {
     assert.deepEqual(game.warnings, [])
     assert.ok(game.cart.code.split('\n').length < 60, 'short enough to read in one sitting')
 
-    const run = runPoster(game.rom, game.entry)
-    assert.equal(run.presented, game.entry.poster)
+    const run = runCart(game.rom, { ticks: game.entry.poster, input: game.entry.demo })
+    assert.equal(run.presentedFrames, game.entry.poster)
     assert.ok(new Set(run.machine.front).size >= 5, 'the poster frame shows the scene')
     // The chime is ringing on the poster: the demo pressed A just before it.
-    const quiet = runPoster(game.rom, { poster: game.entry.poster })
+    const quiet = runCart(game.rom, { ticks: game.entry.poster })
     assert.notDeepEqual(run.machine.front, quiet.machine.front)
   })
 })

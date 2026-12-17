@@ -10,13 +10,15 @@
 //   if (game.ok) runtime.load(game.rom)                // game.text and game.cart are there too
 //   else show(game.message)                            // game.stage says what went wrong
 //
+// The picture on a library card comes from running `game.rom` to `game.entry.poster`
+// on `game.entry.demo`: see web/lib/runtime/poster.js.
+//
 // No DOM. `fetch` is the only platform API used, and tests pass their own.
 
 import { buildCart } from '../../src/cart/build.js'
 import { normalizeEntry, isSlug } from './library/entry.js'
 
 export { DEFAULT_POSTER_TICK, isSlug, slugFromFile, normalizeEntry } from './library/entry.js'
-export { PosterRun, runPoster, checkDemo } from './library/poster.js'
 
 /** Where the library lives, relative to the page (index.html is at the repository root). */
 export const GAMES_BASE = './games/'

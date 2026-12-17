@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { checkCart, buildLibrary, parseArgs, main } from '../../../../scripts/build-library.js'
+import { checkCart, checkDemo, buildLibrary, parseArgs, main } from '../../../../scripts/build-library.js'
 
 const SCRIPT = fileURLToPath(new URL('../../../../scripts/build-library.js', import.meta.url))
 const REPO = path.dirname(path.dirname(SCRIPT))
@@ -40,6 +40,16 @@ function run(...argv) {
   const status = main(argv, { out: (l) => out.push(l), err: (l) => err.push(l) })
   return { status, out: out.join('\n'), err: err.join('\n') }
 }
+
+test('checkDemo accepts input scripts and explains bad ones', () => {
+  assert.equal(checkDemo(''), null)
+  assert.equal(checkDemo('   '), null)
+  assert.equal(checkDemo(undefined), null)
+  assert.equal(checkDemo('0:- 30:RIGHT 90:RIGHT+A 96:2.LEFT'), null)
+  assert.match(checkDemo('0:JUMP'), /JUMP/)
+  assert.match(checkDemo('30:A 10:B'), /tick/i)
+  assert.match(checkDemo('hello'), /hello/)
+})
 
 describe('checkCart', () => {
   test('a good cart gives its index entry and nothing to say', () => {

@@ -41,12 +41,11 @@ test('the new cart runs for ten seconds without a fault and draws something', ()
   assert.ok(new Set(machine.front).size >= 3, 'the frame should use several colours')
 })
 
-test('the modules the browser borrows from src/host stay free of Node', () => {
-  // web/ imports these two files although src/host is Node-only by convention
-  // (docs/spec/07-interfaces.md). That is safe only while they import nothing from Node.
+test('the module the workspace borrows from src/host stays free of Node', () => {
+  // web/lib/workspace/starter.js imports this file although src/host is Node-only by
+  // convention (docs/spec/07-interfaces.md). That is safe only while it imports nothing.
   const allowed = {
     'src/host/starter.js': [],
-    'src/host/input.js': ['../spec/memory.js'],
   }
   for (const [file, imports] of Object.entries(allowed)) {
     const text = source(file)
@@ -64,7 +63,7 @@ test('nothing under web/lib/workspace or web/lib/library touches the DOM or Node
   for (const dir of ['workspace', 'library']) {
     for (const name of fs.readdirSync(new URL(`${dir}/`, root))) if (name.endsWith('.js')) files.push(`${dir}/${name}`)
   }
-  assert.ok(files.length >= 6)
+  assert.ok(files.length >= 6, files.join(', '))
   for (const file of files) {
     const text = fs.readFileSync(new URL(file, root), 'utf8')
     const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
