@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { parseRoute, formatRoute, isSlug, isReservedName, slugify, sameRoute, routeTitle, VIEWS, RESERVED_NAMES } from '../../../../web/lib/router.js'
 
 const shape = (route) => ({ view: route.view, slug: route.slug, page: route.page, hash: route.hash, fallback: route.fallback })
+const play = (route) => ({ view: route.view, slug: route.slug, hash: route.hash, fallback: route.fallback, missing: route.missing })
 
 test('no hash and #library are the library', () => {
   for (const hash of ['', '#', '#library', 'library', null, undefined]) {
@@ -30,11 +31,9 @@ test('unknown and malformed hashes fall back to the library', () => {
   const bad = [
     '#nope',
     '#Library',
-    '#play-',
-    '#play-Glow',
-    '#play-glow_worm',
-    '#play--x',
     '#studio-',
+    '#studio-glow_worm',
+    '#studio--x',
     '#manual-',
     '#kit-extra',
     '#library-x',
@@ -43,9 +42,9 @@ test('unknown and malformed hashes fall back to the library', () => {
     '#play?x=1',
     '#a=b',
     '#play glow',
-    '#play-glöw',
+    '#studio-glöw',
     '#-',
-    '#' + 'play-' + 'a'.repeat(65),
+    '#' + 'studio-' + 'a'.repeat(65),
   ]
   for (const hash of bad) {
     const route = parseRoute(hash)
@@ -53,6 +52,37 @@ test('unknown and malformed hashes fall back to the library', () => {
     assert.equal(route.fallback, true, hash)
     assert.equal(route.hash, '#library', hash)
   }
+})
+
+test('a slug in the wrong case is looked up in lower case', () => {
+  assert.deepEqual(play(parseRoute('#play-HELLO-LANTERN')), { view: 'play', slug: 'hello-lantern', hash: '#play-hello-lantern', fallback: false, missing: false })
+  assert.deepEqual(play(parseRoute('#play-Glow-Worm2')), { view: 'play', slug: 'glow-worm2', hash: '#play-glow-worm2', fallback: false, missing: false })
+  assert.deepEqual(play(parseRoute('#studio-Glow-Worm')), { view: 'studio', slug: 'glow-worm', hash: '#studio-glow-worm', fallback: false, missing: false })
+  // Manual pages are not slugs of games: their case is left alone (and so not a page).
+  assert.equal(parseRoute('#manual-Wick').fallback, true)
+  // The view name itself is not folded.
+  assert.equal(parseRoute('#PLAY-glow-worm').fallback, true)
+})
+
+test('#play-<anything that cannot be a game> is the player on a missing cart, not the library', () => {
+  // The player looks the slug up, finds nothing and shows its "No cart in the slot" card,
+  // as it does for #play-no-such-game.
+  assert.deepEqual(play(parseRoute('#play-no-such-game')), { view: 'play', slug: 'no-such-game', hash: '#play-no-such-game', fallback: false, missing: false })
+  assert.deepEqual(play(parseRoute('#play-')), { view: 'play', slug: '-', hash: '#play-', fallback: false, missing: true })
+  assert.deepEqual(play(parseRoute('play-')), { view: 'play', slug: '-', hash: '#play-', fallback: false, missing: true })
+  assert.deepEqual(play(parseRoute('#play-glow_worm')), { view: 'play', slug: 'glow_worm', hash: '#play-glow_worm', fallback: false, missing: true })
+  assert.deepEqual(play(parseRoute('#play--x')), { view: 'play', slug: '-x', hash: '#play--x', fallback: false, missing: true })
+  assert.equal(parseRoute('#play-gl%C3%B6w').slug, 'glöw')
+  assert.equal(parseRoute('#play-%E0%A4%A').slug, '%E0%A4%A')
+  assert.equal(parseRoute('#play-' + 'a'.repeat(65)).missing, true)
+  assert.equal(parseRoute('#play-' + 'a'.repeat(200)).slug.length, 80)
+  for (const hash of ['#play-', '#play-a_b', '#play--x', '#play-x y']) {
+    const route = parseRoute(hash)
+    assert.equal(isSlug(route.slug), false, `${hash}: the slug of a missing game is never a real slug`)
+    assert.ok(route.slug.length > 0, `${hash}: and never empty, which would mean the workspace cart`)
+    assert.equal(routeTitle(route), 'No such game', hash)
+  }
+  for (const hash of ['#play', '#play-glow-worm', '#library', '#nope']) assert.equal(parseRoute(hash).missing, false, hash)
 })
 
 test('names the hosting page reserves are never routes', () => {

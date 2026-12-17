@@ -2,13 +2,21 @@
 // tested in Node. web/app.js listens to `hashchange` and feeds the hash through here.
 //
 // A route is always a plain `#name`: ASCII letters, digits and hyphens. Anything else,
-// and any name this table does not know, falls back to the library.
+// and any name this table does not know, falls back to the library, with one exception:
+// a hash that starts with `#play-` always opens the player, so that a link to a game
+// that is not on the shelf says so (the player's "No cart in the slot" card) instead of
+// quietly showing the library. 08-web.md §3 is silent on wrong slugs; see
+// notes/issues/web-shell.md.
 //
 //   (none), #library      → { view: 'library' }
 //   #play                 → { view: 'play',   slug: null }          the workspace cart
 //   #play-glow-worm       → { view: 'play',   slug: 'glow-worm' }   a library game
+//   #play-Glow-Worm       → the same: slugs are lower case, so the case is folded
+//   #play-, #play-a_b     → { view: 'play',   slug: '-' / 'a_b', missing: true }
+//                           no such game: the player shows its missing-cart card
 //   #studio               → { view: 'studio', slug: null }
 //   #studio-glow-worm     → { view: 'studio', slug: 'glow-worm' }   load it, then edit
+//                           (#studio-Glow-Worm too; a malformed slug falls back)
 //   #manual               → { view: 'manual', page: null }
 //   #manual-wick          → { view: 'manual', page: 'wick' }
 //   #kit                  → { view: 'kit' }                         hidden component gallery
@@ -25,6 +33,10 @@
  * @property {string} hash          the canonical hash for this route, e.g. '#play-glow-worm'
  * @property {boolean} fallback     true when the input was not a valid route and the
  *                                  library was chosen instead
+ * @property {boolean} missing      true for `#play-<x>` when x cannot be the name of a
+ *                                  game; `slug` is then x as typed ('-' when x is empty),
+ *                                  which is never in the library, so the player says that
+ *                                  there is no such cart
  */
 
 /** The views that have a route, in navigation order. */
@@ -80,12 +92,32 @@ function makeRoute(view, argument = null, fallback = false) {
   const slug = ARGUMENT[view] === 'slug' ? argument : null
   const page = ARGUMENT[view] === 'page' ? argument : null
   const hash = '#' + view + (argument ? '-' + argument : '')
-  return Object.freeze({ view, slug, page, hash, fallback })
+  return Object.freeze({ view, slug, page, hash, fallback, missing: false })
+}
+
+/**
+ * The player on a game that cannot exist: `#play-` or `#play-<not a slug>`.
+ * @param {string} name the hash name, without '#'
+ * @param {string} argument what follows 'play-'
+ * @returns {Route}
+ */
+function missingGame(name, argument) {
+  let typed = argument
+  try {
+    typed = decodeURIComponent(argument)
+  } catch {
+    // Keep it as it came.
+  }
+  const slug = typed === '' ? '-' : typed.slice(0, 80)
+  return Object.freeze({ view: 'play', slug, page: null, hash: '#' + name, fallback: false, missing: true })
 }
 
 /**
  * Parse a location hash. Never throws: an unknown, malformed or reserved hash gives the
- * library route with `fallback: true`.
+ * library route with `fallback: true`. The slug of `#play-` and `#studio-` is
+ * looked up in lower case (`#play-Glow-Worm` is `#play-glow-worm`; compare `hash` with
+ * the address to tidy it). Any other `#play-<x>` is the player on a game that is not
+ * there (`missing: true`).
  * @param {string | null | undefined} hash with or without the leading '#'
  * @returns {Route}
  */
@@ -93,6 +125,11 @@ export function parseRoute(hash) {
   let name = typeof hash === 'string' ? hash : ''
   if (name.startsWith('#')) name = name.slice(1)
   if (name === '') return makeRoute('library')
+  if (name.startsWith('play-')) {
+    const argument = name.slice('play-'.length)
+    const slug = argument.toLowerCase()
+    return isSlug(slug) ? makeRoute('play', slug) : missingGame(name, argument)
+  }
   if (!HASH_NAME.test(name) || isReservedName(name)) return makeRoute('library', null, true)
 
   if (VIEWS.includes(name)) return makeRoute(/** @type {ViewName} */ (name))
@@ -100,7 +137,7 @@ export function parseRoute(hash) {
   const dash = name.indexOf('-')
   if (dash > 0) {
     const view = name.slice(0, dash)
-    const argument = name.slice(dash + 1)
+    const argument = ARGUMENT[view] === 'slug' ? name.slice(dash + 1).toLowerCase() : name.slice(dash + 1)
     if (view in ARGUMENT && isSlug(argument)) return makeRoute(/** @type {ViewName} */ (view), argument)
   }
   return makeRoute('library', null, true)
@@ -146,6 +183,7 @@ export function routeTitle(route) {
   const words = (text) => text.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
   switch (route.view) {
     case 'play':
+      if (route.missing) return 'No such game'
       return route.slug ? `Play ${words(route.slug)}` : 'Play'
     case 'studio':
       return route.slug ? `Studio: ${words(route.slug)}` : 'Studio'

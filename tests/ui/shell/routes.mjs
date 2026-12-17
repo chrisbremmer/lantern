@@ -67,13 +67,47 @@ export default async (page) => {
   }
 
   // ── unknown, malformed and reserved hashes fall back to the library ────────────
-  for (const bad of ['#nope', '#settings', '#comment-12', '#play-NotASlug', '#studio-', '#manual-a_b']) {
+  for (const bad of ['#nope', '#settings', '#comment-12', '#studio-a_b', '#studio-', '#manual-a_b']) {
     await page.goto('#kit')
     await mounted(page, 'kit')
     await page.eval((hash) => (location.hash = hash), bad)
     await mounted(page, 'library')
     equal((await state()).hash, '#library', `${bad} should be replaced by #library`)
   }
+
+  // ── #play-<anything not on the shelf> is the player's missing-cart card ────────
+  // (it used to be the library for #play- and #play-NotASlug, but the card for
+  // #play-no-such-game). A slug in the wrong case is the game, and the address is tidied.
+  const missingCard = () =>
+    page.eval(() => ({
+      view: document.querySelector('#view').dataset.view,
+      hash: location.hash,
+      title: document.title,
+      heading: document.querySelector('.play-fault__head [aria-label]')?.getAttribute('aria-label') ?? null,
+      text: document.querySelector('.play-fault .play-card__text, .play-card__text')?.textContent ?? null,
+    }))
+  const cards = {}
+  for (const hash of ['#play-no-such-game', '#play-', '#play-not_a_slug', '#play--x']) {
+    await page.goto('#kit')
+    await mounted(page, 'kit')
+    await page.eval((h) => (location.hash = h), hash)
+    await mounted(page, 'play')
+    await page.waitFor(`document.querySelector('.play')?.dataset.state === 'error'`, 5000)
+    const now = await missingCard()
+    cards[hash] = now
+    equal(now.view, 'play', `${hash}: view`)
+    equal(now.hash, hash, `${hash}: the address is left as it was`)
+    equal(now.heading, 'NO CART IN THE SLOT', `${hash}: the player's card`)
+    check(/no such game/i.test(now.title), `${hash}: the title should say there is no such game, not "${now.title}"`)
+    check(typeof now.text === 'string' && now.text.length > 0, `${hash}: the card says why`)
+  }
+  console.log(`routes: missing-cart cards: ${JSON.stringify(Object.fromEntries(Object.entries(cards).map(([k, v]) => [k, v.text])))}`)
+  await page.goto('#kit')
+  await mounted(page, 'kit')
+  await page.eval((h) => (location.hash = h), `#play-${slug.toUpperCase()}`)
+  await page.waitFor(`location.hash === '#play-${slug}'`, 5000)
+  await mounted(page, 'play')
+  equal(await page.eval(() => window.lantern.route.slug), slug, `#play-${slug.toUpperCase()} is the game ${slug}`)
 
   // ── leaving a view removes it and empties its part of the top bar ──────────────
   await page.goto('#manual')

@@ -186,6 +186,15 @@ async function boot() {
         // Carry on and render the library under the odd hash.
       }
     }
+    if (!route.missing && location.hash !== route.hash && location.hash.toLowerCase() === route.hash) {
+      // #play-Glow-Worm: slugs are lower case. Show the address the way it is looked up.
+      try {
+        location.replace(route.hash)
+        return
+      } catch {
+        // Carry on: the route is right even if the address is not tidied.
+      }
+    }
     const tooSmall = route.view === 'studio' && wide !== null && !wide.matches
     const kind = tooSmall ? 'studio-small' : route.view
 
@@ -193,7 +202,8 @@ async function boot() {
       if (view === route.view) link.setAttribute('aria-current', 'page')
       else link.removeAttribute('aria-current')
     }
-    lastRoute.set(route.hash)
+    // A link to a game that is not there is not worth coming back to.
+    if (!route.missing) lastRoute.set(route.hash)
 
     // Same view, new argument: let the view move by itself if it knows how.
     if (current && current.kind === kind && current.route.hash !== route.hash && typeof current.handle?.update === 'function') {
@@ -351,8 +361,9 @@ async function boot() {
     }
   })()
   const remembered = typeof hot?.route === 'string' ? hot.route : reloaded ? lastRoute.get(null) : null
-  if (!location.hash && typeof remembered === 'string' && remembered !== '' && !parseRoute(remembered).fallback && parseRoute(remembered).view !== 'library') {
-    location.replace(parseRoute(remembered).hash)
+  const back = typeof remembered === 'string' && remembered !== '' ? parseRoute(remembered) : null
+  if (!location.hash && back && !back.fallback && !back.missing && back.view !== 'library') {
+    location.replace(back.hash)
   }
   await showRoute()
   if (restoreProblem) ui.toast(restoreProblem, 'error')
