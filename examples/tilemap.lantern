@@ -1,0 +1,237 @@
+lantern cart v1
+title: Tile Map
+author: Lantern examples
+desc: A cave bigger than the screen: tile collision by flags, pickups, and a camera that follows.
+genre: Example
+poster: 640
+demo: 0:- 10:RIGHT 42:DOWN 66:RIGHT 122:DOWN 138:LEFT 146:UP 186:LEFT 202:DOWN 226:LEFT 242:DOWN 298:LEFT 322:DOWN 338:LEFT 354:DOWN 362:LEFT 370:DOWN 402:RIGHT 418:DOWN 426:RIGHT 482:DOWN 490:RIGHT 586:UP 610:DOWN 634:RIGHT 738:UP 770:LEFT 778:UP 786:RIGHT 802:UP 842:LEFT 858:UP 874:LEFT 890:UP 922:LEFT 954:DOWN 978:RIGHT 994:UP 1002:DOWN 1010:LEFT 1058:UP 1098:LEFT 1114:UP 1122:LEFT 1146:DOWN 1170:RIGHT 1178:DOWN 1250:LEFT 1274:UP 1298:-
+
+== code ==
+// TILE MAP — a room larger than the screen.
+//
+// The cave is drawn in the map section (40 x 24 tiles). Each tile's sprite has a flag
+// byte, and the game asks the flags what a tile *is*:
+//   bit 0 (1) SOLID  — walls and lamp posts block the player
+//   bit 1 (2) WATER  — slows the player down
+//   bit 2 (4) GEM    — picked up when the player's middle touches it
+// The camera eases toward the player and stops at the edges of the cave. Only the
+// tiles that can be seen are drawn, which keeps the cost of tiles() small.
+
+const SOLID = 1
+const WATER = 2
+const GEM = 4
+const MAP_W = 40             // the cave's size in tiles
+const MAP_H = 24
+const SPEED = 1.0
+const WADE = 0.5             // speed in water
+const SFX_GEM = 1            // pattern played when a gem is picked up
+
+var px = 16.0                // player's top-left corner in the world, in pixels
+var py = 16.0
+var facing = 0               // flip bit: 1 = facing left
+var moving = false
+var cam_x = 0.0
+var cam_y = 0.0
+var gems = 0
+var gems_total = 0
+
+// Count the gems in the map once, so the level can change without touching the code.
+fn init() {
+  for my in 0..MAP_H {
+    for mx in 0..MAP_W {
+      if flag(tile(mx, my)) & GEM != 0 { gems_total += 1 }
+    }
+  }
+}
+
+// The flag byte of the tile under world pixel (x, y). ">> 3" divides by 8 and rounds
+// down, also for negative numbers (int division would round toward zero).
+fn flags_at(x: int, y: int) -> int {
+  return flag(tile(x >> 3, y >> 3))
+}
+
+// Does the player's hitbox touch a tile with any of the bits in mask? The box is a
+// little smaller than the 8 x 8 sprite (x+1 .. x+6, y+2 .. y+7): kinder to the player.
+fn box_hits(x: fix, y: fix, mask: int) -> bool {
+  let l = int(x) + 1
+  let r = int(x) + 6
+  let t = int(y) + 2
+  let b = int(y) + 7
+  let f = flags_at(l, t) | flags_at(r, t) | flags_at(l, b) | flags_at(r, b)
+  return f & mask != 0       // comparisons bind looser than &: this is (f & mask) != 0
+}
+
+fn update() {
+  let speed = SPEED
+  if box_hits(px, py, WATER) { speed = WADE }
+  let dx = 0.0
+  let dy = 0.0
+  if held(BTN_LEFT) { dx -= speed; facing = 1 }
+  if held(BTN_RIGHT) { dx += speed; facing = 0 }
+  if held(BTN_UP) { dy -= speed }
+  if held(BTN_DOWN) { dy += speed }
+  moving = dx != 0.0 || dy != 0.0
+
+  // One axis at a time, so the player slides along a wall instead of sticking to it.
+  if dx != 0.0 && !box_hits(px + dx, py, SOLID) { px += dx }
+  if dy != 0.0 && !box_hits(px, py + dy, SOLID) { py += dy }
+
+  // Pick up a gem under the player's middle: clear the map cell so it is gone for good.
+  let mx = (int(px) + 4) >> 3
+  let my = (int(py) + 4) >> 3
+  if flag(tile(mx, my)) & GEM != 0 {
+    tile_set(mx, my, 0)
+    gems += 1
+    play(SFX_GEM)
+  }
+
+  // The camera eases a fraction of the way to its target each frame, then is held
+  // inside the cave so no space beyond the map shows.
+  cam_x = lerp(cam_x, px + 4 - SCREEN_W / 2, 0.12)
+  cam_y = lerp(cam_y, py + 4 - SCREEN_H / 2, 0.12)
+  cam_x = clamp(cam_x, 0, MAP_W * 8 - SCREEN_W)
+  cam_y = clamp(cam_y, 0, MAP_H * 8 - SCREEN_H + 10)   // + 10: room for the status bar
+}
+
+fn draw() {
+  clear(0)
+  let cx = int(cam_x)
+  let cy = int(cam_y) - 10       // the world starts below the 10-pixel status bar
+  camera(cx, cy)
+  // Draw only the visible part of the map: 25 x 17 cells starting at the cell under
+  // the top-left of the screen, placed at that cell's world position.
+  tiles(cx >> 3, cy >> 3, (cx >> 3) * 8, (cy >> 3) * 8, 25, 17)
+
+  // A two-frame walk: switch frames every 8 frames while moving.
+  let n = 16
+  if moving && frame() / 8 % 2 == 1 { n = 17 }
+  sprite(n, px, py, facing)
+
+  // The status bar is drawn in screen space: reset the camera first.
+  camera()
+  fill(0, 0, SCREEN_W, 10, 1)
+  sprite(5, 2, 1)
+  let x = print(gems, 12, 2, 15)
+  print("OF", x + 6, 2, 3)
+  print(gems_total, x + 24, 2, 15)
+  // What is under the player, as the game sees it: handy while building a level.
+  let mx = (int(px) + 4) >> 3
+  let my = (int(py) + 4) >> 3
+  print("TILE", 98, 2, 3)
+  print(tile(mx, my), 126, 2, 4)
+  print("FLAGS", 146, 2, 3)
+  print(flag(tile(mx, my)), 180, 2, 4)
+}
+== sprites ==
+; 1: rock, seen from above (solid)
+# 1
+11121111
+12222112
+11211121
+11111111
+21112111
+22111122
+21111211
+11111111
+; 2: rock with its lit face showing (solid; used where floor lies below)
+# 2
+11121111
+12211112
+33333333
+32223222
+22222222
+22232223
+22222222
+11111111
+; 3: pebbles on the floor (not solid; colour 0 is transparent)
+# 3
+........
+........
+...1....
+..121...
+........
+......1.
+.....1..
+........
+; 4: water (flag WATER)
+# 4
+dddddddd
+ddeeeddd
+dddddddd
+ddddddee
+dddddddd
+deeddddd
+dddddddd
+dddddddd
+; 5: a gem (flag GEM)
+# 5
+........
+...55...
+..5ffe..
+.ffeeee.
+.eeeeed.
+..eeed..
+...dd...
+........
+; 6: a lamp post (solid)
+# 6
+..6666..
+.677776.
+.678876.
+.677776.
+..6666..
+...22...
+...33...
+..2222..
+; 16, 17: the player, two walking frames, facing right
+# 16 2x1
+...999.....999..
+..99999...99999.
+..94419...94419.
+..94449...94449.
+...99967...99967
+..999966..999966
+...1..1....1.1..
+..11..11...1.1..
+== flags ==
+1: 01
+2: 01
+4: 02
+5: 04
+6: 01
+== map ==
+; the cave, 40 x 24: 01 rock, 02 rock face, 03 pebbles, 04 water, 05 gem, 06 lamp post
+@ 0 0
+01020202020202010202020202020202020101020202020202020202010202020202020202020201
+01..........0301..................0201..................01........04040404....01
+0103..05......01........05..........01........05........01........04040404....01
+01............01....................01..................0103..........0404....01
+01..03........020202......030202....01....02020201......02............03......01
+01..............03..................0103........01..........03................01
+01....06............01......03......02....05....0103........010201......03....01
+01020202..........0301....05............03....0201..........020501............01
+01......03..........01........03................02..03..........01........03..01
+01......040404......02020202..............03......06........02..02....05......01
+01....0404040404................03010201..............03......01............0301
+01......040404........03..........010501....03................01..03..........01
+01..........03..05................01..01........040404..03....020202020202....01
+0102020202..............03......0202..0202....0404040404............03........01
+01............03010202..............03..........040404....03..................01
+01..0305........01........03....................03..............01020202......01
+01..............01........06..........03..0102020201........03..01....05......01
+01....03........01..........03............01......01............01......03....01
+01....020202....0103......040404........0301..05..01..........0302020202......01
+01......03......0202....0404040404........01......0103....................03..01
+01......05..........03....040404..........0202..0202............0306..........01
+01........03..........05........03....................03..05................0301
+01....................03....................03....................03..........01
+01010101010101010101010101010101010101010101010101010101010101010101010101010101
+== instruments ==
+0: wave=1 attack=0 decay=4 sustain=4 release=6
+== patterns ==
+; 1: the gem chime, a quick rising arpeggio
+# 1 speed=3
+E-5 0 c
+G#5 0 c
+B-5 0 c
+E-6 0 a

@@ -1,0 +1,116 @@
+lantern cart v1
+title: Motion
+author: Lantern examples
+desc: Sub-pixel movement with acceleration, friction and a speed limit.
+genre: Example
+poster: 220
+demo: 0:- 10:RIGHT 70:RIGHT+DOWN 100:- 140:LEFT 200:LEFT+UP 230:- 300:UP 330:- 360:RIGHT 380:LEFT 400:-
+
+== code ==
+// MOTION — moving a sprite smoothly.
+//
+// Positions and velocities are fix (16.16 fixed point), so the firefly can move
+// 0.12 pixels a frame and still arrive somewhere. Pressing a direction adds
+// acceleration; letting go multiplies the velocity by a friction factor below 1, so it
+// glides to a stop. sprite() floors the fix position to a whole pixel for us.
+
+const ACCEL = 0.14        // pixels per frame, added each frame a direction is held
+const FRICTION = 0.86     // velocity is multiplied by this each frame it is not pushed
+const MAX_SPEED = 2.25    // pixels per frame
+const STOP = 0.03         // below this a velocity is treated as zero (no endless creep)
+const TRAIL = 12          // remembered positions for the trail
+
+var px = 92.0             // position of the sprite's top-left corner
+var py = 52.0
+var vx = 0.0
+var vy = 0.0
+var flip = 0              // 1 = mirrored, facing left
+var trail_x: fix[TRAIL]
+var trail_y: fix[TRAIL]
+var trail_at = 0          // index of the next slot to overwrite
+
+fn init() {
+  for i in 0..TRAIL {
+    trail_x[i] = px
+    trail_y[i] = py
+  }
+}
+
+// One axis of motion: push, friction, limit. Returns the new velocity.
+fn axis(v: fix, minus: int, plus: int) -> fix {
+  let push = 0.0
+  if held(minus) { push -= ACCEL }
+  if held(plus) { push += ACCEL }
+  if push == 0.0 {
+    v = v * FRICTION
+    if abs(v) < STOP { v = 0.0 }
+  } else {
+    v += push
+  }
+  return clamp(v, -MAX_SPEED, MAX_SPEED)
+}
+
+fn update() {
+  vx = axis(vx, BTN_LEFT, BTN_RIGHT)
+  vy = axis(vy, BTN_UP, BTN_DOWN)
+  px += vx
+  py += vy
+
+  // Bounce off the edges of the field, losing half the speed.
+  if px < 4.0 { px = 4.0; vx = -vx / 2 }
+  if px > 180.0 { px = 180.0; vx = -vx / 2 }
+  if py < 18.0 { py = 18.0; vy = -vy / 2 }
+  if py > 96.0 { py = 96.0; vy = -vy / 2 }
+
+  if vx < 0.0 { flip = 1 }
+  if vx > 0.0 { flip = 0 }
+
+  // Every third frame, remember where we were (a ring buffer).
+  if frame() % 3 == 0 {
+    trail_x[trail_at] = px
+    trail_y[trail_at] = py
+    trail_at = (trail_at + 1) % TRAIL
+  }
+}
+
+fn draw() {
+  clear(0)
+  // The field: a dusk band with a few fixed stars and a ground line.
+  fill(0, 104, 192, 24, 1)
+  line(0, 104, 191, 104, 2)
+  for i in 0..12 {
+    plot((i * 53 + 17) % 192, (i * 29 + 21) % 80 + 16, 2 + i % 2)
+  }
+
+  // The trail: oldest first, small and dim; newest last, larger and bright.
+  for k in 0..TRAIL {
+    let i = (trail_at + k) % TRAIL
+    let c = 2
+    if k > 5 { c = 9 }
+    if k > 9 { c = 8 }
+    disc(trail_x[i] + 4, trail_y[i] + 4, k / 5, c)
+  }
+
+  // A soft glow under the firefly that breathes once a second, then the sprite.
+  disc(px + 4, py + 4, 6 + sin(fix(frame()) / 60), 1)
+  sprite(1, px, py, flip)
+
+  // Read-outs: print() of a fix shows two decimals.
+  print("MOTION", 4, 4, 6)
+  print("VX", 120, 4, 3)
+  print(vx, 134, 4, 4)
+  print("VY", 120, 12, 3)
+  print(vy, 134, 12, 4)
+  print("ARROWS PUSH  LET GO TO GLIDE", 12, 114, 3)
+}
+== sprites ==
+; 1: the firefly, facing right (flip bit 0 mirrors it)
+# 1
+...44...
+..4554..
+.255552.
+2266652.
+.267776.
+..2776..
+...88...
+....8...
