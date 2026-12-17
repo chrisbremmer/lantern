@@ -238,6 +238,51 @@ test('an inactive voice reports frequency 0', () => {
 })
 
 // ---------------------------------------------------------------------------------
+// Added at reconciliation (reading R7 in model.js). §3 says "frequency in Hz, rounded,
+// unsigned 16-bit" and is silent about a frequency that does not fit. 00-overview.md,
+// design principle 1, decides it: "Given the same ROM, seed and per-tick button inputs,
+// the machine produces the same pixels, the same memory and the same sound registers,
+// on every host." Wrapping would put the last bits of the host's pow() into RAM once a
+// sweep has run for a second or so; saturating at 65535 cannot differ between hosts.
+
+test('a frequency above 65,535 Hz is reported as 65,535 (reading R7)', () => {
+  // B-8 (pitch 1520) sweeping up 127 sixteenths per tick:
+  //   ticks 0–4: 7,902.13  12,498.65  19,768.88  31,268.05  49,456.07 Hz
+  //   tick 5: 32.7032 × 2^(2155/192) = 78,223.70 → does not fit → 65535 (wrapping would give 12688)
+  const seen = freqs({ sweep: 127 }, N('B-8'), 200)
+  assert.deepEqual(seen.slice(0, 7), [7902, 12499, 19769, 31268, 49456, 65535, 65535])
+  assert.ok(seen.slice(5).every((f) => f === 65535), 'it stays at 65535 as the sweep goes on')
+})
+
+test('the mirror frequency never decreases during an upward sweep, however long (reading R7)', () => {
+  // 3,000 ticks of the fastest sweep take the pitch past what a double can hold
+  for (const sweep of [1, 16, 127]) {
+    const { ram, apu } = makeChip()
+    instrument(ram, 0, { sustain: 15, sweep })
+    pattern(ram, 0, 255, [[N('A-4'), 0, 15], null], 32)
+    apu.play(0, 2)
+    let last = 0
+    for (let t = 0; t < 3000; t++) {
+      apu.tick()
+      const s = status(ram, 2)
+      assert.equal(s.active, true)
+      assert.equal(s.level, 255)
+      assert.ok(s.freq >= last, `sweep ${sweep}, tick ${t}: ${s.freq} Hz after ${last} Hz`)
+      last = s.freq
+    }
+    if (sweep > 1) assert.equal(last, 65535)
+  }
+})
+
+test('the highest frequencies that fit are rounded as usual; the next step up saturates', () => {
+  // B-8 is pitch 1520; with a sweep of +5 the pitch is 2095, 2100, 2105, 2110, 2115 on
+  // ticks 115–119: 62,989.26  64,136.58  65,304.81 Hz, then 66,494.3 and 67,705.5 Hz,
+  // which do not fit.
+  const seen = freqs({ sweep: 5 }, N('B-8'), 120)
+  assert.deepEqual(seen.slice(115, 120), [62989, 64137, 65305, 65535, 65535])
+})
+
+// ---------------------------------------------------------------------------------
 // Matrix against the reference formulas.
 
 test('matrix: sweep × vibrato × vibspeed × note, every tick, through a release', () => {
@@ -263,10 +308,10 @@ test('matrix: sweep × vibrato × vibspeed × note, every tick, through a releas
           const exact = hertz(pitchOf(note, sweep * t, vibratoOffset(t, vibrato, vibspeed)))
           const s = status(ram, channel)
           assert.equal(s.active, true, `active on tick ${t} ${JSON.stringify(ins)}`)
-          if (exact >= 65000 || vibratoIsBorderline(t, vibrato, vibspeed)) continue
+          if (vibratoIsBorderline(t, vibrato, vibspeed)) continue
           const at = `on tick ${t} of note ${note} with ${JSON.stringify(ins)}`
-          expectFreq(s.freq, exact, at)
-          expectFreq(voice(apu, channel).freq, exact, `in voices[] ${at}`)
+          expectFreq(s.freq, Math.min(exact, 65535), at) // saturating: reading R7
+          if (exact < 65000) expectFreq(voice(apu, channel).freq, exact, `in voices[] ${at}`)
           compared++
         }
         apu.tick()

@@ -115,6 +115,17 @@ export function chooseCalls(r, mode, model) {
   return calls
 }
 
+/**
+ * voices[].freq may be the exact frequency or the rounded mirror value (the spec does
+ * not say which). Above the mirror's range that means the saturated 65535 (reading R7
+ * in model.js) or the exact value to within what two pow() implementations can differ.
+ */
+function sameVoiceFreq(got, exact) {
+  if (got === exact) return true // also covers an overflowed, infinite frequency
+  if (exact >= 65535.5 && got === 65535) return true
+  return Math.abs(got - exact) <= 0.5 + 1e-3 + (exact >= 65000 ? exact * 1e-9 : 0)
+}
+
 function describe(call) {
   const [name, ...args] = call
   return `${name}(${args.join(', ')})`
@@ -169,7 +180,8 @@ export function runScenario({ Chip, seed, mode, tickCount, check, render = false
         }
         if (!model.freqUncertain(ch)) {
           const got = ram[m + 2] | (ram[m + 3] << 8)
-          const exact = model.exactFreq(ch)
+          // rounded, and 65535 for anything that does not fit 16 bits (reading R7 in model.js)
+          const exact = Math.min(model.exactFreq(ch), 65535)
           if (Math.abs(got - exact) > 0.5 + 1e-3) fail(t, `channel ${ch} mirror frequency`, `${exact.toFixed(3)} Hz rounded`, got)
         }
         comparisons++
@@ -191,7 +203,7 @@ export function runScenario({ Chip, seed, mode, tickCount, check, render = false
         for (const key of ['note', 'instrument', 'volume', 'age', 'released', 'level']) {
           if (got[key] !== w[key]) fail(t, `voices[${ch}].${key}`, w[key], got[key])
         }
-        if (!model.freqUncertain(ch) && Math.abs(got.freq - w.freq) > 0.5 + 1e-3) {
+        if (!model.freqUncertain(ch) && !sameVoiceFreq(got.freq, w.freq)) {
           fail(t, `voices[${ch}].freq`, `${w.freq.toFixed(3)} Hz`, got.freq)
         }
         comparisons++

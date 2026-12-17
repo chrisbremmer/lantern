@@ -16,6 +16,12 @@
 //       note-off: replacing or emptying a slot leaves the voice alone.
 //   R5  play() of a pattern with length 0 does nothing at all.
 //   R6  silence() sends the note-off whether or not the sfx slot was busy.
+//   R7  (added at reconciliation) A frequency that does not fit the mirror's unsigned
+//       16 bits is reported as 65535. §3 only says "frequency in Hz, rounded, unsigned
+//       16-bit"; 00-overview.md decides it: "the machine produces the same pixels, the
+//       same memory and the same sound registers, on every host". The low 16 bits of
+//       a huge rounded float are the last bits of the host's pow(), which hosts do
+//       not agree on, so wrapping cannot meet that sentence and saturating can.
 // The tests avoid depending on R4–R6 except where a test says so in its name.
 
 import { AUDIO, REG } from '../../../src/spec/memory.js'
@@ -175,9 +181,9 @@ export class RefApu {
     return slot.lastRow
   }
 
-  /** Mirror bytes 2–3 for an active voice. */
+  /** Mirror bytes 2–3 for an active voice: rounded, saturating at 65535 (reading R7). */
   _mirrorFreq(f) {
-    return Math.round(f) & 0xffff
+    return Math.min(Math.round(f), 0xffff)
   }
 
   _applyRow(ch, slot) {
@@ -426,9 +432,9 @@ export class RefApu {
     return this._voice[ch].triggered
   }
 
-  /** True when the reported frequency should not be compared (rounding boundary or beyond 16 bits). */
+  /** True when the reported frequency should not be compared (vibrato on a rounding boundary). */
   freqUncertain(ch) {
     const v = this._voice[ch]
-    return v.active && (v.borderline || v.freq >= 65000)
+    return v.active && v.borderline
   }
 }

@@ -143,7 +143,7 @@ export const MUTANTS = [
     mode: 'safe',
     Chip: class extends RefApu {
       _mirrorFreq(f) {
-        return Math.floor(f) & 0xffff
+        return Math.min(Math.floor(f), 0xffff)
       }
     },
   },
@@ -480,6 +480,16 @@ export const MUTANTS = [
           this._sfx[ch] = null
           this._noteOff(ch)
         }
+      }
+    },
+  },
+  // added at reconciliation; kept last so the earlier mutant numbers do not move
+  {
+    name: 'the mirror frequency wraps above 65,535 Hz instead of saturating (reading R7)',
+    mode: 'safe',
+    Chip: class extends RefApu {
+      _mirrorFreq(f) {
+        return Math.round(f) & 0xffff
       }
     },
   },
