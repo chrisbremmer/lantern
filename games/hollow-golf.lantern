@@ -1321,72 +1321,49 @@ fn draw_putter() {
   line(hx - px, hy - py, hx + px, hy + py, 4)
 }
 
-// Is the point inside a wall? (for the aim guide)
-fn solid_point(x: fix, y: fix) -> bool {
-  let cx = int(x) >> 3
-  let cy = (int(y) - COURSE_Y) >> 3
-  let sh = shape_at(cx, cy)
-  if sh == SHAPE_BLOCK { return true }
-  if sh < 2 { return false }
-  let lx = x - fix(cx * 8)
-  let ly = y - fix(cy * 8 + COURSE_Y)
-  if sh == 2 { return lx + ly < 8.0 }
-  if sh == 3 { return lx > ly }
-  if sh == 4 { return lx < ly }
-  return lx + ly > 8.0
-}
+// The dotted aim guide. It follows the whole ball, not just its centre, through the
+// same contact test the physics uses: it bounces once off stone and stops where the
+// ball would meet a toadstool, the gate or the bar, with a ghost ball there. Its length
+// is fixed; it shows direction, and its colour shows the power being charged.
+const GUIDE_LEN = 72
+const GUIDE_AFTER = 20
 
-// A dotted guide along the aim, bouncing once off the first wall it meets.
 fn draw_aim() {
   let dx = cos(aim)
   let dy = sin(aim)
-  let total = 28
   let col = 5
   if phase == PH_CHARGE {
-    total = 14 + int(power * 74)
-    col = 5
     if power > 0.4 { col = 6 }
     if power > 0.75 { col = 7 }
   }
+  let total = GUIDE_LEN
   let x = ball_x
   let y = ball_y
   let bounced = false
   let i = 0
-  let march = anim_t / 3
+  let o = 4 - (anim_t / 3) % 4     // the dots march away from the ball
   while i < total {
-    let nx = x + dx
-    let ny = y + dy
-    if solid_point(nx, ny) {
-      if bounced { return }
-      bounced = true
-      let ncx = int(nx) >> 3
-      let ncy = (int(ny) - COURSE_Y) >> 3
-      let sh = shape_at(ncx, ncy)
-      let same = ncx == (int(x) >> 3) && ncy == ((int(y) - COURSE_Y) >> 3)
-      if sh >= 2 && same {
-        // it went in through the angled edge: reflect about that edge's normal
-        let n1 = SQRT_HALF
-        let n2 = SQRT_HALF
-        if sh == 3 || sh == 4 { n2 = -SQRT_HALF }
-        let dot = dx * n1 + dy * n2
-        dx -= dot * n1 * 2
-        dy -= dot * n2 * 2
-      } else {
-        if solid_point(nx, y) { dx = -dx }
-        if solid_point(x, ny) { dy = -dy }
-        if !solid_point(nx, y) && !solid_point(x, ny) {
-          dx = -dx
-          dy = -dy
-        }
+    let nx = x + dx * 2
+    let ny = y + dy * 2
+    gather(nx, ny)
+    if c_pen > 0.0 && dx * c_nx + dy * c_ny < 0.0 {
+      if c_kind != K_WALL || bounced {
+        ring(x, y, 2, col)
+        return
       }
-      if total - i > 16 { total = i + 16 }
+      bounced = true
+      let dot = dx * c_nx + dy * c_ny
+      dx -= dot * c_nx * 2
+      dy -= dot * c_ny * 2
+      total = i + GUIDE_AFTER
       col = 3
     } else {
+      if (i + 1 + o) % 4 == 0 { plot(x + dx, y + dy, col) }
       x = nx
       y = ny
+      if (i + 2 + o) % 4 == 0 { plot(x, y, col) }
     }
-    if (i + 400 - march) % 4 == 0 { plot(x, y, col) }
-    i += 1
+    i += 2
   }
 }
 
