@@ -64,6 +64,7 @@ const VIEW_H = 118
 const MAP_ADDR = 0x5000
 const BACKUP_ADDR = 0x8000       // map_backup below is the first global
 const PAL_REGS = 0x7100
+const SHEET = 0x3000
 
 // ---- feel ------------------------------------------------------------------------
 const ACCEL_GROUND = 0.24
@@ -718,7 +719,7 @@ fn douse() {
   freeze = 3
   shake = 4
   play(SFX_HISS)
-  set_flash(120, 200, 230, 0.4)
+  set_flash(120, 200, 230, 0.3)
   for k in 0..10 {
     let p = new_part()
     if p == nil { break }
@@ -786,6 +787,11 @@ fn level_clear() {
 
 fn update_clear() {
   update_parts()
+  // the keeper steps into the arch
+  if state_t < 12 {
+    px = lerp(px, fix(exit_x), 0.3)
+    py = lerp(py, fix(exit_y), 0.3)
+  }
   if state_t > 30 && bonus_shown < bonus {
     let stride = min(7, bonus - bonus_shown)
     bonus_shown += stride
@@ -1245,7 +1251,21 @@ fn draw_background(cx: int, cy: int) {
   }
 }
 
+// The water's ripple rows (sprite 10, sheet pixels 80-87, rows 2-3) drift sideways:
+// rotating a row's four bytes moves it by two pixels.
+fn shimmer() {
+  for r in 2..4 {
+    let a = SHEET + r * 64 + 40
+    let first = peek(a)
+    poke(a, peek(a + 1))
+    poke(a + 1, peek(a + 2))
+    poke(a + 2, peek(a + 3))
+    poke(a + 3, first)
+  }
+}
+
 fn draw_world() {
+  if state_t % 14 == 0 && !paused { shimmer() }
   clear(0)
   let cx = int(cam_x)
   let cy = int(cam_y)
@@ -1371,7 +1391,8 @@ fn draw_player() {
     }
     return
   }
-  if inv > 0 && (inv / 3) % 2 == 0 { return }
+  if inv > 0 && !paused && (inv / 3) % 2 == 0 { return }
+  if state == ST_CLEAR && state_t > 10 { return }
   let n = S_IDLE
   if sliding {
     n = S_SLIDE
@@ -1544,6 +1565,7 @@ fn draw_title() {
   draw_big(lit_split, lit_n, 61, 44, 4)
   // the keeper and the ember, running in place under the title
   let n = S_RUN + (state_t / 8) % 2
+  glow(96, 86, 7 + (state_t / 10) % 2)
   sprite(n, 92, 82)
   fill(98, 85, 2, 2, 7)
   plot(98 + (state_t / 3) % 2, 85, 6)
