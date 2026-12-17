@@ -77,7 +77,7 @@ const ST_END = 5
 
 const MODE_FREE = 0
 const MODE_CHAL = 1
-const NCHAL = 6
+const NCHAL = 8
 
 // tools
 const T_SAND = 0
@@ -183,20 +183,22 @@ var prog_max = 1
 var goal_t = 0
 var title_sel = 0
 var title_chal = 0
-var flower_cells = 0            // challenge 5: cells of the white flower at the start
-var flower_x = 0
-var flower_y = 0
+const FLOWER_CELLS = 21         // cells of a white lantern flower's head
+var fl_x: int[2]                // the white flowers of challenges 5 and 7
+var fl_y: int[2]
+var fl_n = 0
 var weed_cells = 0
+var still = 0                   // challenge 6: frames since the water ran out
 var hud_w = 0                   // the challenge name plate, in cells (0 outside challenges)
 var hud_h = 0
-var fail_why = 0                // which fail card: 0 the flower burned, 1 no seeds, 2 no water
-var fail_title: str[3] = ["THE FLOWER BURNED", "THE SEEDS BURNED", "THE WATER IS GONE"]
-var fail_hint: str[3] = ["Wet plants do not burn.", "Melt the wax, not seeds.", "Fire and water make steam."]
+var fail_why = 0                // which fail card (fail_title)
+var fail_title: str[5] = ["THE FLOWER BURNED", "THE SEEDS BURNED", "THE WATER IS GONE", "THE WATER RAN OUT", "THE WEEDS ARE WET"]
+var fail_hint: str[5] = ["Wet plants do not burn.", "Melt the wax, not seeds.", "Fire and water make steam.", "Fill the pits with sand.", "Wet weeds do not burn."]
 
-var chal_names: str[6] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "RAIN FROM WAX", "FIREBREAK", "FULL BLOOM"]
-var chal_goal1: str[6] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Melt the tank to water", "Burn every weed, but", "Make ten flowers bloom"]
-var chal_goal2: str[6] = ["a plant 12 cells tall", "touch the moon", "up to the golden line", "the seeds: 3 blooms", "keep the white flower", "anywhere you like"]
-var chal_tools: int[6] = [6, 6, 11, 16, 18, 63]
+var chal_names: str[8] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "RAIN FROM WAX", "FIREBREAK", "DOWNHILL", "TWO LANTERNS", "FULL BLOOM"]
+var chal_goal1: str[8] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Melt the tank to water", "Burn every weed, but", "Dig the tank open and", "Melt the cups, then burn", "Make ten flowers bloom"]
+var chal_goal2: str[8] = ["a plant 12 cells tall", "touch the moon", "up to the golden line", "the seeds: 3 blooms", "keep the white flower", "fill the pool below", "the weeds. Keep both!", "anywhere you like"]
+var chal_tools: int[8] = [6, 6, 11, 16, 18, 33, 16, 63]
 
 // ---- title lettering (captured from the font in init) ----
 const MAX_LIT = 260
@@ -589,7 +591,6 @@ fn sprout(i: int, x: int, y: int) -> bool {
   g.sway = 1
   if rnd(2) == 0 { g.sway = -1 }
   g.petal = petals[rnd(5)]
-  if chal == 4 && mode == MODE_CHAL { g.petal = 0x99 }
   g.thirst = 0
   g.leaf = rnd(3)
   g.kids = 2
@@ -900,6 +901,7 @@ fn scene_free() {
 
 fn scene_chal(n: int) {
   wipe()
+  fl_n = 0
   if n == 0 {
     hills(50, 2.0, 0.03, 0.1)
     put(40, 40, 0xA5); put(56, 40, 0x5A)
@@ -946,12 +948,63 @@ fn scene_chal(n: int) {
     put(54, 48, B_STEM); put(54, 49, B_STEM); put(54, 50, B_STEM); put(54, 51, B_STEM); put(54, 52, B_STEM)
     lantern_flower(72, 47)
     weed_cells = count_plants(1, 0, 43, 57)
+  } else if n == 5 {
+    // a tank on the left; three soil steps fall away to the right, each with a pit
+    // that swallows water, down to the empty pool
+    for x in 1..GW - 1 {
+      let top = 22
+      if x >= 23 { top = 23 + (x - 23) / 18 * 8 }
+      if x >= POOL_X { top = 54 }
+      soil_col(x, top)
+    }
+    box_k(1, 20, 22, 2, K_WAX)
+    box_k(21, 6, 2, 14, K_WAX)
+    box_k(1, 7, 20, 13, K_WATER)
+    for k in 0..3 { box_b(28 + k * 18, 23 + k * 8, 6, 10, 0) }
+  } else if n == 6 {
+    // two white flowers stand in trenches, with a wax cup of water over each; one
+    // dry vine runs through the weeds and both trenches
+    for x in 1..GW - 1 {
+      let top = 48
+      if in_trench(x) { top = 53 }
+      soil_col(x, top)
+    }
+    for x in 3..93 {
+      let y = 47
+      if in_trench(x) { y = 52 }
+      put(x, y, B_STEM)
+    }
+    for y in 48..52 { put(25, y, B_STEM); put(35, y, B_STEM); put(61, y, B_STEM); put(71, y, B_STEM) }
+    for k in 0..4 { weed(4 + k * 5, 47); weed(42 + k * 4, 47); weed(78 + k * 5, 47) }
+    lantern_flower(30, 52)
+    lantern_flower(66, 52)
+    cup(30)
+    cup(66)
+    weed_cells = count_weeds()
   } else {
     hills(50, 3.5, 0.02, 1.0)
     box_k(14, 30, 14, 2, K_WAX)
     box_k(66, 26, 16, 2, K_WAX)
     box_k(44, 40, 8, 2, K_WAX)
   }
+}
+
+const POOL_X = 77               // challenge 6: the pool is x 77-94, rows 40-53
+const POOL_GOAL = 198           // eleven rows of it
+
+fn in_trench(x: int) -> bool { return (x >= 26 && x < 35) || (x >= 62 && x < 71) }
+
+// a wax cup of water hanging over x
+fn cup(x: int) {
+  box_k(x - 6, 19, 1, 7, K_WAX)
+  box_k(x + 6, 19, 1, 7, K_WAX)
+  box_k(x - 5, 25, 11, 1, K_WAX)
+  box_k(x - 5, 21, 11, 4, K_WATER)
+}
+
+// challenge 7: plant cells away from the two flowers and their trenches
+fn count_weeds() -> int {
+  return count_plants(1, 0, 24, 57) + count_plants(37, 0, 60, 57) + count_plants(73, 0, GW - 1, 57)
 }
 
 // a tangle of weed: a stem that wanders up, with leaves
@@ -970,12 +1023,10 @@ fn lantern_flower(x: int, y: int) {
   put(x + 1, y - 4, B_LEAF); put(x - 1, y - 7, B_LEAF); put(x + 1, y - 10, B_LEAF)
   put(x + 2, y - 11, B_LEAF); put(x - 2, y - 8, B_LEAF)
   let cy = y - 16
-  flower_x = x
-  flower_y = cy
+  if fl_n < 2 { fl_x[fl_n] = x; fl_y[fl_n] = cy; fl_n += 1 }
   box_b(x - 2, cy - 2, 5, 5, B_BLOOMWHITE)
   put(x - 2, cy - 2, 0); put(x + 2, cy - 2, 0); put(x - 2, cy + 2, 0); put(x + 2, cy + 2, 0)
   box_b(x - 1, cy - 1, 3, 3, B_CENTRE)
-  flower_cells = 21
 }
 
 fn count_plants(x0: int, y0: int, x1: int, y1: int) -> int {
@@ -1009,6 +1060,19 @@ fn count_filled(x0: int, y: int, x1: int) -> int {
   for x in x0..x1 {
     if grid[i] != 0 { n += 1 }
     i += 1
+  }
+  return n
+}
+
+// weed cells (challenge 7) that are dry and could still burn
+fn dry_weeds() -> int {
+  let n = 0
+  for y in 20..GH - 1 {
+    let i = idx(1, y)
+    for x in 1..GW - 1 {
+      if kindt[grid[i]] == K_PLANT && (x < 24 || (x >= 37 && x < 60) || x >= 73) && !wet(i) { n += 1 }
+      i += 1
+    }
   }
   return n
 }
@@ -1067,9 +1131,10 @@ fn enter(s: int) {
     chal_time = 0
     prog = 0
     prog_max = 1
+    still = 0
     // the plate behind the name, in cells: plants stop growing under it
     let w = name_end() + 6
-    if chal == 0 { w += 58 } else if chal == 3 || chal == 5 { w += 2 + chal_goal_n() * 9 }
+    if chal == 0 { w += 58 } else if chal_goal_n() > 0 { w += 2 + chal_goal_n() * 9 }
     hud_w = w / 2
     hud_h = 6
   }
@@ -1392,13 +1457,28 @@ fn check_goal() -> int {
       if count_kind(K_SEED, 0, GH - 1) == 0 { fail_why = 1; return -1 }
       if count_kind(K_WATER, 0, GH - 1) == 0 { fail_why = 2; return -1 }
     }
-  } else if chal == 4 {
-    let w = count_plants(1, 0, 43, 57)
+  } else if chal == 4 || chal == 6 {
+    let w = 0
+    if chal == 4 { w = count_plants(1, 0, 43, 57) } else { w = count_weeds() }
     prog_max = weed_cells - weed_cells / 8
     prog = weed_cells - w
-    let f = count_byte2(flower_x - 2, flower_y - 2, flower_x + 3, flower_y + 3, B_BLOOMWHITE, B_CENTRE)
-    if f * 3 < flower_cells * 2 { fail_why = 0; return -1 }
-    if prog >= prog_max && fire_n == 0 { return 1 }      // only once every flame is out
+    for k in 0..fl_n {
+      let f = count_byte2(fl_x[k] - 2, fl_y[k] - 2, fl_x[k] + 3, fl_y[k] + 3, B_BLOOMWHITE, B_CENTRE)
+      if f * 3 < FLOWER_CELLS * 2 { fail_why = 0; return -1 }
+    }
+    if fire_n == 0 {
+      if prog >= prog_max { return 1 }      // only once every flame is out
+      // the weeds left are all wet: no fire can reach the goal now
+      if chal == 6 && chal_time > 120 && dry_weeds() == 0 { fail_why = 4; return -1 }
+    }
+  } else if chal == 5 {
+    prog = count_water(POOL_X, 40, GW - 1, 54); prog_max = POOL_GOAL
+    if prog >= prog_max { return 1 }
+    // the tank is empty and what water is left lies in the pits: it can never get there
+    let loose = count_kind(K_WATER, 0, GH - 1) - prog
+    for k in 0..3 { loose -= count_water(28 + k * 18, 23 + k * 8, 34 + k * 18, 33 + k * 8) }
+    if loose < 16 && count_water(1, 6, 21, 20) == 0 { still += 10 } else { still = 0 }
+    if still >= 60 { fail_why = 3; return -1 }
   } else {
     prog = blooms; prog_max = 10
     if blooms >= 10 { return 1 }
@@ -1559,7 +1639,7 @@ fn draw_title() {
   let px = print(total_blooms, 13, 120, 6)
   print(" BLOOMS", px, 120, 3)
   let tx = print(unlocked, 78, 120, 6)
-  print("/6 CLEARED", tx, 120, 3)
+  print("/8 CLEARED", tx, 120, 3)
   if best_time > 0 {
     sprite(10, 150, 118)
     print_time(best_time, 160, 120, 6)
@@ -1653,9 +1733,13 @@ fn draw_chal_marks() {
   } else if chal == 2 {
     // the golden line the water must reach
     for x in 31..65 { if ((x + frame() / 4) & 3) != 0 { plot(x * 2, 53, 6) } }
-  } else if chal == 4 {
-    // the white flower glows
-    if blink == 0 && state != ST_FAIL { ring(flower_x * 2 + 1, flower_y * 2 + 1, 8, 6) }
+  } else if chal == 5 {
+    for x in POOL_X..GW - 1 { if ((x + frame() / 4) & 3) != 0 { plot(x * 2, (54 - 11) * 2 + 1, 6) } }
+  } else if chal == 4 || chal == 6 {
+    // the white flowers glow
+    if blink == 0 && state != ST_FAIL {
+      for k in 0..fl_n { ring(fl_x[k] * 2 + 1, fl_y[k] * 2 + 1, 8, 6) }
+    }
   }
   if paused { return }
   // a plate behind the name and the goal counter, so plants never hide them
@@ -1668,7 +1752,7 @@ fn draw_chal_marks() {
   if chal == 0 {
     x = say("TALLEST ", x, 3, 3)
     say_n(tallest, x, 3, 4)
-  } else if chal == 3 || chal == 5 {
+  } else if chal_goal_n() > 0 {
     for k in 0..chal_goal_n() {
       let s = 23
       if k < prog { s = 7 }
@@ -1680,7 +1764,11 @@ fn draw_chal_marks() {
 fn name_end() -> int { return 4 + len(chal_names[chal]) * 6 }
 
 // how many flowers the counter on the plate shows
-fn chal_goal_n() -> int { if chal == 3 { return 3 } return 10 }
+fn chal_goal_n() -> int {
+  if chal == 3 { return 3 }
+  if chal == 7 { return 10 }
+  return 0
+}
 
 fn say_n(n: int, x: int, y: int, c: int) -> int {
   print(n, x + 1, y + 1, 0)
@@ -1712,7 +1800,7 @@ fn draw_clear() {
   if y > -40 {
     panel(36, y, 120, 30)
     let s = "BLOOMING!"
-    if chal == 2 { s = "THE POND IS FULL!" } else if chal == 1 { s = "MOONLIT!" } else if chal == 4 { s = "SAVED!" }
+    if chal == 2 { s = "THE POND IS FULL!" } else if chal == 1 { s = "MOONLIT!" } else if chal == 4 || chal == 6 { s = "SAVED!" } else if chal == 5 { s = "DOWN IT CAME!" }
     say_c(s, y + 6, 6)
     let x = say("TIME ", 68, y + 17, 3)
     print_time(chal_time, x, y + 17, 5)
@@ -1741,7 +1829,7 @@ fn draw_end() {
     panel(16, y, 160, 44)
     say_c("THE GARDEN IS IN FULL BLOOM", y + 6, 6)
     if chal_first == 0 {
-      let x = say("ALL SIX IN ", 52, y + 18, 5)
+      let x = say("ALL EIGHT IN ", 46, y + 18, 5)
       print_time(run_time, x, y + 18, 6)
       if new_best { if ((state_t >> 3) & 1) == 0 { say_c("NEW BEST TIME!", y + 29, 7) } }
       else if best_time > 0 {
