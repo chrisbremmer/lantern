@@ -3,23 +3,30 @@
 // Everything here is derived from docs/spec/ only. The machine is driven through the
 // interface in docs/spec/07-interfaces.md §1 with ROMs built by assemble().
 //
-// The tests normally run against src/machine/machine.js. Setting
-//   LANTERN_CPU_TARGET=reference
-// runs the same tests against the spec model in ./refmachine.js instead, which is how
-// the expectations in this directory were checked for self-consistency.
+// The tests normally run against src/machine/machine.js. Two environment variables
+// exist for checking the tests themselves:
+//   LANTERN_CPU_TARGET=reference   run the same tests against the spec model in
+//                                  ./refmachine.js instead of the real machine (the
+//                                  expectations here were checked this way);
+//   LANTERN_CPU_MODEL=<file>       use another file as the spec model (a deliberately
+//                                  broken copy, to see that the tests notice).
 import assert from 'node:assert/strict'
+import { pathToFileURL } from 'node:url'
 import { assemble } from '../../../src/asm/assembler.js'
 import { NO_ENTRY, FAULTS } from '../../../src/spec/isa.js'
 
 export const TARGET = process.env.LANTERN_CPU_TARGET === 'reference' ? 'reference' : 'machine'
 
-const mod =
-  TARGET === 'reference'
-    ? await import('./refmachine.js')
-    : await import('../../../src/machine/machine.js')
+const modelModule = process.env.LANTERN_CPU_MODEL
+  ? await import(pathToFileURL(process.env.LANTERN_CPU_MODEL).href)
+  : await import('./refmachine.js')
+
+/** The spec model (see refmachine.js). */
+export const RefMachine = modelModule.RefMachine
 
 /** The machine class under test. */
-export const Machine = TARGET === 'reference' ? mod.RefMachine : mod.Machine
+export const Machine =
+  TARGET === 'reference' ? RefMachine : (await import('../../../src/machine/machine.js')).Machine
 
 export const INT_MIN = -2147483648
 export const INT_MAX = 2147483647
