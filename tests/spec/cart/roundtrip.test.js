@@ -195,3 +195,37 @@ test('round trip: code with blank lines, indentation and lines that look like ca
   cart.flags[1] = 1 // so that a section follows the code
   roundTrip(cart, 'code')
 })
+
+// ---------------------------------------------------------------------------
+// Added in reconciliation (notes/issues/cart-reconcile.md, C1). Still black-box: every
+// expectation below follows from the two quoted sentences.
+
+test('round trip: a cart parsed from text with a doubled "\\r" comes back unchanged', () => {
+  // 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)." One `\r` is
+  //   ignored, so the text "x\r\r\n" holds the code line "x\r".
+  // 06-cart.md §2: "for every valid cart object `c`, `parseCart(serializeCart(c)).cart`
+  //   deep-equals `c`." A cart that parseCart returned for a valid file is a valid cart.
+  const first = parseOk('lantern cart v1\n== code ==\nvar t = 0\r\r\n\r\r\nfn draw() { clear(t) }\n== flags ==\n1: 01\n')
+  assert.equal(first.code, 'var t = 0\r\n\r\nfn draw() { clear(t) }')
+  roundTrip(first, 'doubled CR')
+})
+
+test('round trip: code with "\\r\\n" line ends inside the cart object', () => {
+  // Same sentences: the text format can hold a code line that ends in "\r", so such a
+  // cart object is valid and must come back as it went in.
+  const cart = blankCart({ title: 'CRLF' })
+  cart.code = 'var t = 0\r\n\r\nfn draw() {\r\n  clear(t)\r\n}\r'
+  cart.flags[1] = 1
+  roundTrip(cart, 'CR at line ends')
+  cart.code = 'a\rb\r\rc' // carriage returns that are not at a line end are plain text
+  roundTrip(cart, 'CR inside lines')
+})
+
+test('round trip: a section line followed by "\\r" is a line of code', () => {
+  // 06-cart.md §1: "Sections start with a line of exactly `== name ==`."
+  const cart = blankCart({ title: 'Look-alike' })
+  cart.code = '/*\n== map ==\r\n== nope ==\r\n*/\nfn draw() { }'
+  cart.flags[1] = 1
+  const text = roundTrip(cart, 'CR after a section look-alike')
+  assert.deepEqual(outline(text).sections.map(([name]) => name), ['code', 'flags'])
+})

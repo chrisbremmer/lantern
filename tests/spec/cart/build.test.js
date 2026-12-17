@@ -282,6 +282,19 @@ test('a cart error keeps its stage and file line when the code would not compile
   }
 })
 
+test('settled in reconciliation: a cart that does not parse is not compiled, so cart errors come alone', () => {
+  // 07-interfaces.md §7: "errors are compiler Diagnostics (with stage: 'compile') or
+  // cart errors (stage: 'cart')". The question the test above leaves open was settled
+  // as "or": see notes/issues/cart-reconcile.md, D1. In its own test so that a
+  // different decision breaks this one only.
+  const lines = cartLines({ code: ['fn draw() {', '  clear(nope)', '}'] })
+  lines[lines.indexOf('1: 01')] = '1: 0'
+  assert.deepEqual(failed(doc(lines)).map((e) => e.stage), ['cart'])
+  // once the cart parses, the compile error is reported
+  lines[lines.indexOf('1: 0')] = '1: 01'
+  assert.deepEqual(failed(doc(lines)).map((e) => [e.stage, e.code, e.line]), [['compile', 'E_UNDEFINED', 2]])
+})
+
 // ---------------------------------------------------------------------------
 // failure: stage 'compile'
 
