@@ -83,6 +83,7 @@ const WJ_VY = 3.05
 const COYOTE = 6
 const BUFFER = 7
 const WALL_GRACE = 6
+const MIN_RISE = 2               // frames of a jump that a tap always gets
 
 // ---- the ember ---------------------------------------------------------------------
 const EMBER_MAX = 1260           // 21 seconds of light
@@ -179,6 +180,8 @@ var grounded = false
 var coyote = 0
 var jump_buf = 0
 var wall_t = 0
+var jumping = false              // rising from a jump the A button may still cut short
+var jump_t = 0
 var wall_side = 0
 var touch_l = false
 var touch_r = false
@@ -386,6 +389,7 @@ fn respawn() {
   coyote = 0
   jump_buf = 0
   wall_t = 0
+  jumping = false
   lock = 0
   inv = 50
   ember = EMBER_MAX
@@ -559,6 +563,7 @@ fn update_player() {
       grounded = false
       coyote = 0
       jump_buf = 0
+      start_jump()
       play(SFX_JUMP)
       dust(px + 4, py + 8, 3)
     } else if wall_t > 0 {
@@ -568,14 +573,26 @@ fn update_player() {
       lock = 9
       wall_t = 0
       jump_buf = 0
+      start_jump()
       play(SFX_WALLJUMP)
       dust(px + 4 + 4 * wall_side, py + 5, 3)
     }
   }
 
-  // gravity: lighter while A is held on the way up, so a held jump goes higher
-  if held(BTN_A) && vy < 0 { vy += GRAV_HOLD } else { vy += GRAV }
-  if released(BTN_A) && vy < -JUMP_CUT { vy = -JUMP_CUT }
+  // gravity: lighter while A is held on the way up, so a held jump goes higher. Every
+  // jump gets its first MIN_RISE frames as if A were held, then is cut short as soon
+  // as A is up, so a tap gives the same hop whenever it lands (a buffered tap too).
+  let hold = held(BTN_A) || (jumping && jump_t < MIN_RISE)
+  if hold && vy < 0 { vy += GRAV_HOLD } else { vy += GRAV }
+  if jumping {
+    jump_t += 1
+    if vy >= 0 {
+      jumping = false
+    } else if !hold && vy < -JUMP_CUT {
+      vy = -JUMP_CUT
+      jumping = false
+    }
+  }
   sliding = false
   if !grounded && vy > 0 && ((touch_l && dir < 0) || (touch_r && dir > 0)) {
     sliding = true
@@ -632,6 +649,11 @@ fn update_player() {
     die(2)
     return
   }
+}
+
+fn start_jump() {
+  jumping = true
+  jump_t = 0
 }
 
 fn on_ledge() -> bool {
@@ -715,6 +737,7 @@ fn hurt(loss: int, from_x: fix) {
   if from_x > px + 4 { away = -1 }
   vx = fix(away) * 1.7
   vy = -2.2
+  jumping = false
   lock = 10
   if ember <= 0 {
     ember = 0
@@ -964,6 +987,7 @@ fn update_bats() {
       if vy > 0.4 && dy > 1 {
         // stomped from above
         b.alive = false
+        jumping = false
         vy = -2.4
         if held(BTN_A) { vy = -3.4 }
         score += 25
