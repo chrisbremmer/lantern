@@ -378,7 +378,11 @@ export class ToolDeck {
     this.#view.clear(slot.host)
     this.#view.showFailure(slot.host, failure)
     this.#setState(slot, 'failed')
-    this.#onFailure(failure)
+    try {
+      this.#onFailure(failure)
+    } catch {
+      // Reporting must never be the thing that breaks the studio.
+    }
   }
 
   /** A failure of a tool that stays mounted. */

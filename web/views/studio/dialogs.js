@@ -74,16 +74,17 @@ export function metaDialog(ui, cart, { focus = 'title' } = {}) {
 
 /**
  * Ask for a cart: paste its text, or choose a file. Resolves with
- * `{ text, source }` once the text parses as a cart and `confirm` (if given) agreed,
+ * `{ text, source }` once the text parses as a cart and `beforeLoad` (if given) agreed,
  * or null when the dialog was cancelled. The dialog stays open, with the problem
  * spelled out, while the text is not a cart.
  *
  * @param {typeof import('../../lib/ui.js')} ui
- * @param {{ confirm?: (cart: any) => Promise<boolean> }} [options]  confirm: asked before the
- *   dialog closes (for "replace your cart?"); the pasted text is kept if the answer is no
+ * @param {{ beforeLoad?: (cart: any) => Promise<boolean> }} [options]  beforeLoad: asked
+ *   before the dialog closes (for "replace your cart?"); the pasted text is kept if the
+ *   answer is no
  * @returns {Promise<{ text: string, source: string | null, warnings: object[] } | null>}
  */
-export function importDialog(ui, { confirm } = {}) {
+export function importDialog(ui, { beforeLoad } = {}) {
   const { h } = ui
   /** @type {string | null} */
   let source = null
@@ -161,7 +162,7 @@ export function importDialog(ui, { confirm } = {}) {
           }
           busy = true
           try {
-            if (confirm && !(await confirm(read.cart))) return
+            if (beforeLoad && !(await beforeLoad(read.cart))) return
           } finally {
             busy = false
           }

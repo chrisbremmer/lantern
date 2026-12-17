@@ -269,7 +269,7 @@ export async function mount(el, ctx) {
    * @param {string} incoming  what replaces it, as it reads after "Loading …"
    * @returns {Promise<boolean>} true to go ahead
    */
-  async function confirmReplace(incoming) {
+  async function askBeforeReplacing(incoming) {
     while (isUnexported()) {
       const answer = await replaceDialog(ui, { title: displayTitle(workspace.cart), incoming })
       if (gone || answer === 'keep') return false
@@ -301,7 +301,7 @@ export async function mount(el, ctx) {
     if (importOpen || gone) return
     importOpen = true
     try {
-      const result = await importDialog(ui, { confirm: (cart) => confirmReplace(`“${displayTitle(cart)}”`) })
+      const result = await importDialog(ui, { beforeLoad: (cart) => askBeforeReplacing(`“${displayTitle(cart)}”`) })
       if (result && !gone) loadCartText(result.text, result.source)
     } finally {
       importOpen = false
@@ -331,7 +331,7 @@ export async function mount(el, ctx) {
       })
       return
     }
-    if (!(await confirmReplace(`“${displayTitle(read.cart)}” from ${file.name}`)) || gone) return
+    if (!(await askBeforeReplacing(`“${displayTitle(read.cart)}” from ${file.name}`)) || gone) return
     loadCartText(read.text, file.name)
   }
 
@@ -366,7 +366,7 @@ export async function mount(el, ctx) {
     const entry = await library.entry(slug)
     if (gone || request !== slugRequest) return
     const incoming = entry ? `“${entry.title}” from the library` : `the library game “${slug}”`
-    if (!(await confirmReplace(incoming)) || gone || request !== slugRequest) {
+    if (!(await askBeforeReplacing(incoming)) || gone || request !== slugRequest) {
       if (!gone && request === slugRequest) settleRoute()
       return
     }
