@@ -60,11 +60,52 @@ test('\\r\\n line ends give the same cart as \\n', () => {
   assert.deepEqual(parsed(crlf.trimEnd() + '\r'), a.cart)
 })
 
-test('only one \\r before the line end is ignored; others are text', () => {
+test('every \\r directly before a line end is ignored; a \\r anywhere else is text', () => {
+  // 06-cart.md §1: "Lines end in `\n` (any `\r` characters directly before it are
+  // ignored)." Until the spec revision this said "a `\r`", and only one was dropped.
   const c = parsed('lantern cart v1\r\ntitle: a\rb\r\n== code ==\r\nx\ry\r\n')
   assert.equal(c.meta.title, 'a\rb')
   assert.equal(c.code, 'x\ry')
-  assert.equal(parsed('lantern cart v1\n== code ==\nx\r\r\ny\n').code, 'x\r\ny')
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\r\r\ny\n').code, 'x\ny')
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\r\r\r\r\ny\r\r\n').code, 'x\ny')
+  // not directly before the line feed: a space or a tab in between keeps the \r
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\r \r\ny\r\t\n\rz\n').code, 'x\r \ny\r\t\n\rz')
+  // a line of nothing but \r is an empty line
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\n\r\r\ny\n\r\r\n\r\n').code, 'x\n\ny')
+})
+
+test('\\r\\r\\n line ends (CR LF text saved as CR LF again) give the same cart as \\n', () => {
+  const a = parseCart(HELLO)
+  for (const end of ['\r\r\n', '\r\r\r\n']) {
+    const b = parseCart(HELLO.replace(/\n/g, end))
+    assert.equal(b.ok, true)
+    assert.deepEqual(b.cart, a.cart)
+    assert.equal(b.codeStartLine, a.codeStartLine)
+    assert.deepEqual(b.warnings, a.warnings)
+    assert.ok(!b.cart.code.includes('\r'))
+  }
+  // the first line and section lines are exact once the \r characters are gone
+  const c = parsed('lantern cart v1\r\r\n== code ==\r\r\nx\r\r\n== flags ==\r\r\r\n1: 01\r\r\n')
+  assert.equal(c.code, 'x')
+  assert.equal(c.flags[1], 1)
+  // errors keep their lines
+  const plain = 'lantern cart v1\n== flags ==\n1: 01\n2: zz\n== nope ==\n'
+  const want = parseCart(plain)
+  const got = parseCart(plain.replace(/\n/g, '\r\r\n'))
+  assert.equal(want.ok, false)
+  assert.deepEqual(got, want)
+})
+
+test('the end of the file ends the last line: \\r characters there are ignored too', () => {
+  // The spec speaks of "\r characters directly before" the "\n"; a last line without
+  // its "\n" is read the same way (notes/issues/revisions-cart.md), so that no cart
+  // parseCart returns has a code line ending in "\r".
+  const a = parsed(HELLO)
+  assert.deepEqual(parsed(HELLO.trimEnd() + '\r\r'), a)
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\ny\r\r').code, 'x\ny')
+  assert.equal(parsed('lantern cart v1\n== code ==\nx\r\r').code, 'x')
+  assert.equal(parsed('lantern cart v1\r\r').code, '')
+  assert.equal(parsed('lantern cart v1\ntitle: T\r\r').meta.title, 'T')
 })
 
 test('a byte order mark before the first line is ignored', () => {

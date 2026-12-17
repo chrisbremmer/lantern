@@ -5,6 +5,11 @@
 // where the two read the spec differently, or where neither looked; each one quotes
 // the sentence that decides it. The reasoning is in notes/issues/cart-reconcile.md
 // (section numbers below refer to it).
+//
+// The spec revision after the design review changed two of the sentences these tests
+// quote: any number of "\r" before a line feed is ignored (C1), and the ROM checksum
+// covers header bytes 4–11 (F1). The tests for those were rewritten to the new text;
+// see notes/issues/revisions-cart.md.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
@@ -160,32 +165,38 @@ test('B6: tokens may be separated by more than one space; numbers are plain deci
 // ---------------------------------------------------------------------------
 // C. The round trip
 
-/** A cart's code as serializeCart writes it: without trailing blank lines, otherwise as it is. */
-function withoutTrailingBlankLines(code) {
-  const lines = code.split('\n')
+/**
+ * A cart's code as serializeCart writes it: without the "\r" characters at the end of
+ * each line and without trailing blank lines, otherwise as it is.
+ */
+function asWritten(code) {
+  const lines = code.split('\n').map((line) => line.replace(/\r+$/, ''))
   while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
   return lines.join('\n')
 }
 
-test('C1: a second \\r before a line end is part of the code line, and is written back', () => {
-  // 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)." — one of them.
+test('C1: every \\r before a line end is ignored, so text with \\r\\r\\n is written back with \\n', () => {
+  // 06-cart.md §1: "Lines end in `\n` (any `\r` characters directly before it are
+  //                 ignored)."
   // 06-cart.md §2: "for every valid cart object `c`, `parseCart(serializeCart(c)).cart`
   //                 deep-equals `c`."
-  // The first serializeCart dropped every "\r" at a code line end, so a cart that
-  // parseCart had just returned came back different.
-  const text = 'lantern cart v1\ntitle:\nauthor:\ndesc:\n\n== code ==\nfn draw() { clear(1) }\r\r\nfn update() { }\n'
+  // In reconciliation the first sentence read "a `\r` before it is ignored", the text
+  // "x\r\r\n" was the code line "x\r", and serializeCart wrote "x\r\r\n" back. Now the
+  // text is the line "x" and the canonical text has no "\r" before a line end at all.
+  const canonical = 'lantern cart v1\ntitle:\nauthor:\ndesc:\n\n== code ==\nfn draw() { clear(1) }\nfn update() { }\n'
+  const text = canonical.replace('clear(1) }\n', 'clear(1) }\r\r\n')
   const cart = parsed(text)
-  assert.equal(cart.code, 'fn draw() { clear(1) }\r\nfn update() { }')
+  assert.equal(cart.code, 'fn draw() { clear(1) }\nfn update() { }')
   assert.deepEqual(validateCart(cart), [])
-  assert.equal(serializeCart(cart), text)
+  assert.equal(serializeCart(cart), canonical)
   assert.deepEqual(parsed(serializeCart(cart)), cart)
 
-  // the same for a cart object whose code came from an editor with \r\n line ends
+  // a cart object whose code came from an editor with \r\n line ends is saved with \n
   const c = emptyCart()
   c.code = 'var t = 0\r\n\r\nfn draw() {\r\n  clear(t)\r\n}'
   const saved = serializeCart(c)
-  assert.equal(saved.endsWith('== code ==\nvar t = 0\r\r\n\r\r\nfn draw() {\r\r\n  clear(t)\r\r\n}\n'), true)
-  assert.deepEqual(parsed(saved), c)
+  assert.equal(saved.endsWith('== code ==\nvar t = 0\n\nfn draw() {\n  clear(t)\n}\n'), true)
+  assert.equal(parsed(saved).code, c.code.replace(/\r/g, ''))
   // a carriage return is white space to the compiler, so both spellings are one program
   const a = buildCart(c)
   c.code = c.code.replace(/\r/g, '')
@@ -193,35 +204,43 @@ test('C1: a second \\r before a line end is part of the code line, and is writte
   assert.equal(a.ok && b.ok, true)
   assert.deepEqual(a.rom.code, b.rom.code)
   assert.deepEqual(a.rom.debug.lines, b.rom.debug.lines)
+  assert.equal(a.rom.source, b.rom.source)
+  assert.deepEqual(a.cart, b.cart)
 
-  // in the header and the data sections a second \r is surrounding white space
+  // the header and the data sections read the same as before
   assert.equal(parsed('lantern cart v1\ntitle: x\r\r\n== flags ==\r\n1: 01\r\r\n').flags[1], 1)
   assert.equal(parsed('lantern cart v1\ntitle: x\r\r\n').meta.title, 'x')
 })
 
-test('C1: what looked like a section line but for a \\r is code, and can be saved', () => {
-  // 06-cart.md §1: "Sections start with a line of exactly `== name ==`." After the one
-  // ignored "\r", the line below is "== sprites ==\r": not exactly a section line, and
-  // in `code` nothing else is trimmed, so it is a line of code. The first
-  // serializeCart refused to write the cart that parseCart had just returned
-  // ("would be read as a section line").
-  const text = cartText('== code ==', '/*', '== sprites ==\r\r', '*/', 'fn draw() { }')
+test('C1: a section line followed by \\r characters is a section line, in code too', () => {
+  // 06-cart.md §1: "Sections start with a line of exactly `== name ==`." With every
+  // "\r" before the line feed ignored, the third line below is exactly that. (When only
+  // one "\r" was ignored it was the code line "== sprites ==\r".)
+  const text = cartText('== code ==', '/*', '== sprites ==\r\r', '# 1', ...Array(8).fill('.1......'), '== flags ==\r\r\r', '1: 01')
   const cart = parsed(text)
-  assert.equal(cart.code, '/*\n== sprites ==\r\n*/\nfn draw() { }')
-  assert.deepEqual(validateCart(cart), [])
+  assert.equal(cart.code, '/*')
+  assert.equal(cart.sprites[4], 0x10) // sprite 1, pixel (1, 0): sheet pixel (9, 0), the high nibble of byte 4
+  assert.equal(cart.flags[1], 1)
   assert.deepEqual(parsed(serializeCart(cart)), cart)
-  // outside code the same line is the usual "not exactly a section line" error
-  oneError(cartText('== flags ==', '1: 01', '== sprites ==\r\r'), 4, 'sprites', /section line must be exactly "== sprites =="/)
+  // so the file that could once be loaded and not saved is now simply a bad sprites section
+  const errors = errorsOf(cartText('== code ==', '/*', '== sprites ==\r\r', '*/', 'fn draw() { }'))
+  assert.equal(errors[0].line, 5)
+  assert.equal(errors[0].section, 'sprites')
+  // outside code the same line starts the section as well
+  const c = parsed(cartText('== flags ==', '1: 01', '== sprites ==\r\r'))
+  assert.equal(c.flags[1], 1)
 })
 
 test('C1: whatever parseCart accepts, serializeCart writes back exactly', () => {
   // The round-trip property for everything the parser can return, fuzzed with carriage
-  // returns in the mix (the fuzz in serialize.test.js never puts "\r\r\n" inside code).
+  // returns in the mix. No cart from parseCart has a code line that ends in "\r", and
+  // the text written for it has a "\r" only where the code has one inside a line.
   const r = rng(0x5eed)
-  const bases = [HELLO, HELLO.replace(/\n/g, '\r\n'), serializeCart(randomCart(rng(21))), serializeCart(randomCart(rng(22))).replace(/\n/g, '\r\n')]
-  const snippets = ['\r', '\r\n', '\r\r\n', '\n', ' \r', '\r ', 'x\r', '\t', '== map ==\r', '\r\r']
+  const bases = [HELLO, HELLO.replace(/\n/g, '\r\n'), HELLO.replace(/\n/g, '\r\r\n'), serializeCart(randomCart(rng(21))), serializeCart(randomCart(rng(22))).replace(/\n/g, '\r\n')]
+  const snippets = ['\r', '\r\n', '\r\r\n', '\n', ' \r', '\r ', 'x\r', '\t', '== map ==\r', '\r\r', '\rx']
   let accepted = 0
   let withCr = 0
+  let crInside = 0
   for (let i = 0; i < 1500; i++) {
     let text = r.pick(bases)
     for (let k = 1 + r(3); k > 0; k--) {
@@ -232,37 +251,51 @@ test('C1: whatever parseCart accepts, serializeCart writes back exactly', () => 
     if (!result.ok) continue
     accepted += 1
     const c = result.cart
-    if (/\r(\n|$)/.test(c.code)) withCr += 1
+    if (/\r\r\n/.test(text)) withCr += 1
+    if (c.code.includes('\r')) crInside += 1
+    assert.ok(!/\r(\n|$)/.test(c.code), `a code line ends in \\r: ${JSON.stringify(text)}`)
     assert.deepEqual(validateCart(c), [], JSON.stringify(text))
     const saved = serializeCart(c)
+    assert.ok(!/\r(\n|$)/.test(saved), `a written line ends in \\r: ${JSON.stringify(text)}`)
     assert.deepEqual(parsed(saved), c, JSON.stringify(text))
     assert.equal(serializeCart(parsed(saved)), saved)
+    // the same text after one more trip through a CR LF editor is the same cart
+    assert.deepEqual(parsed(text.replace(/\n/g, '\r\n')), c, JSON.stringify(text))
   }
   assert.ok(accepted > 300, `accepted ${accepted}`)
-  assert.ok(withCr > 20, `only ${withCr} carts had a \\r at a code line end`)
+  assert.ok(withCr > 20, `only ${withCr} accepted texts had "\\r\\r\\n"`)
+  assert.ok(crInside > 20, `only ${crInside} carts had a \\r inside a code line`)
 })
 
-test('C1: any code string survives, apart from trailing blank lines and exact section lines', () => {
+test('C1: any code string survives, apart from \\r at line ends, trailing blank lines and section lines', () => {
   // 06-cart.md §1: code is "verbatim: the lines up to the next section line [...],
-  // joined with `\n`, with trailing blank lines removed".
+  // joined with `\n`, with trailing blank lines removed", and lines end in "\n" with
+  // "any `\r` characters directly before it" ignored.
   const r = rng(0xc0de)
-  const pieces = ['x', ' ', '\r', '\n', '\n', '\r\n', '== map ==', '==', '\t', '; c', '# 1', '\u00a0', 'é', '\ufeff', '\u2028', ':']
+  const pieces = ['x', ' ', '\r', '\n', '\n', '\r\n', '== map ==', '==', '\t', '; c', '# 1', ' ', 'é', '﻿', ' ', ':']
   let checked = 0
+  let refused = 0
+  let changed = 0
   const blank = emptyCart()
   for (let i = 0; i < 800; i++) {
     const c = emptyCart()
     for (let k = r(9); k > 0; k--) c.code += r.pick(pieces)
     if (validateCart(c).length > 0) {
-      assert.ok(c.code.split('\n').some((line) => /^== [a-z]+ ==$/.test(line)), JSON.stringify(c.code))
+      refused += 1
+      assert.ok(c.code.split('\n').some((line) => /^== [a-z]+ ==\r*$/.test(line)), JSON.stringify(c.code))
       assert.throws(() => serializeCart(c))
       continue
     }
+    assert.ok(!c.code.split('\n').some((line) => /^== [a-z]+ ==\r*$/.test(line)), JSON.stringify(c.code))
     checked += 1
     const back = parsed(serializeCart(c))
-    assert.equal(back.code, withoutTrailingBlankLines(c.code), JSON.stringify(c.code))
+    if (back.code !== c.code) changed += 1
+    assert.equal(back.code, asWritten(c.code), JSON.stringify(c.code))
     assert.deepEqual({ ...back, code: '' }, blank, JSON.stringify(c.code))
   }
   assert.ok(checked > 600, `checked ${checked}`)
+  assert.ok(refused > 5, `refused ${refused}`)
+  assert.ok(changed > 50, `changed ${changed}`)
 })
 
 test('C2: header keys that look like numbers round-trip, though not in the order they were written', () => {
@@ -321,7 +354,8 @@ function craft(sections, table) {
     out.set(body, offset)
     offset += body.length
   })
-  view.setUint32(12, zlib.crc32(out.subarray(16)), true)
+  // 06-cart.md §4: the "CRC-32 […] of bytes 4–11 followed by every byte after this field"
+  view.setUint32(12, zlib.crc32(Uint8Array.from([...out.subarray(4, 12), ...out.subarray(16)])), true)
   return out
 }
 

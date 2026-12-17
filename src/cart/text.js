@@ -1045,10 +1045,10 @@ export function validateCart(cart) {
   if (typeof cart.code !== 'string') {
     bad('code', `cart.code must be a string, found ${describeType(cart.code)}`)
   } else {
-    // as written: a "\r" at the end of a line does not reach the file (codeLines)
-    const lines = codeLines(cart.code)
+    const lines = cart.code.split('\n')
     for (let i = 0; i < lines.length; i++) {
-      if (SECTION_LINE.test(lines[i])) {
+      // judged as written: the "\r" characters at the end of a line do not reach the file
+      if (SECTION_LINE.test(withoutLineEndCrs(lines[i]))) {
         bad('code', `code line ${i + 1} (${quote(lines[i])}) would be read as a section line when the cart is loaded; change or remove it`)
       }
     }

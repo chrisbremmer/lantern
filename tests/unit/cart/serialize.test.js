@@ -209,33 +209,80 @@ test('code may hold lines that only resemble section lines', () => {
   c.flags[1] = 1
   assert.deepEqual(validateCart(c), [])
   assert.deepEqual(parsed(serializeCart(c)), c)
-  // a section line followed by a carriage return is not exactly a section line either
-  // (06-cart.md §1: "a line of exactly `== name ==`"), so it is code and is kept
-  c.code = '/*\n== flags ==\r\n*/'
+  // a section line followed by something other than "\r" before the line end is not
+  // exactly a section line either, so it is code and is kept
+  c.code = '/*\n== flags ==\r \n== flags ==\rx\n*/'
   assert.deepEqual(validateCart(c), [])
   assert.deepEqual(parsed(serializeCart(c)), c)
   assert.equal(c.flags[1], 1)
 })
 
-test('what the text cannot hold is normalised, not refused; carriage returns in code are kept', () => {
-  // Changed in reconciliation (notes/issues/cart-reconcile.md, C1). This test used to
-  // expect "\r" before a line end in code to be dropped on writing. But
-  // 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)" — one of them, so
-  //   the text "x\r\r\n" is the code line "x\r", and parseCart returns it;
-  // 06-cart.md §2: "for every valid cart object `c`, `parseCart(serializeCart(c)).cart`
-  //   deep-equals `c`" — so serializeCart has to write that line back as it is.
-  // Trailing blank lines and padded header values are different: no text can hold them.
+test('a code line that is a section line but for \\r characters at its end is refused', () => {
+  // 06-cart.md §1: "any `\r` characters directly before [the `\n`] are ignored", and
+  // serializeCart leaves them out, so in the file the line would be exactly
+  // "== flags ==" and the rest of the code would be read as flags. (Before the spec
+  // revision one "\r" was kept and such a line was code.)
+  for (const line of ['== flags ==\r', '== flags ==\r\r', '== flags ==\r\r\r\r']) {
+    for (const code of [`/*\n${line}\n*/`, line, `x\n${line}`]) {
+      const c = emptyCart()
+      c.code = code
+      const problems = validateCart(c)
+      assert.equal(problems.length, 1, JSON.stringify(code))
+      assert.equal(problems[0].section, 'code')
+      assert.match(problems[0].message, /code line \d \("== flags ==\\r.*would be read as a section line/)
+      assert.throws(() => serializeCart(c), /would be read as a section line/)
+    }
+  }
+  // and the text that such a line comes from starts the section
+  const c = parsed('lantern cart v1\n== code ==\nx\n== flags ==\r\r\n1: 01\n')
+  assert.equal(c.code, 'x')
+  assert.equal(c.flags[1], 1)
+})
+
+test('what the text cannot hold is normalised, not refused; carriage returns at code line ends are dropped', () => {
+  // History: reconciliation (notes/issues/cart-reconcile.md, C1) made serializeCart keep
+  // a "\r" at a code line end, because the spec then ignored only one "\r" before a
+  // line feed. The spec revision (notes/issues/revisions-cart.md) reads
+  // 06-cart.md §1: "Lines end in `\n` (any `\r` characters directly before it are
+  //   ignored)" — so no text can hold a code line that ends in "\r", just as no text
+  //   can hold trailing blank lines or padded header values. Such a cart is written
+  //   with plain "\n" line ends.
   const c = emptyCart()
   c.code = 'fn init() { }\r\n  x\r\n\r\n   \n\n'
   c.meta.title = '  Padded  '
   c.meta.desc = 'two\nlines\r\n  and a third '
   delete c.meta.author
+  assert.deepEqual(validateCart(c), [])
   const text = serializeCart(c)
-  assert.equal(text, 'lantern cart v1\ntitle: Padded\nauthor:\ndesc: two lines and a third\n\n== code ==\nfn init() { }\r\r\n  x\r\r\n')
+  assert.equal(text, 'lantern cart v1\ntitle: Padded\nauthor:\ndesc: two lines and a third\n\n== code ==\nfn init() { }\n  x\n')
   const back = parsed(text)
-  assert.equal(back.code, 'fn init() { }\r\n  x\r')
+  assert.equal(back.code, 'fn init() { }\n  x')
   assert.equal(serializeCart(back), text)
   assert.deepEqual(parsed(serializeCart(back)), back)
+})
+
+test('code from an editor with \\r\\n line ends, saved twice or not, is written with \\n', () => {
+  const lf = emptyCart()
+  lf.code = 'var t = 0\n\nfn draw() {\n  clear(t)\n}'
+  const want = serializeCart(lf)
+  for (const end of ['\r\n', '\r\r\n', '\r\r\r\n']) {
+    const c = emptyCart()
+    c.code = lf.code.replace(/\n/g, end) + end.slice(0, -1) // the last line ends in \r too
+    const text = serializeCart(c)
+    assert.equal(text, want, JSON.stringify(end))
+    assert.ok(!text.includes('\r'))
+    assert.equal(c.code.includes('\r'), true, 'the cart object itself is not changed')
+  }
+  // a \r that is not at the end of a line is part of the line and is kept
+  const c = emptyCart()
+  c.code = 'a\rb\r\n\rc\r d\r\r\ne'
+  assert.equal(serializeCart(c).endsWith('== code ==\na\rb\n\rc\r d\ne\n'), true)
+  assert.equal(parsed(serializeCart(c)).code, 'a\rb\n\rc\r d\ne')
+  // lines of only \r at the end are trailing blank lines
+  c.code = 'x\r\n\r\n\r\r\n\r'
+  assert.equal(serializeCart(c).endsWith('== code ==\nx\n'), true)
+  c.code = '\r\r\n\r'
+  assert.equal(serializeCart(c).endsWith('== code ==\n'), true)
 })
 
 test('validateCart lists everything the text format cannot hold; serializeCart throws that list', () => {
