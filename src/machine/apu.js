@@ -386,7 +386,15 @@ export class Apu {
       const v = this.voices[ch]
       const sfxBusy = this._sfx[ch].pattern !== NONE
       const slot = sfxBusy ? this._sfx[ch] : this._music[ch]
-      const hz = v.active ? Math.round(v.freq) & 0xffff : 0 // the low 16 bits
+      // 03-audio.md §3 says "frequency in Hz, rounded, unsigned 16-bit" and nothing
+      // about a frequency that does not fit (a long upward sweep). It saturates at
+      // 65535 rather than wrapping, because of 00-overview.md, design principle 1:
+      // "Given the same ROM, seed and per-tick button inputs, the machine produces the
+      // same pixels, the same memory and the same sound registers, on every host."
+      // The low 16 bits of a huge rounded float are the last bits of the host's pow(),
+      // which engines do not agree on; below 65535.5 Hz every reachable pitch is at
+      // least 2.6e-8 (relative) away from a rounding boundary, so rounding is safe.
+      const hz = v.active ? Math.min(Math.round(v.freq), 0xffff) : 0
       const at = REG.APU_STATUS + ch * 8
       ram[at] = ram[AUDIO.INSTRUMENTS + v.instrument * AUDIO.INSTRUMENT_SIZE]
       ram[at + 1] = v.active ? v.level : 0
@@ -414,7 +422,9 @@ export class Apu {
   render(out, sampleRate) {
     const n = out.length
     for (let i = 0; i < n; i++) out[i] = 0
-    if (n === 0 || !(sampleRate > 0)) return
+    // A rate that is not a positive finite number gives silence. (An infinite rate
+    // would turn the phase step into NaN and leave the oscillator stuck.)
+    if (n === 0 || !(sampleRate > 0) || sampleRate === Infinity) return
     const ramp = Math.min(n, Math.max(1, Math.round(sampleRate / TICK_HZ)))
 
     for (let ch = 0; ch < CHANNELS; ch++) {

@@ -240,7 +240,11 @@ test('vibrato: round(depth * sin(2π * ((age * speed) mod 64) / 64))', () => {
   }
 })
 
-test('the mirrored frequency is the low 16 bits of the rounded value; it bottoms out at 0', () => {
+// 03-audio.md §3: "frequency in Hz, rounded, unsigned 16-bit" does not say what happens
+// above 65535 Hz. The chip saturates, because 00-overview.md requires "the same memory
+// and the same sound registers, on every host", and a wrapped value would be the last
+// bits of the host's pow() (see notes/issues/apu-reconcile.md).
+test('the mirrored frequency saturates at 65535 Hz and bottoms out at 0', () => {
   const { apu, ram } = chip()
   instrument(ram, 0, { sweep: 127 })
   instrument(ram, 1, { sweep: -128 })
@@ -248,19 +252,85 @@ test('the mirrored frequency is the low 16 bits of the rounded value; it bottoms
   pattern(ram, 1, 60, [[NOTE.C1, 1, 15], null], 32)
   apu.play(0, 0)
   apu.play(1, 1)
-  const high = collect(apu, ram, 0, 'freq', 6)
-  const exact = [0, 1, 2, 3, 4, 5].map((k) => Math.round(hz(1520 + 127 * k)))
+  const high = collect(apu, ram, 0, 'freq', 8)
+  const exact = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => Math.round(hz(1520 + 127 * k)))
   assert.ok(exact[4] < 65536 && exact[5] > 65536)
-  assert.deepEqual(high, exact.map((f) => f % 65536))
-  assert.equal(apu.voices[0].freq, hz(1520 + 127 * 5))
-  ticks(apu, 300)
+  assert.deepEqual(high, exact.map((f) => Math.min(f, 65535)))
+  assert.deepEqual(high.slice(4), [49456, 65535, 65535, 65535])
+  assert.equal(apu.voices[0].freq, hz(1520 + 127 * 7), 'voices[].freq stays exact')
+  ticks(apu, 298)
   assert.equal(status(ram, 1).freq, 0)
   assert.equal(status(ram, 1).active, true)
   assert.equal(apu.voices[1].sweepOffset, -128 * 306)
+  assert.equal(status(ram, 0).freq, 65535)
   ticks(apu, 1500) // the pitch is now beyond what a float can hold: still well-formed
+  assert.equal(apu.voices[0].freq, Infinity)
   assert.equal(status(ram, 0).active, true)
-  assert.equal(status(ram, 0).freq, 0)
+  assert.equal(status(ram, 0).freq, 65535)
   assert.equal(status(ram, 0).level, 255)
+})
+
+/** The next representable double above (dir = 1) or below (dir = -1) a positive x. */
+function nudge(x, dir) {
+  const view = new DataView(new ArrayBuffer(8))
+  view.setFloat64(0, x)
+  view.setBigUint64(0, view.getBigUint64(0) + BigInt(dir))
+  return view.getFloat64(0)
+}
+
+// 00-overview.md, design principle 1: "the same memory and the same sound registers, on
+// every host". The mirror frequency and the vibrato offset come from pow() and sin(),
+// which hosts may round differently in the last bits. These checks show that no value
+// the chip can reach is close enough to a rounding boundary for that to matter.
+test('host independence: no reachable frequency is near a rounding boundary of the mirror', () => {
+  const mirror = (f) => Math.min(Math.round(f), 65535)
+  let closest = Infinity
+  // every pitch from far below 0.5 Hz to the point where a double overflows
+  for (let p = -8000; p <= 200000; p++) {
+    const f = hz(p)
+    if (f < 70000) closest = Math.min(closest, Math.abs(f - Math.floor(f) - 0.5) / f)
+    // a host whose pow() is off by a few units in the last place mirrors the same value
+    let lo = f
+    let hi = f
+    for (let i = 0; i < 4 && Number.isFinite(hi); i++) {
+      lo = nudge(lo, -1)
+      hi = nudge(hi, 1)
+    }
+    assert.equal(mirror(lo), mirror(f), `pitch ${p}`)
+    assert.equal(mirror(hi), mirror(f), `pitch ${p}`)
+  }
+  // far more room than any reasonable pow() error (a few 1e-16)
+  assert.ok(closest > 1e-9, `closest relative distance to x.5 is ${closest}`)
+})
+
+test('host independence: no vibrato product is near a rounding boundary', () => {
+  let closest = Infinity
+  for (let depth = 0; depth < 256; depth++) {
+    for (let k = 0; k < 64; k++) {
+      const x = Math.abs(depth * Math.sin((2 * Math.PI * k) / 64))
+      closest = Math.min(closest, Math.abs(x - Math.floor(x) - 0.5))
+    }
+  }
+  assert.ok(closest > 1e-6, `closest distance to x.5 is ${closest}`)
+})
+
+test('vibrato at the zero crossings of the sine is exactly 0, never a stray ±1 or -0', () => {
+  // sin(π) is 1.2e-16 in floating point, not 0; with depth 255 the product must still round to 0
+  const { apu, ram } = chip()
+  instrument(ram, 0, { vibrato: 255, vibspeed: 32 }) // phase alternates 0, 32
+  instrument(ram, 1, { vibrato: 255, vibspeed: 16 }) // phase 0, 16, 32, 48
+  pattern(ram, 0, 60, [[NOTE.A4, 0, 15], null], 32)
+  pattern(ram, 1, 60, [[NOTE.A4, 1, 15], null], 32)
+  apu.play(0, 0)
+  apu.play(1, 1)
+  const base = (NOTE.A4 - 1) * 16
+  for (let t = 0; t < 8; t++) {
+    apu.tick()
+    assert.equal(status(ram, 0).freq, 440, `tick ${t}`)
+    const vib = [0, 255, 0, -255][t % 4]
+    assert.equal(status(ram, 1).freq, Math.min(65535, Math.round(hz(base + vib))), `tick ${t}`)
+    assert.ok(Object.is(apu.voices[0].freq, hz(base)), `tick ${t}`)
+  }
 })
 
 test('instrument bytes are read live: editing the instrument changes a sounding note', () => {

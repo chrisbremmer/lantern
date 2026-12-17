@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chip, instrument, pattern, order, song, ticks, OFF, NOTE } from './kit.js'
+import * as apuModule from '../../../src/machine/apu.js'
 
 const RATE = 44100
 const PER_TICK = RATE / 60 // 735
@@ -379,12 +380,57 @@ test('odd arguments are harmless: empty buffers and a bad sample rate give silen
   const { apu } = held(2)
   ticks(apu, 2)
   apu.render(new Float32Array(0), RATE)
-  for (const rate of [0, -1, NaN, undefined]) {
+  for (const rate of [0, -1, NaN, undefined, null, Infinity, -Infinity]) {
     const buf = new Float32Array(16).fill(1)
     apu.render(buf, rate)
-    assert.ok(buf.every((s) => s === 0))
+    assert.ok(buf.every((s) => s === 0), `sample rate ${rate}`)
   }
   const one = new Float32Array(1)
   apu.render(one, RATE)
   assert.ok(Number.isFinite(one[0]))
+})
+
+test('a call with a bad sample rate does not disturb the sound that follows', () => {
+  const build = (badRate) => {
+    const { apu } = held(2)
+    run(apu, 3)
+    if (badRate !== undefined) apu.render(new Float32Array(64), badRate)
+    return run(apu, 60)
+  }
+  const clean = build(undefined)
+  assert.ok(Math.abs(risingCrossings(clean) - 440) <= 1.5)
+  for (const rate of [0, -1, NaN, Infinity]) {
+    assert.deepEqual(build(rate), clean, `after render(out, ${rate})`)
+  }
+})
+
+test('whatever is in RAM, render() gives finite samples within -1…1 at any rate and buffer size', () => {
+  let seed = 0x1a2b3c4d
+  const rnd = (n) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    return Math.floor((seed / 4294967296) * n)
+  }
+  let loudest = 0
+  for (let trial = 0; trial < 24; trial++) {
+    const ram = new Uint8Array(65536)
+    for (let i = 0x7200; i < 0x8000; i++) ram[i] = rnd(256)
+    // enough valid order entries that songs get going
+    for (let i = 0; i < 256; i++) if (rnd(10) < 7) ram[0x7ee0 + i] = rnd(50)
+    const { Apu } = apuModule
+    const apu = new Apu(ram)
+    const rate = [8000, 22050, 44100, 48000, 96000, 1, 60, 123.4][trial % 8]
+    for (let t = 0; t < 400; t++) {
+      if (rnd(10) === 0) apu.play(rnd(52) - 2, rnd(6) - 2)
+      if (rnd(30) === 0) apu.music(rnd(10) - 1)
+      if (rnd(30) === 0) apu.silence(rnd(6) - 2)
+      apu.tick()
+      const out = new Float32Array([Math.round(rate / 60), 1, 128, 0, 1000][rnd(5)]).fill(9)
+      apu.render(out, rate)
+      for (let i = 0; i < out.length; i++) {
+        if (!(out[i] >= -1 && out[i] <= 1)) assert.fail(`trial ${trial}, tick ${t}: sample ${i} is ${out[i]}`)
+        loudest = Math.max(loudest, Math.abs(out[i]))
+      }
+    }
+  }
+  assert.ok(loudest > 0.1, 'the generated data made sound')
 })
