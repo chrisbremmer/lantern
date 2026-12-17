@@ -3,8 +3,8 @@ title: Hollow Golf
 author: Lantern Launch Team
 desc: Nine holes of moonlit mini golf: bank off angled stone, ride the slopes, and drop the ball by the lantern.
 genre: Sports
-poster: 400
-demo: 0:- 40:A 41:- 140:A 141:- 160:A 200:-
+poster: 1440
+demo: 0:- 40:A 41:- 64:A 65:- 66:RIGHT 93:- 94:RIGHT 95:- 96:RIGHT 97:- 98:RIGHT 99:- 100:RIGHT 101:- 102:RIGHT 103:- 104:RIGHT 105:- 106:RIGHT 107:- 108:RIGHT 109:- 110:RIGHT 111:- 112:RIGHT 113:- 114:RIGHT 115:- 116:RIGHT 117:- 122:A 159:- 274:A 275:- 316:A 317:- 340:A 341:- 342:RIGHT 363:- 364:RIGHT 365:- 366:RIGHT 367:- 368:RIGHT 369:- 370:RIGHT 371:- 372:RIGHT 373:- 374:RIGHT 375:- 376:RIGHT 377:- 378:RIGHT 379:- 380:RIGHT 381:- 382:RIGHT 383:- 384:RIGHT 385:- 386:RIGHT 387:- 388:RIGHT 389:- 390:RIGHT 391:- 396:A 442:- 550:LEFT 580:- 581:LEFT 582:- 583:LEFT 584:- 585:LEFT 586:- 587:LEFT 588:- 589:LEFT 590:- 591:LEFT 592:- 593:LEFT 594:- 595:LEFT 596:- 597:LEFT 598:- 599:LEFT 600:- 601:LEFT 602:- 603:LEFT 604:- 605:LEFT 606:- 607:LEFT 608:- 613:A 639:- 719:A 720:- 761:A 762:- 785:A 786:- 787:RIGHT 838:- 839:RIGHT 840:- 841:RIGHT 842:- 843:RIGHT 844:- 845:RIGHT 846:- 847:RIGHT 848:- 849:RIGHT 850:- 851:RIGHT 852:- 853:RIGHT 854:- 855:RIGHT 856:- 857:RIGHT 858:- 859:RIGHT 860:- 865:A 911:- 1022:RIGHT 1095:- 1096:RIGHT 1097:- 1098:RIGHT 1099:- 1100:RIGHT 1101:- 1102:RIGHT 1103:- 1104:RIGHT 1105:- 1106:RIGHT 1107:- 1108:RIGHT 1109:- 1110:RIGHT 1111:- 1112:RIGHT 1113:- 1114:RIGHT 1115:- 1116:RIGHT 1117:- 1118:LEFT 1119:- 1124:A 1169:- 1277:A 1278:- 1319:A 1320:- 1343:A 1344:- 1350:A 1390:- 1529:LEFT 1578:- 1579:LEFT 1580:- 1581:LEFT 1582:- 1583:LEFT 1584:- 1585:LEFT 1586:- 1587:LEFT 1588:- 1589:LEFT 1590:- 1591:LEFT 1592:- 1593:LEFT 1594:- 1595:RIGHT 1596:- 1601:A 1635:- 1797:LEFT 1862:- 1863:LEFT 1864:- 1865:LEFT 1866:- 1867:LEFT 1868:- 1869:LEFT 1870:- 1871:LEFT 1872:- 1873:LEFT 1874:- 1875:LEFT 1876:- 1877:LEFT 1878:- 1879:LEFT 1880:- 1885:A 1918:- 2067:A 2068:- 2109:A 2110:- 2133:A 2134:- 2135:LEFT 2170:- 2171:LEFT 2172:- 2173:LEFT 2174:- 2175:LEFT 2176:- 2177:LEFT 2178:- 2179:LEFT 2180:- 2181:LEFT 2182:- 2183:LEFT 2184:- 2185:LEFT 2186:- 2187:LEFT 2188:- 2189:LEFT 2190:- 2191:LEFT 2192:- 2193:LEFT 2194:- 2195:LEFT 2196:- 2197:LEFT 2198:- 2203:A 2249:- 2358:A 2359:- 2400:A 2401:- 2424:A 2425:- 2427:RIGHT 2428:- 2433:A 2474:- 2644:A 2645:- 2686:A 2687:- 2710:A 2711:- 2712:RIGHT 2786:- 2787:RIGHT 2788:- 2789:RIGHT 2790:- 2791:RIGHT 2792:- 2793:RIGHT 2794:- 2795:RIGHT 2796:- 2797:RIGHT 2798:- 2799:RIGHT 2800:- 2801:RIGHT 2802:- 2803:RIGHT 2804:- 2805:LEFT 2806:- 2807:LEFT 2808:- 2813:A 2859:- 2967:RIGHT 2968:- 2969:RIGHT 2970:- 2971:RIGHT 2972:- 2973:RIGHT 2974:- 2975:LEFT 2976:- 2977:LEFT 2978:- 2983:A 3012:- 3076:LEFT 3148:- 3149:LEFT 3150:- 3151:LEFT 3152:- 3153:LEFT 3154:- 3155:LEFT 3156:- 3157:LEFT 3158:- 3159:LEFT 3160:- 3161:LEFT 3162:- 3163:LEFT 3164:- 3165:LEFT 3166:- 3167:LEFT 3168:- 3169:LEFT 3170:- 3171:RIGHT 3172:- 3173:RIGHT 3174:- 3179:A 3206:- 3299:A 3300:- 3341:A 3342:- 3365:A 3366:- 3367:LEFT 3400:- 3401:LEFT 3402:- 3403:LEFT 3404:- 3405:LEFT 3406:- 3407:LEFT 3408:- 3409:LEFT 3410:- 3411:LEFT 3412:- 3413:LEFT 3414:- 3415:LEFT 3416:- 3417:LEFT 3418:- 3419:LEFT 3420:- 3421:LEFT 3422:- 3423:LEFT 3424:- 3425:LEFT 3426:- 3427:RIGHT 3428:- 3429:RIGHT 3430:- 3431:RIGHT 3432:- 3437:A 3483:- 3584:RIGHT 3618:- 3619:RIGHT 3620:- 3621:RIGHT 3622:- 3623:RIGHT 3624:- 3625:RIGHT 3626:- 3627:RIGHT 3628:- 3629:RIGHT 3630:- 3631:RIGHT 3632:- 3633:RIGHT 3634:- 3635:RIGHT 3636:- 3637:RIGHT 3638:- 3639:LEFT 3640:- 3645:A 3676:-
 
 == code ==
 // HOLLOW GOLF - nine holes of mini golf in a moonlit hollow.
@@ -660,17 +660,19 @@ fn check_cup() -> bool {
     sink()
     return true
   }
-  if true {
-    // too fast: it rattles over the rim and loses some pace
-    lip_cool = 12
-    let a = fix(rnd(41) - 20) / 400
-    let c = cos(a)
-    let s = sin(a)
-    let vx = (ball_vx * c - ball_vy * s) * 0.8
-    ball_vy = (ball_vx * s + ball_vy * c) * 0.8
-    ball_vx = vx
-    play(P_LIP)
-  }
+  // too fast: it rattles over the rim, loses pace and is turned away from the
+  // side of the cup it passed (no randomness: the same putt always does the same)
+  lip_cool = 12
+  let sp = speed()
+  let side = (dx * ball_vy - dy * ball_vx) / sp      // + when the cup is to the ball's left
+  let a = clamp(side * 0.02, -0.06, 0.06)
+  if abs(side) < 0.4 { a = 0.03 }
+  let c = cos(a)
+  let s = sin(a)
+  let vx = (ball_vx * c - ball_vy * s) * 0.75
+  ball_vy = (ball_vx * s + ball_vy * c) * 0.75
+  ball_vx = vx
+  play(P_LIP)
   return false
 }
 
@@ -1506,7 +1508,9 @@ fn draw_result() {
   line(0, y - 5, SCREEN_W, y - 5, 2)
   line(0, y + 30, SCREEN_W, y + 30, 2)
   draw_big_centred(result_word, y, 2, ramp)
-  if phase_t > 14 {
+  if phase_t > 14 && result_word == W_PICKED {
+    print_centred("SCORE 9  (MAX 8 SHOTS)", y + 19, 4)
+  } else if phase_t > 14 {
     let s = "STROKES"
     if hole_score == 1 { s = "STROKE" }
     let wide = 6 * (2 + len(s))
@@ -1571,8 +1575,13 @@ fn played_diff(upto: int) -> int {
   return d
 }
 
+// each colour one step darker, for the course behind the scorecard
+var dim: int[16] = [0, 0, 1, 2, 3, 4, 7, 8, 9, 1, 1, 10, 13, 1, 13, 14]
+
 fn draw_card_screen() {
+  for c in 0..16 { remap(c, dim[c]) }
   draw_course()
+  remap()
   camera()
   fill(0, 0, SCREEN_W, 8, 0)
   print_centred(hole_names[hole], 0, 4)
@@ -1607,9 +1616,9 @@ fn draw_sky() {
     plot(x, y, c)
   }
   // a crescent moon
-  disc(170, 20, 10, 4)
-  disc(171, 19, 9, 5)
-  disc(176, 15, 9, 0)
+  disc(172, 15, 9, 4)
+  disc(173, 14, 8, 5)
+  disc(178, 10, 8, 0)
   // hills of the hollow
   disc(20, 150, 56, 1)
   disc(100, 168, 70, 1)
@@ -2711,7 +2720,8 @@ eeeeeeee
 12: wave=3 decay=14 sustain=5 release=8 sweep=-3
 14: wave=5 decay=7 release=2
 == patterns ==
-; The song: D minor, 16 rows at speed 8 per order row (about 2 s), two chords a row:
+; The song: D minor, 16 rows at speed 8 per order row (about 2 s), two chords a row,
+; the same four-row progression twice (melody A, then melody B an octave up):
 ;   row 0  Dm | Bb    row 1  F | C    row 2  Dm | Bb    row 3  Gm | A
 ; Melody on channel 0, bass on 1, brushed drums on 2; channel 3 is left for effects.
 ; melody, row 0 (Dm | Bb)
@@ -2876,6 +2886,78 @@ C-6 e 5
 ...
 C-6 e 7
 ...
+; melody B, row 4 (Dm | Bb): up an octave, sparser
+# 10 speed=8
+D-6 0 a
+...
+...
+...
+C-6 0 9
+...
+A-5 0 9
+...
+A#5 0 a
+...
+...
+...
+A-5 0 9
+...
+F-5 0 9
+...
+; melody B, row 5 (F | C)
+# 11 speed=8
+A-5 0 a
+...
+G-5 0 9
+...
+F-5 0 9
+...
+E-5 0 9
+...
+G-5 0 a
+...
+...
+...
+C-6 0 a
+...
+G-5 0 9
+...
+; melody B, row 6 (Dm | Bb)
+# 12 speed=8
+F-5 0 a
+...
+A-5 0 9
+...
+D-6 0 a
+...
+...
+...
+...
+...
+C-6 0 9
+...
+A#5 0 9
+...
+A-5 0 9
+...
+; melody B, row 7 (Gm | A)
+# 13 speed=8
+A#5 0 a
+...
+A-5 0 9
+...
+G-5 0 9
+...
+D-5 0 9
+...
+E-5 0 a
+...
+C#5 0 9
+...
+A-4 0 a
+...
+...
+...
 ; ---- sound effects (16+) ----
 ; putt
 # 16 speed=3
@@ -2978,15 +3060,20 @@ G-5 9 a
 D-6 9 a
 ...
 == order ==
-; rows 0-3: the course song (with drums); rows 4-7: the title song (no drums)
+; rows 0-7: the course song (with drums), melody A then melody B;
+; rows 8-11: the title song (melody A, no drums)
 00 04 08 --
 01 05 08 --
 02 04 08 --
 03 06 09 --
+10 04 08 --
+11 05 08 --
+12 04 08 --
+13 06 09 --
 00 04 -- --
 01 05 -- --
 02 04 -- --
 03 06 -- --
 == songs ==
-0: start=0 end=3 loop=0
-1: start=4 end=7 loop=4
+0: start=0 end=7 loop=0
+1: start=8 end=11 loop=8
