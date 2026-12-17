@@ -133,12 +133,12 @@ var WD: int[WD_N] = [
   1, 190, 270, -36,
   // 10 THE DEEP LIGHT: everything, and the cargo, and a drifting pad at the very bottom.
   0, 96, 600, 1, 452,
-  96, 410, 28, 46, 5,
+  96, 410, 28, 46, 6,
   12, 0, 20, 80, 40, 118, 79, 172, 79, 200, 30, 260, 24, 261, 104, 272, 100, 273, 24, 340, 20, 440, 16, 452, 16,
   10, 0, 172, 80, 152, 118, 113, 172, 113, 200, 150, 320, 168, 321, 90, 332, 94, 333, 168, 452, 176,
-  2, 122, 352, 7, 28, 394, 6,
+  2, 122, 352, 7, 30, 366, 6,
   5, 96, 60, 96, 146, 140, 232, 50, 300, 96, 386,
-  2, 214, 300, 30, 350, 440, -26
+  2, 214, 300, 30, 344, 392, -26
 ]
 var woff: int[NWELLS]
 var well_names: str[NWELLS] = ["THE MOUTH", "LANTERN STEP", "LONG DROP", "THE CRUCIBLE",
@@ -222,6 +222,9 @@ var banner_t = 0
 var crash_reason: str = nil
 var t_game = 0
 var low_beep_t = 0
+var shoot_t = 0
+var shoot_x = 0
+var shoot_y = 0
 var hold_t = 0                // the ship hangs at the mouth until the player acts
 
 // landing tally
@@ -229,6 +232,7 @@ var tally_land = 0
 var tally_fuel = 0
 var tally_stars = 0
 var tally_perfect = false
+var tally_ship = false        // a perfect landing with room in the reserve earns a ship
 var tally_shown = 0          // lines revealed so far
 var land_vy = 0.0
 
@@ -578,10 +582,23 @@ fn update() {
 
 fn update_title() {
   // the little ship hovers over its pad, breathing
-  sx = 96.0
-  sy = 100.0 + sin(fix(state_t) / 240) * 3.0
-  ang = sin(fix(state_t) / 400) * 0.03
-  if state_t % 3 == 0 || sin(fix(state_t) / 240) > 0.2 { exhaust(1) }
+  sx = 96.0 + sin(fix(state_t) / 520) * 10.0
+  sy = 95.0 + sin(fix(state_t) / 240) * 2.0
+  svx = 0.0
+  svy = 0.0
+  let a = sin(fix(state_t) / 520 + 0.25) * 0.035
+  if a < 0.0 { a += 1.0 }
+  ang = a
+  thrusting = true
+  exhaust(1)
+  if state_t % 2 == 0 { exhaust(1) }
+  // now and then a shooting star crosses the sky
+  if shoot_t > 0 { shoot_t -= 1 }
+  if state_t % 200 == 90 {
+    shoot_t = 26
+    shoot_x = 60 + rnd(120)
+    shoot_y = 4 + rnd(40)
+  }
   if fade_dir == 0 && (pressed(BTN_A) || pressed(BTN_START)) {
     srand(frame())
     play(SFX_BLIP)
@@ -801,6 +818,7 @@ fn touchdown(edge: bool) {
   // a landing
   land_vy = svy
   tally_perfect = svy <= SOFT_VY && abs(tilt()) < 0.02 && abs(dx) <= 3.0
+  tally_ship = tally_perfect && ships < 5
   tally_land = 200 + 50 * (well + 1)
   tally_fuel = fuel / 2
   tally_stars = stars_got
@@ -869,7 +887,7 @@ fn update_landed() {
     if tally_shown == 3 { add_score(tally_stars * 150) }
     if tally_shown == 4 {
       add_score(500)
-      if ships < 5 { ships += 1 }
+      if tally_ship { ships += 1 }
       play(SFX_PERFECT)
     } else {
       play(SFX_TICK)
@@ -1280,6 +1298,11 @@ fn draw_ship() {
   // the lamp burns red when the ship is falling too fast to land
   let danger = state == PLAY && svy > safe_fall()
   if danger && t_game % 8 < 6 { remap(6, 8) }
+  if state == PLAY && fuel == 0 {
+    // the lamp has burned all its starlight
+    remap(6, 2)
+    remap(5, 3)
+  }
   if thrusting {
     // a short flame tongue at the skirt
     let c = cos(ang)
@@ -1386,7 +1409,8 @@ fn draw_tally() {
   if tally_shown >= 4 {
     let c = 6
     if t_game % 10 < 5 { c = 7 }
-    print("PERFECT +SHIP", bx + 6, y + 27, c)
+    let px2 = print("PERFECT", bx + 6, y + 27, c)
+    if tally_ship { print(" +SHIP", px2, y + 27, 15) }
     print_right(500, bx + 106, y + 27, 5)
   }
   let lines = 3
@@ -1440,9 +1464,18 @@ fn draw_big(x0: int, y0: int, size: int, wave: bool) {
 
 fn draw_title() {
   draw_sky(t_game / 2)
+  if shoot_t > 0 {
+    let k = 26 - shoot_t
+    let x = shoot_x - k * 3
+    let y = shoot_y + k
+    let c = 5
+    if shoot_t < 8 { c = 3 }
+    line(x, y, x + 6, y - 2, c)
+    plot(x, y, 5)
+  }
   draw_big(24, 14, 3, true)
-  print_centred("A THRUST   <> TURN   B LEVEL", 44, 4)
-  print_centred("LAND SOFTLY ON THE LIT PAD", 54, 3)
+  print_centred("A THRUST   <> TURN   B LEVEL", 42, 4)
+  print_centred("LAND SOFTLY ON THE LIT PAD", 52, 3)
   // the little scene: a pad on a rock, the ship hovering above it
   fill(0, 112, 192, 16, 1)
   fill(0, 112, 192, 1, 3)
@@ -1451,18 +1484,17 @@ fn draw_title() {
   pad_top = 108
   pad_w = 28
   pad_range = 0
-  draw_beam()
   draw_pad()
   draw_parts()
-  sprite(ship_sprite(ang), int(sx) - 8, int(sy) - 8, 0, 2, 2)
-  let y = 64
+  draw_ship()
+  let y = 62
   if best > 0 {
     let x = print("BEST ", 34, y, 3)
     print_padded(best, 6, x, y, 5)
     x = print("  DEEPEST ", x + 36, y, 3)
     if deepest > NWELLS { print("ALL", x, y, 6) } else { print(deepest, x, y, 6) }
   }
-  if t_game % 50 < 34 { print_centred("PRESS A", 80, 6) }
+  if t_game % 50 < 34 { print_centred("PRESS A", 74, 6) }
 }
 
 fn draw_end() {
@@ -1473,8 +1505,15 @@ fn draw_end() {
     draw_parts()
   } else {
     print_centred("THE LAMP IS OUT", 24, 8)
-    let x = print("YOU REACHED WELL ", 33, 38, 3)
-    print(well + 1, x, 38, 6)
+    let x = print("YOU REACHED WELL ", 33, 36, 3)
+    print(well + 1, x, 36, 6)
+    // the little ship, dark, drifting in the deep
+    remap(6, 2)
+    remap(5, 3)
+    let a = sin(fix(state_t) / 300) * 0.04
+    if a < 0.0 { a += 1.0 }
+    sprite(ship_sprite(a), 88, 4 + int(sin(fix(state_t) / 200) * 2.0), 0, 2, 2)
+    remap()
   }
   // ten lamps, lit for each well landed
   let landed = well
