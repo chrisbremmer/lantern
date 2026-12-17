@@ -89,6 +89,12 @@ Speed is `1.0 + 0.0016 × metres` px a frame, up to 2.9 (at about 1190 m). The b
 | `bridge_on`, `bridge_y`, `mile_px` | the bridge on screen, its y, world row of the next one |
 | `bright`, `fade`, `flash` | palette: night brightness (follows `light`), screen fade, hit flash |
 
+## Why there is no tile map
+
+The river is generated as it scrolls and never repeats, so it is drawn from the row
+ring with `fill` (two-pixel rows: dark bank, bank, grass lip, shadow line) plus sprite
+scenery from a pool. A tile map would only hold a fixed river.
+
 ## Palette
 
 The cart sets its own 16 colours with `palette()` every frame (`base_pal`): 0 deep water
@@ -131,17 +137,19 @@ All from power-on (the run is deterministic). `lantern run games/paper-boat.lant
 
 ```
 
-Wind: with `--demo`, the first gust's warning starts at tick ~1055 (the flame leans,
-streaks, the "B" bubble), it blows from ~1145 to ~1205 and the bot holds B through it
-(the sail folded, glowing); the second gust blows at ~3110. A filmstrip:
-`--demo --strip 1040:1220:15`.
+Wind: with `--demo`, the first gust's warning starts at tick ~1050 (the flame leans,
+streaks, the "B" bubble), it blows from ~1140 to ~1195 and the bot holds B through it
+(the sail folded, glowing); the second gust blows at ~2745–2800, under the first
+bridge. A filmstrip: `--demo --strip 1040:1220:15`.
 
-The cart's `demo:` line is a full run recorded by a bot (`out/games/paper-boat/bot.mjs`,
-not committed: it steers toward the safe path `pth[]` a little ahead, goes for petals
-near the path, holds B in gusts and darts out of whirlpools). It passes the first
-bridge (WILLOW BEND) at tick ~2800. The poster (tick 2790) is the boat just before that
-bridge. Longer bot runs: the skilled bot reaches 600–1000 m (one run 1023 m); a bot
-that swerves off the path every ten seconds dies at 60–270 m.
+The cart's `demo:` line is a run recorded by a bot (`out/games/paper-boat/bot.mjs`,
+scratch, not committed): it steers toward the safe path `pth[]` a little ahead with
+some hysteresis, goes for petals near the path, darts away from a rock close ahead,
+holds B in gusts and darts out of whirlpools. It passes under the first bridge
+(WILLOW BEND) at tick ~2800. The poster (tick 2762) is the boat with its sail folded
+in that gust, just below the bridge. Longer bot runs: this bot reaches about
+1300 m; a bot that swerves off the path every ten seconds dies at 60–270 m; doing
+nothing at all ends the run at 68 m.
 
 ## Cost
 
