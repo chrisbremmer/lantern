@@ -558,8 +558,7 @@ fn hit_lane(l: int) {
       life -= 1
       stray += 1
       rstray[l] = 14
-      drip = 16
-      add_spark(fix(CANDLE_X - 3 + rnd(6)), fix(CANDLE_BASE - life * 56 / 100 + 2), 0.0, 0.4, 0.06, 24, 5)
+      drip = 20
     }
     return
   }
@@ -1010,9 +1009,15 @@ fn draw_receptors() {
     // a stray beat: a grey cross rises off the drum (it cost a drop of wax)
     if rstray[l] > 0 {
       let cx = x + 8
-      let cy = HIT_Y - 14 - (14 - rstray[l]) / 3
-      line(cx - 2, cy - 2, cx + 2, cy + 2, 3)
-      line(cx - 2, cy + 2, cx + 2, cy - 2, 3)
+      let cy = HIT_Y - 15 - (14 - rstray[l]) / 3
+      let c = 3
+      if rstray[l] > 6 { c = 4 }
+      for o in -1..2 {
+        line(cx - 3, cy - 3 + o, cx + 3, cy + 3 + o, 0)
+        line(cx - 3, cy + 3 + o, cx + 3, cy - 3 + o, 0)
+      }
+      line(cx - 3, cy - 3, cx + 3, cy + 3, c)
+      line(cx - 3, cy + 3, cx + 3, cy - 3, c)
     }
     let down = rpress[l] > 0 || (lane_held(l) && state == S_PLAY && !paused)
     if down {
@@ -1080,6 +1085,12 @@ fn draw_candle() {
     fill(cx - 4, top, 1, min(h, 5), 4)
   }
   line(cx, top - 1, cx, top - 2, 1)
+  // a stray beat melts a drop of wax: it runs down the side of the candle
+  if drip > 0 && h > 0 {
+    let dy = min((20 - drip) * 2, h - 1)
+    fill(cx - 5, top + 1, 1, dy + 1, 4)
+    fill(cx - 6, top + dy, 2, 2, 5)
+  }
   // the flame: flickers, shrinks and reddens as the wax runs low
   let fr = 3 + (anim / 5) % 2
   if (life < 25 && (anim / 3) % 2 == 0) || drip > 8 {
