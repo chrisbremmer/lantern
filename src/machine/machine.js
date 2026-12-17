@@ -248,7 +248,8 @@ export class Machine {
   /** Boot state of 01-machine.md §1. */
   _resetHardware(keepSave) {
     const ram = this.ram
-    if (keepSave) this._save.set(ram.subarray(REG.SAVE, REG.SAVE + SAVE_BYTES))
+    // reset keeps the battery-backed bytes as they are; load starts from the host's.
+    const save = keepSave ? ram.slice(REG.SAVE, REG.SAVE + SAVE_BYTES) : this._save
     ram.fill(0)
 
     const rom = this.rom
@@ -273,7 +274,7 @@ export class Machine {
     ram[REG.CLIP_H] = SCREEN_H
     this._write32(REG.RNG, this._seed)
     this._write32(REG.FRAME, 0)
-    ram.set(this._save, REG.SAVE)
+    ram.set(save, REG.SAVE)
 
     this.gpu.reset()
     this.apu.reset()
