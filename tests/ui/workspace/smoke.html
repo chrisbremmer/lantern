@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Workspace and library smoke test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      /* Lantern-16: night, plum, dusk, lavender, mist, paper, lantern, ember, moss. */
+      body { margin: 0; padding: 24px; background: #0d0b1a; color: #c9c3d9; font: 14px/1.5 system-ui, sans-serif; }
+      h1 { margin: 0 0 4px; font-size: 18px; color: #fff8e7; }
+      h2 { margin: 24px 0 8px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #7b6aa0; }
+      p { margin: 0 0 8px; }
+      .shelf { display: flex; flex-wrap: wrap; gap: 16px; }
+      /* The screen is 192 × 128: shown at exactly 2×, or 1× where 2× does not fit. */
+      .card { width: 384px; padding: 8px; background: #2b2140; border: 1px solid #4a3a6b; }
+      .card canvas { display: block; width: 384px; height: 256px; image-rendering: pixelated; background: #0d0b1a; }
+      @media (max-width: 480px) {
+        .card { width: 192px; }
+        .card canvas { width: 192px; height: 128px; }
+      }
+      .card h3 { margin: 8px 0 0; font-size: 15px; color: #fff8e7; }
+      .card .meta { color: #7b6aa0; font-size: 12px; }
+      .card p { margin: 4px 0 0; font-size: 13px; }
+      .card.failed { border-color: #e8553a; }
+      ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 32px; }
+      li { padding: 2px 0 2px 22px; position: relative; break-inside: avoid; }
+      li::before { position: absolute; left: 0; font-weight: 700; }
+      li.ok::before { content: "ok"; color: #3fa66b; font-size: 11px; top: 4px; }
+      li.bad::before { content: "!!"; color: #e8553a; }
+      li.bad { color: #ff9e3d; }
+      code { font: 12px ui-monospace, Menlo, monospace; color: #ffd866; }
+    </style>
+  </head>
+  <body>
+    <h1>Workspace and library, in a real browser</h1>
+    <p>Checks that <code>web/lib/workspace.js</code> and <code>web/lib/library.js</code> load by relative path, fetch <code>games/</code>, build carts and keep drafts in <code>localStorage</code>.</p>
+    <h2>The library (games/index.json), each game run to its poster tick</h2>
+    <div class="shelf" id="shelf"></div>
+    <h2>Checks</h2>
+    <ul id="checks"></ul>
+    <script type="module" src="./smoke.js"></script>
+  </body>
+</html>
