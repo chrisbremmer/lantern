@@ -17,6 +17,22 @@ flare each cave has: the light floods the whole cave for two seconds, and the ro
 you have lit stays faintly remembered for a few seconds after. Ten hand-made caves,
 faster and tighter as you go, three lives, best score and deepest cave saved.
 
+Details that matter for the feel:
+
+- **Cornering forgiveness**: a turn pressed in the first 3 frames of a straight step
+  (at most a third of the step) re-routes that step from the cell just left, as if it
+  had been pressed a moment sooner (`late_turn`). Steps that ate or entered the exit
+  are never undone.
+- **Turn held for a cell**: a buffered turn into rock, while the way ahead is open,
+  is kept for one more cell, so pressing a turn just before an opening works.
+- **The first firefly** of every cave waits 2–5 cells straight ahead of the worm,
+  at the edge of the opening light, so the first thing you do in a cave is eat.
+- **Skittish fireflies** from cave 5 on: with the worm two cells away a firefly
+  may hop one cell further off, then rests for 70–120 frames so it can be caught.
+  While a firefly is still leaving a cell, that cell also counts as eating it.
+- Speed is 10 frames a cell in cave 1 down to 7 in cave 10; the grace against rock
+  is 14 frames down to 10; a full glow lasts 16 s down to 11.5 s.
+
 ## Controls
 
 - D-pad: steer (buffered; you cannot reverse into yourself)
