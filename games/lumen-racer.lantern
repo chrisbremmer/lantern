@@ -1693,9 +1693,11 @@ fn draw_title() {
   print_c("A GAS   B BRAKE   <> STEER", 108, 3)
   let x = print("BEST ", 4, 119, 3)
   print(best, x, 119, 6)
-  if best_stage > 0 {
+  if best_stage >= 4 {
+    print("ALL CLEAR", 134, 119, 6)
+  } else if best_stage > 0 {
     let x2 = print("STAGE ", 146, 119, 3)
-    if best_stage >= 4 { print("ALL", x2, 119, 6) } else { print(best_stage, x2, 119, 6) }
+    print(best_stage, x2, 119, 6)
   }
   if (state_t / 24) % 2 == 0 { print_c("PRESS A", 119, 5) }
 }
