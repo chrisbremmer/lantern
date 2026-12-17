@@ -23,7 +23,7 @@ fi
 
 full_msg="$msg
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 for attempt in $(seq 1 40); do
   if [ -z "$(git status --porcelain -- "${paths[@]}" 2>/dev/null)" ]; then

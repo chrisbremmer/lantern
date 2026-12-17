@@ -193,7 +193,7 @@ test('wick: nil is the null str and ref', () => {
     var names: str[2] = ["x", nil]
     fn pick(i: int) -> ref P {
       if i == 0 { return nil }
-      return a
+      return &a
     }
     fn is_none(p: ref P) -> bool { return p == nil }
     fn init() {
@@ -204,7 +204,7 @@ test('wick: nil is the null str and ref', () => {
       trace(names[1] == nil)
       trace(pick(0) == nil)
       trace(pick(1) == nil)
-      r = a
+      r = &a
       trace(r != nil)
       r = nil
       trace(is_none(r))
@@ -236,7 +236,7 @@ test('wick: function bodies and signatures see every top-level declaration', () 
       g = LIMIT + 1
       trace(g)
       box.w = 7
-      trace(area(box))
+      trace(area(&box))
       table[1] = 5
       trace(table[1] + SIZE)
     }
@@ -259,9 +259,9 @@ test('wick: structs can refer to each other through ref', () => {
     fn init() {
       nodes[0].v = 10
       nodes[1].v = 20
-      nodes[0].next = nodes[1]
-      nodes[0].owner = list
-      list.head = nodes[0]
+      nodes[0].next = &nodes[1]
+      nodes[0].owner = &list
+      list.head = &nodes[0]
       list.n = 2
       trace(list.head.next.v)
       trace(list.head.owner.n)
@@ -302,7 +302,7 @@ test('rom: the checksum covers the header fields', () => {
 })
 
 test('cart: any number of CRs before a line feed is ignored', () => {
-  const canonical = serializeCart(parseCart(hello))
-  assert.equal(serializeCart(parseCart(hello.replace(/\n/g, '\r\n'))), canonical)
-  assert.equal(serializeCart(parseCart(hello.replace(/\n/g, '\r\r\n'))), canonical)
+  const canonical = serializeCart(parseCart(hello).cart)
+  assert.equal(serializeCart(parseCart(hello.replace(/\n/g, '\r\n')).cart), canonical)
+  assert.equal(serializeCart(parseCart(hello.replace(/\n/g, '\r\r\n')).cart), canonical)
 })
