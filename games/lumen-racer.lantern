@@ -36,7 +36,7 @@ const MAX_SPEED = 0.75
 const ACCEL = 0.0042
 const BRAKE = 0.016
 const COAST = 0.0018
-const OFF_MAX = 0.28           // top speed on the verge
+const OFF_MAX = 0.22           // top speed on the verge (70 km/h)
 const OFF_DRAG = 0.013
 const STEER = 0.034
 const CENTRIFUGAL = 3.4
@@ -53,6 +53,7 @@ const LOAD = 6                 // building the next track behind a black screen
 
 const SLOT_BEST = 0
 const SLOT_STAGE = 1
+const SLOT_TIMES = 2           // 2, 3, 4: each stage's best time in frames (0 none)
 
 // ---------------------------------------------------------------- track
 const MAX_SEG = 2200           // longest stage (2020 with its run-out) plus room to coast
@@ -149,12 +150,13 @@ var pvx = 0.0                  // lateral velocity
 var speed = 0.0
 var steer_dir = 0
 var offroad = false
+var off_t = 0                  // frames in a row on the verge
 var skid = false
 var cam_y = 0.0
 var bg_x = 0.0                 // background scroll from curves
 
 // ---------------------------------------------------------------- traffic
-struct Car { z: fix, x: fix, tx: fix, spd: fix, kind: int, col: int, passed: bool, close: bool, next: int, alive: bool }
+struct Car { z: fix, x: fix, tx: fix, ntx: fix, sig: int, spd: fix, kind: int, col: int, passed: bool, close: bool, next: int, alive: bool }
 const MAX_CARS = 10
 var cars: Car[MAX_CARS]
 var n_traffic = 4
@@ -173,9 +175,16 @@ var passes = 0
 var paused = false
 var new_best = false
 var win_bonus = 0
+var carry_bonus = 0            // points for spare seconds over CARRY_MAX at a clear
+var secs_clear = 0             // the clock as shown when the stage was cleared
+var stage_frames = 0           // frames driven on this stage
+var best_t: int[3]             // best stage times, frames
+var record = false             // this stage's time beat the saved best
 
 // ---------------------------------------------------------------- feel
 var shake = 0
+var spin = 0                   // frames of fishtail after a bump: no steering
+const SPIN = 32
 var freeze = 0
 var flash = 0
 var flash_c = 5
@@ -350,6 +359,13 @@ const STAGE1_N = 18
 const STAGE2_N = 18
 const STAGE3_N = 19
 
+// Time: segments per second each leg is timed at (a good driver manages about 38,
+// 33 and 31 on the three stages), and at most CARRY_MAX spare seconds go on into the
+// next stage; the rest is paid out as points at the stage clear.
+var stage_pace: int[3] = [29, 34, 34]
+const FIRST_LEG_EXTRA = 4
+const CARRY_MAX = 10
+
 var bld_stage = 0              // the stage being built
 var bld_i = 0                  // its next section
 
@@ -377,13 +393,15 @@ fn build_some(n: int) -> bool {
   for q in 0..n {
     if bld_i >= sec_count(s) {
       end_track()
-      // seconds per leg: the distance at a pace a little under top speed
-      let pace = 29 + s * 2
+      // seconds per leg: the distance at the stage's pace, which tightens stage by
+      // stage; the very first leg of the game gives a newcomer some room
+      let pace = stage_pace[s]
       let prev = 0
       for j in 0..n_cp {
         cp_time[j] = (cp_seg[j] - prev) / pace + 1
         prev = cp_seg[j]
       }
+      if s == 0 { cp_time[0] += FIRST_LEG_EXTRA }
       return true
     }
     scn = sec_val(s, bld_i, 5)
@@ -749,6 +767,17 @@ fn draw_car(c: ref Car, k: int) {
   }
   if c.kind == 0 { remap(8, hi) }
   bb_draw(b, gx, gy, s, false)
+  // a blinking indicator on the side the car is about to move to
+  if c.sig > 0 && (c.sig / 6) % 2 == 0 {
+    let iw = max(2, int(s * 5))
+    let ih = max(2, int(s * 4))
+    let edge = 16.0
+    let iy = gy - s * 12.0
+    if c.kind == 1 { edge = 15.0; iy = gy - s * 17.0 }
+    let ix = gx - s * edge
+    if c.ntx > c.x { ix = gx + s * edge - fix(iw) }
+    fill(ix, iy, iw, ih, 6)
+  }
   // tail lights stay visible far into the dark
   if s < 0.35 {
     let lw = max(1, int(s * 3))
@@ -807,18 +836,41 @@ fn draw_objects() {
 }
 
 // ---------------------------------------------------------------- traffic
+// Lanes are at -0.62, 0 and 0.62 road half-widths. Cars from n_traffic up are spare
+// slots for the second car of a pair (Cinder Pass); they vanish instead of respawning.
+const LANE = 0.62
+const SIGNAL = 45              // frames a car blinks before it changes lane
+
 fn spawn_car(c: ref Car, z: fix) {
   c.alive = true
   c.z = z
   let lane = rnd(3) - 1
-  c.x = fix(lane) * 0.62
+  c.x = fix(lane) * LANE
   c.tx = c.x
+  c.sig = 0
   c.spd = 0.26 + rndf() * 0.2 + fix(stage) * 0.03
   c.kind = 0
   if rnd(3) == 0 { c.kind = 1; c.spd -= 0.06 }
   c.col = rnd(4)
   c.passed = false
   c.close = false
+}
+
+// In Cinder Pass a car now and then comes with a second one beside it, so two of the
+// three lanes are shut and the player must pick the open one.
+fn spawn_pair(c: ref Car) {
+  if stage < 2 || rnd(3) != 0 { return }
+  for n in n_traffic..MAX_CARS {
+    let d = &cars[n]
+    if !d.alive {
+      spawn_car(d, c.z)
+      d.x = c.x + LANE
+      if c.x > 0.1 { d.x = c.x - LANE }
+      d.tx = d.x
+      d.spd = c.spd
+      return
+    }
+  }
 }
 
 fn reset_traffic() {
@@ -828,23 +880,58 @@ fn reset_traffic() {
   }
 }
 
+// Is lane x free of other cars near z?
+fn lane_free(me: int, x: fix, z: fix) -> bool {
+  for n in 0..MAX_CARS {
+    let d = &cars[n]
+    if n != me && d.alive && abs(d.z - z) < 4.0 && (abs(d.x - x) < 0.4 || abs(d.tx - x) < 0.4) { return false }
+  }
+  return true
+}
+
+// Lane changes, always signalled first: at random on the hills and the pass, and in
+// Cinder Pass a car you are closing on may pull into your lane.
+fn think_car(n: int, c: ref Car, dz: fix) {
+  if c.sig > 0 {
+    c.sig -= 1
+    if c.sig == 0 { c.tx = c.ntx }
+    return
+  }
+  if stage == 0 || abs(c.x - c.tx) > 0.05 { return }
+  let want = 9
+  let mine = int(c.tx / LANE + 1.5) - 1
+  if rnd(240) == 0 {
+    want = mine + rnd(2) * 2 - 1
+    if want < -1 || want > 1 { want = 0 }
+  } else if stage == 2 && dz > 13.0 && dz < 22.0 && rnd(40) == 0 {
+    let yours = clamp(int(px / LANE + 1.5) - 1, -1, 1)
+    if yours != mine && abs(yours - mine) == 1 { want = yours }
+  }
+  if want != 9 && want != mine && lane_free(n, fix(want) * LANE, c.z) {
+    c.ntx = fix(want) * LANE
+    c.sig = SIGNAL
+  }
+}
+
 fn update_traffic() {
   let pz = pos + PLAYER_DZ
   for n in 0..MAX_CARS {
     let c = &cars[n]
     if c.alive {
       c.z += c.spd
-      // drift to the target lane; now and then pick a new one
-      if rnd(240) == 0 && stage > 0 { c.tx = fix(rnd(3) - 1) * 0.62 }
-      c.x += (c.tx - c.x) * 0.03
-      if c.z < pz - 6.0 {
-        spawn_car(c, pos + fix(DRAW_N - 4 - rnd(10)))
-      } else if c.z > pos + fix(DRAW_N + 60) {
-        spawn_car(c, pos + fix(DRAW_N - 4 - rnd(10)))
+      let dz = c.z - pz
+      think_car(n, c, dz)
+      c.x += (c.tx - c.x) * 0.045
+      if c.z < pz - 6.0 || c.z > pos + fix(DRAW_N + 60) {
+        if n >= n_traffic { c.alive = false }
+        else {
+          spawn_car(c, pos + fix(DRAW_N - 4 - rnd(10)))
+          spawn_pair(c)
+        }
       }
       if c.z >= fix(finish_seg + 20) { c.alive = false }
       // passing and bumping
-      let dz = c.z - pz
+      dz = c.z - pz
       // a pass at speed with little room to spare counts triple
       if dz > -1.0 && dz < 1.2 && abs(c.x - px) < 0.5 && speed > 0.45 { c.close = true }
       if !c.passed && dz < -1.0 && state == PLAY {
@@ -860,26 +947,29 @@ fn update_traffic() {
           sfx(SFX_PASS)
         }
       }
-      if dz > -0.6 && dz < 1.1 && abs(c.x - px) < 0.3 && state == PLAY {
+      if dz > -0.6 && dz < 1.1 && abs(c.x - px) < 0.3 && state == PLAY && c.alive {
         bump_car(c)
       }
     }
   }
 }
 
+// Running into a car: you lose most of your speed and fishtail for half a second,
+// with no steering until the tyres bite again.
 fn bump_car(c: ref Car) {
   let pz = pos + PLAYER_DZ
   if c.z > pz {
-    speed = min(speed, c.spd * 0.7)
+    speed = min(speed, c.spd * 0.45)
     pos = c.z - 1.15 - PLAYER_DZ
+    spin = SPIN
   } else {
     c.z = pz - 1.0
   }
   if px < c.x { pvx = -0.05 } else { pvx = 0.05 }
-  shake = 10
-  flash = 3
+  shake = 12
+  flash = 4
   flash_c = 8
-  if px < c.x { sparks(110, CAR_Y + 6, 10, 6) } else { sparks(82, CAR_Y + 6, 10, 6) }
+  if px < c.x { sparks(110, CAR_Y + 6, 12, 6) } else { sparks(82, CAR_Y + 6, 12, 6) }
   sfx(SFX_BUMP)
 }
 
@@ -1012,12 +1102,21 @@ fn drive(ai: bool) {
   else if brk { speed -= BRAKE }
   else { speed -= COAST }
   offroad = abs(px) > 1.08
+  if offroad && speed > 0.1 { off_t += 1 } else { off_t = 0 }
   if offroad && speed > OFF_MAX { speed -= OFF_DRAG }
   speed = clamp(speed, 0.0, MAX_SPEED)
   ratio = speed / MAX_SPEED
 
   let grip = min(1.0, ratio * 2.0)
-  pvx = lerp(pvx, fix(dir) * STEER * grip, 0.3)
+  if spin > 0 {
+    // fishtailing after a bump: the wheel does nothing until the tyres bite again
+    spin -= 1
+    dir = 0
+    pvx = lerp(pvx, sin(fix(spin) / 16) * 0.025, 0.3)
+    if frame() % 3 == 0 { dust(80 + rnd(32), CAR_Y + 19, 4) }
+  } else {
+    pvx = lerp(pvx, fix(dir) * STEER * grip, 0.3)
+  }
   px += pvx
   let seg = int(pos + PLAYER_DZ)
   let push = curve_at(seg) * ratio * ratio * CENTRIFUGAL
@@ -1091,10 +1190,14 @@ fn start_stage(s: int) {
   speed = 0.0
   bg_x = 0.0
   n_traffic = 4 + s * 2
+  spin = 0
   reset_traffic()
   set_look(s)
   time_left += cp_time[0] * 60
   next_cp = 0
+  stage_frames = 0
+  for q in 0..MAX_POPS { pops[q].t = 0 }
+  banner_t = 0
   go(COUNT)
 }
 
@@ -1128,9 +1231,29 @@ fn finish_run(won: bool) {
   if won { go(WIN); sfx(SFX_WIN) } else { sfx(SFX_OVER) }
 }
 
+// The stage is done: keep at most CARRY_MAX seconds for the next stage and pay the
+// rest as points, and remember the stage time if it is a record.
+fn clear_stage() {
+  carry_bonus = 0
+  let secs = secs_shown()
+  secs_clear = secs
+  if stage < 2 && secs > CARRY_MAX {
+    carry_bonus = (secs - CARRY_MAX) * 100
+    score += carry_bonus
+    time_left = CARRY_MAX * 60
+  }
+  record = best_t[stage] == 0 || stage_frames < best_t[stage]
+  if record {
+    best_t[stage] = stage_frames
+    save(SLOT_TIMES + stage, stage_frames)
+  }
+  go(CLEAR)
+}
+
 fn init() {
   best = load(SLOT_BEST)
   best_stage = load(SLOT_STAGE)
+  for q in 0..3 { best_t[q] = load(SLOT_TIMES + q) }
   build_runs()
   capture_digits()
   build_bg()
@@ -1184,12 +1307,13 @@ fn update_game() {
     update_traffic()
     check_roadside()
     time_left -= 1
+    stage_frames += 1
     if time_left < 600 && time_left > 0 && time_left % 60 == 0 { sfx(SFX_TICK) }
     let pz = int(pos + PLAYER_DZ)
     if next_cp < n_cp && pz >= cp_seg[next_cp] {
       next_cp += 1
       if next_cp >= n_cp {
-        go(CLEAR)
+        clear_stage()
         sfx(SFX_CHECK)
         flash = 6
         flash_c = 6
@@ -1440,7 +1564,7 @@ fn draw_hud() {
   print("TIME", 57, 7, 3)
   let secs = secs_shown()
   let tc = 6
-  if secs <= 10 && (time_left / 15) % 2 == 0 { tc = 8 }
+  if secs <= 10 && state == PLAY && (time_left / 15) % 2 == 0 { tc = 8 }
   if banner_t > 70 && (banner_t / 4) % 2 == 0 { tc = 12 }
   big_number(secs, 98, 4, 2, tc, 1)
   // stage and progress, top right
@@ -1459,7 +1583,9 @@ fn draw_hud() {
   fill(2, 113, 58, 13, 0)
   rect(2, 113, 58, 13, 1)
   let kmh = int(speed * KMH)
-  print_right(kmh, 26, 115, 5)
+  let kc = 5
+  if offroad && (frame() / 8) % 2 == 0 { kc = 8 }   // the verge is slow: say so
+  print_right(kmh, 26, 115, kc)
   print("KM/H", 30, 115, 3)
   let bars = int(speed / MAX_SPEED * 13.9)
   for q in 0..14 {
@@ -1480,9 +1606,11 @@ fn draw_player() {
   let sx = 76
   // shadow under the car
   fill(sx + 2, CAR_Y + 21, 36, 2, 0)
-  if steer_dir == 0 {
+  let look = steer_dir
+  if spin > 0 { look = ((spin / 4) % 2) * 2 - 1 }
+  if look == 0 {
     sprite(0, sx, CAR_Y + bob, 0, 5, 3)
-  } else if steer_dir > 0 {
+  } else if look > 0 {
     sprite(5, sx, CAR_Y + bob, 0, 5, 3)
   } else {
     sprite(5, sx, CAR_Y + bob, 1, 5, 3)
@@ -1524,23 +1652,7 @@ fn draw() {
     draw_title()
   } else {
     if state != OVER && state != WIN { draw_hud() }
-    for q in 0..MAX_POPS {
-      let p = &pops[q]
-      if p.t > 0 {
-        let c = 6
-        let x0 = p.x
-        if p.v > 50 {
-          c = 7
-          x0 = p.x - 18
-          print("CLOSE", x0 + 1, p.y - 7, 1)
-          print("CLOSE", x0, p.y - 8, 5)
-        }
-        let x = print("+", x0 + 1, p.y + 1, 1)
-        print(p.v, x, p.y + 1, 1)
-        x = print("+", x0, p.y, c)
-        print(p.v, x, p.y, c)
-      }
-    }
+    if state == PLAY { draw_pops() }
     if state == COUNT { draw_count() }
     if state == PLAY { draw_play_msgs() }
     if state == CLEAR { draw_clear() }
@@ -1553,6 +1665,26 @@ fn draw() {
     }
   }
   apply_palette()
+}
+
+// Score pop-ups: "PASS +50" or "CLOSE +150", rising from the car.
+fn draw_pops() {
+  for q in 0..MAX_POPS {
+    let p = &pops[q]
+    if p.t > 0 {
+      let c = 6
+      let word = "PASS"
+      if p.v > 50 { c = 7; word = "CLOSE" }
+      let x0 = p.x - 3 * len(word)
+      print(word, x0 + 1, p.y - 7, 1)
+      print(word, x0, p.y - 8, 4)
+      let xv = p.x - 3 * (digits(p.v) + 1)
+      let x = print("+", xv + 1, p.y + 1, 1)
+      print(p.v, x, p.y + 1, 1)
+      x = print("+", xv, p.y, c)
+      print(p.v, x, p.y, c)
+    }
+  }
 }
 
 // A dark band across the screen that opens from its middle over `open` frames.
@@ -1611,36 +1743,66 @@ fn draw_play_msgs() {
     let x = 48
     if banner_t > 88 { x = 48 - int(ease_in(fix(banner_t - 88) / 12) * 150.0) }
     else if banner_t < 12 { x = 48 + int(ease_in(fix(12 - banner_t) / 12) * 150.0) }
-    fill(x, 30, 96, 21, 0)
-    rect(x, 30, 96, 21, 6)
-    print("CHECKPOINT", x + 18, 33, 6)
-    let px0 = x + 30
-    if bonus_shown >= 10 { px0 = x + 27 }
-    px0 = print("+", px0, 42, 5)
-    px0 = print(bonus_shown, px0, 42, 5)
-    print(" SEC", px0, 42, 5)
+    // one line in the sky under the HUD strip, clear of the road ahead
+    let w = 6 * (16 + digits(bonus_shown)) + 8
+    let bx = x + 48 - w / 2
+    fill(bx, HUD_H + 2, w, 12, 0)
+    rect(bx, HUD_H + 2, w, 12, 6)
+    let px0 = print("CHECKPOINT ", bx + 4, HUD_H + 4, 6)
+    px0 = print("+", px0, HUD_H + 4, 5)
+    px0 = print(bonus_shown, px0, HUD_H + 4, 5)
+    print(" SEC", px0, HUD_H + 4, 5)
   }
   if stage == 0 && state_t > 150 && pos < 20.0 && (state_t / 20) % 2 == 0 {
     print_cs("HOLD A TO DRIVE", 40, 6, 0)
   }
+  // on the first stage, a newcomer riding the verge is told why they are slow
+  if stage == 0 && off_t > 40 && (off_t / 15) % 2 == 0 {
+    fill(44, 82, 104, 11, 0)
+    print_cs("STAY ON THE ROAD", 84, 6, 0)
+  }
+}
+
+// A stage time in frames as seconds and tenths: 52.3
+fn print_time(f: int, x: int, y: int, c: int) -> int {
+  x = print(f / 60, x, y, c)
+  x = print(".", x, y, c)
+  return print((f % 60) / 6, x, y, c)
 }
 
 fn draw_clear() {
-  panel(30, 44, state_t)
+  panel(HUD_H + 1, 66, state_t)     // right under the HUD strip: no sky shows above it
   if state_t < 8 { return }
-  if stage >= 2 { print_cs("FINISH!", 34, 6, 1) }
+  if stage >= 2 { print_cs("FINISH!", 30, 6, 1) }
   else {
-    let x = print("STAGE ", 57, 34, 6)
-    x = print(stage + 1, x, 34, 6)
-    print(" CLEAR", x, 34, 6)
+    let x = print("STAGE ", 57, 30, 6)
+    x = print(stage + 1, x, 30, 6)
+    print(" CLEAR", x, 30, 6)
   }
-  let x2 = print("TIME LEFT ", 54, 46, 4)
-  x2 = print(secs_shown(), x2, 46, 5)
-  print(" SEC", x2, 46, 4)
+  // the stage time, and the record to beat (or a new one)
+  let x1 = print("TIME ", 36, 42, 3)
+  x1 = print_time(stage_frames, x1, 42, 5)
+  if record {
+    if (state_t / 12) % 2 == 0 { print("RECORD!", 114, 42, 6) }
+  } else {
+    x1 = print("BEST ", 102, 42, 3)
+    print_time(best_t[stage], x1, 42, 4)
+  }
+  let x2 = print("TIME LEFT ", 36, 52, 3)
+  x2 = print(secs_clear, x2, 52, 5)
+  print(" SEC", x2, 52, 3)
   if stage < 2 {
+    // at most CARRY_MAX seconds go on; the rest become points
+    let x3 = print("CARRY ", 36, 62, 3)
+    x3 = print(secs_shown(), x3, 62, 5)
+    x3 = print(" SEC", x3, 62, 3)
+    if carry_bonus > 0 {
+      x3 = print("  +", x3, 62, 6)
+      print(carry_bonus, x3, 62, 6)
+    }
     let w = 6 * (6 + len(stage_name(stage + 1)))
-    let x3 = print("NEXT: ", (192 - w) / 2, 60, 3)
-    print(stage_name(stage + 1), x3, 60, 5)
+    let x4 = print("NEXT: ", (192 - w) / 2, 75, 3)
+    print(stage_name(stage + 1), x4, 75, 5)
   }
 }
 
