@@ -1,0 +1,139 @@
+lantern cart v1
+title: Palette
+author: Lantern examples
+desc: Day and night, fades and flashes, all by changing the palette.
+genre: Example
+poster: 300
+demo: 0:- 150:A 152:- 300:A 302:- 480:B 482:- 600:B 602:- 700:RIGHT 820:- 900:LEFT 960:-
+
+== code ==
+// PALETTE — changing every pixel at once.
+//
+// The screen holds colour numbers 0-15; the palette says what RGB each number shows.
+// palette(i, r, g, b) changes entry i, and the change applies to the whole frame when
+// it is presented. So one loop of 16 palette() calls can darken the world for night,
+// fade it to black, or flash it white — without redrawing anything differently.
+//
+// Two more tricks here use palette entries as switches:
+//   colour 15 is used only for stars: by day it is set to the sky's colour, so the
+//   stars are invisible; at night it is pale.
+//   colour 7 is used only for windows: dull glass by day, warm lamplight at night,
+//   and it is left out of the night tint so the windows glow.
+//
+// The day runs by itself. A flashes, B fades out and back in, LEFT/RIGHT turn time.
+
+const DAY_LEN = 900                   // frames for a full day and night
+const PALETTE_REGS = 0x7100
+
+var base: byte[48]                    // the default palette, read once at boot
+var clock = 120                       // frames into the day
+var fade = 1.0                        // 1 = full brightness, 0 = black
+var fade_to = 1.0
+var flash = 0                         // frames of white flash left
+
+fn init() {
+  for i in 0..48 { base[i] = peek(PALETTE_REGS + i) }
+}
+
+// How dark it is: 0 at noon, 1 at midnight, a smooth curve between.
+fn darkness() -> fix {
+  return (1.0 - cos(fix(clock) / DAY_LEN)) / 2
+}
+
+// Write all 16 palette entries for this frame from the base palette.
+fn apply_palette() {
+  let night = clamp((darkness() - 0.25) * 2, 0.0, 1.0)   // full day until 1/4, full night after 3/4
+  let white = fix(flash) / 6
+  for i in 0..16 {
+    let r = fix(base[i * 3])
+    let g = fix(base[i * 3 + 1])
+    let b = fix(base[i * 3 + 2])
+    if i == 15 {
+      // Stars: the sky's colour (14) by day, a pale blue-white by night.
+      r = lerp(fix(base[42]), 200.0, night)
+      g = lerp(fix(base[43]), 215.0, night)
+      b = lerp(fix(base[44]), 255.0, night)
+    } else if i == 7 {
+      // Windows: dull glass by day, lamplight at night (not tinted).
+      r = lerp(90.0, 255.0, night)
+      g = lerp(80.0, 170.0, night)
+      b = lerp(110.0, 70.0, night)
+    } else if i != 6 {
+      // Everything else: darker and bluer as night falls. (6, the lantern yellow, is
+      // a light and stays as it is.)
+      r = lerp(r, r * 0.22, night)
+      g = lerp(g, g * 0.28, night)
+      b = lerp(b, b * 0.5 + 24, night)
+    }
+    // A flash pulls every colour toward white; a fade scales it toward black.
+    r = lerp(r, 255.0, white) * fade
+    g = lerp(g, 255.0, white) * fade
+    b = lerp(b, 255.0, white) * fade
+    palette(i, int(r), int(g), int(b))
+  }
+}
+
+fn update() {
+  clock = (clock + 1) % DAY_LEN
+  if held(BTN_RIGHT) { clock = (clock + 6) % DAY_LEN }
+  if held(BTN_LEFT) { clock = (clock + DAY_LEN - 8) % DAY_LEN }
+  if pressed(BTN_A) { flash = 6 }
+  if flash > 0 { flash -= 1 }
+  if pressed(BTN_B) {
+    if fade_to > 0.5 { fade_to = 0.0 } else { fade_to = 1.0 }
+  }
+  // Ease toward the target brightness: a tenth of the way each frame.
+  fade = lerp(fade, fade_to, 0.1)
+  if abs(fade - fade_to) < 0.01 { fade = fade_to }
+}
+
+fn house(x: int, w: int, h: int, wall: int) {
+  let top = 98 - h
+  fill(x, top, w, h, wall)
+  // The roof: a triangle drawn as lines that get shorter.
+  for k in 0..w / 2 + 2 {
+    line(x - 2 + k, top - k / 2, x + w + 1 - k, top - k / 2, 9)
+  }
+  // Windows in colour 7 (see apply_palette).
+  for wy in 0..h / 14 {
+    for wx in 0..w / 10 {
+      let wy0 = top + 4 + wy * 14
+      if wy0 + 6 < 98 - 10 { fill(x + 3 + wx * 10, wy0, 5, 6, 7) }   // not over the door's row
+    }
+  }
+  fill(x + w / 2 - 2, 98 - 9, 5, 9, 10)     // the door
+}
+
+fn draw() {
+  apply_palette()
+  clear(14)                                 // the sky
+  // Stars scattered by a fixed formula (the same every frame, so they do not flicker).
+  for i in 0..28 { plot((i * 67 + 11) % 192, (i * i * 13 + i * 7) % 70 + 2, 15) }
+
+  // Sun by day, moon by night, on an arc across the sky.
+  let a = fix(clock) / DAY_LEN
+  let sx = 96 - sin(a) * 84
+  let sy = 70 - cos(a) * 54
+  if darkness() < 0.5 {
+    disc(sx, sy, 7, 6)
+  } else {
+    disc(96 + sin(a) * 84, 70 + cos(a) * 54, 5, 15)   // the moon, in the star colour
+  }
+
+  disc(40, 150, 80, 12)                     // hills
+  disc(160, 160, 90, 13)
+  house(16, 40, 34, 11)
+  house(74, 30, 46, 10)
+  house(124, 50, 28, 11)
+  fill(0, 98, SCREEN_W, 30, 2)              // the street
+  for i in 0..6 {
+    // Street lanterns stay bright at night: colour 6 is not tinted.
+    let lx = 8 + i * 36
+    line(lx, 98, lx, 84, 1)
+    fill(lx - 1, 81, 3, 4, 6)
+  }
+
+  print("PALETTE", 4, 4, 5)
+  if darkness() < 0.25 { print("DAY", 160, 4, 5) } else if darkness() > 0.75 { print("NIGHT", 154, 4, 5) } else { print("DUSK", 160, 4, 5) }
+  print("A FLASH  B FADE  < > TIME", 22, 116, 4)
+}
