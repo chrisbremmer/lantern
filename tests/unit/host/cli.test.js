@@ -229,9 +229,10 @@ test('run: screenshots, summary and exit code for hello.lantern', () => {
       shots: ['shots/shot-60.png', 'shots/shot-120.png'],
     }
   )
-  // a tiny program: well under a tenth of a percent of the budget, but not nothing
-  assert.ok(summary.cpu.avg > 0 && summary.cpu.avg < 0.1, JSON.stringify(summary.cpu))
-  assert.ok(summary.cpu.peak >= summary.cpu.avg && summary.cpu.peak < 0.1, JSON.stringify(summary.cpu))
+  // a tiny program: well under half a percent of the budget, but not nothing
+  // (956 cycles a tick since syscalls cost extra cycles; its clear() alone is 768)
+  assert.ok(summary.cpu.avg > 0 && summary.cpu.avg < 0.5, JSON.stringify(summary.cpu))
+  assert.ok(summary.cpu.peak >= summary.cpu.avg && summary.cpu.peak < 0.5, JSON.stringify(summary.cpu))
   const png = decodePNG(new Uint8Array(read('shots/shot-120.png')))
   assert.equal(png.width, 192 * 3)
   assert.equal(png.height, 128 * 3)

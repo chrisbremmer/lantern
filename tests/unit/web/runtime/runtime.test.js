@@ -179,7 +179,8 @@ test('one tick per animation frame at 60 Hz, and the canvas shows what the headl
   assert.equal(c.runtime.stats.dropped, 0)
   assert.equal(c.runtime.stats.fps, 60)
   assert.equal(c.runtime.stats.budget, 500000)
-  assert.ok(c.runtime.stats.cycles > 0 && c.runtime.stats.cycles < 500)
+  // hello.lantern uses 956 cycles a tick (clear() is charged 768 extra cycles, 01-machine.md §2)
+  assert.ok(c.runtime.stats.cycles > 0 && c.runtime.stats.cycles < 2000)
   assert.ok(c.runtime.stats.peakCycles >= c.runtime.stats.cycles)
 })
 
