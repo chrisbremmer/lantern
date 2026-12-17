@@ -178,6 +178,8 @@ export function compare(ram, model) {
 }
 
 const RETURNS_A_VALUE = new Set(['point', 'tile', 'flag', 'print'])
+// 07-interfaces.md §2: the calls that set gpu.cost. Every other call must leave it alone.
+export const COSTED = new Set(['clear', 'line', 'rect', 'fill', 'ring', 'disc', 'sprite', 'tiles', 'print'])
 const SLOW_MS = 500
 
 /**
@@ -213,6 +215,7 @@ export function execute(steps) {
       continue
     }
     let got
+    const costBefore = gpu.cost
     const started = performance.now()
     try {
       got = gpu[step.name](...step.args)
@@ -223,6 +226,21 @@ export function execute(steps) {
     const want = model[step.name](...step.args)
     if (RETURNS_A_VALUE.has(step.name) && got !== want) {
       return { at, why: `  ${stepSource(step)} returned ${String(got)}, expected ${want}.` }
+    }
+    if (COSTED.has(step.name)) {
+      if (gpu.cost !== model.cost) {
+        return {
+          at,
+          why:
+            `  after ${stepSource(step)}: gpu.cost is ${String(gpu.cost)}, expected ${model.cost} extra cycles ` +
+            `(01-machine.md §2; the model counted ${model.pixels} distinct pixel(s) inside the clip rectangle).`,
+        }
+      }
+    } else if (gpu.cost !== costBefore) {
+      return {
+        at,
+        why: `  ${stepSource(step)} changed gpu.cost from ${String(costBefore)} to ${String(gpu.cost)}; only the costed drawing calls may (07-interfaces.md §2).`,
+      }
     }
     const difference = compare(ram, model)
     if (difference) return { at, why: `  after ${stepSource(step)}:\n${difference}` }

@@ -1,7 +1,11 @@
 // Reference model of the Lantern graphics hardware, written from docs/spec/02-graphics.md
-// and docs/spec/01-machine.md §1 only. It is deliberately slow and literal: every shape
-// is "for each position, does the spec say this pixel is drawn?", and every pixel goes
-// through one `put` that is the pipeline of 02-graphics.md §1, step by step.
+// and docs/spec/01-machine.md §1 and §2 only. It is deliberately slow and literal: every
+// shape is "for each position, does the spec say this pixel is drawn?", and every pixel
+// goes through one `put` that is the pipeline of 02-graphics.md §1, step by step.
+//
+// Extra cycles (01-machine.md §2, 07-interfaces.md §2 `gpu.cost`) are counted, never
+// calculated: `put` notes every distinct pixel that reaches the clip rectangle, and the
+// sprite and tile costs ask of each cell's 64 pixels in turn whether one is inside it.
 //
 // It never looks at src/machine/gpu.js. The black-box tests in this directory compare
 // the real Gpu against it.
@@ -59,6 +63,14 @@ export class Model {
     this.mem = new Uint8Array(0x10000)
     /** The screen as a plain array: one colour (0–15) per pixel, row by row. */
     this.screen = new Uint8Array(SCREEN_W * SCREEN_H)
+    /**
+     * 07-interfaces.md §2: "extra cycles of the most recent clear / line / rect / fill /
+     * ring / disc / sprite / tiles / print call". Other calls leave it alone.
+     */
+    this.cost = 0
+    // Which screen pixels the call in progress has reached (see beginShape).
+    this.reached = new Uint8Array(SCREEN_W * SCREEN_H)
+    this.pixels = 0
     this.reset()
   }
 
@@ -101,14 +113,47 @@ export class Model {
 
   // ---- the pixel pipeline (02-graphics.md §1) ----
 
-  /** Draw one pixel at logical (x, y) with colour c: camera, clip, remap. */
-  put(x, y, c) {
+  /**
+   * Pipeline steps 1 and 2 for logical position (x, y): the index of the screen pixel
+   * it lands on, or −1 when the clip rectangle (or the screen) drops it.
+   *
+   * 01-machine.md §2 counts pixels and cells "inside the clip rectangle". A pixel is a
+   * thing on the screen, so a CLIP register poked to reach past the screen's edge adds
+   * nothing: "inside" here is exactly "would be drawn".
+   */
+  landing(x, y) {
     const sx = x - this.camX
     const sy = y - this.camY
-    if (sx < this.clipX || sx >= this.clipX + this.clipW) return
-    if (sy < this.clipY || sy >= this.clipY + this.clipH) return
-    if (sx < 0 || sx >= SCREEN_W || sy < 0 || sy >= SCREEN_H) return
-    this.screen[sy * SCREEN_W + sx] = this.mem[REG.REMAP + (c & 15)] & 15
+    if (sx < this.clipX || sx >= this.clipX + this.clipW) return -1
+    if (sy < this.clipY || sy >= this.clipY + this.clipH) return -1
+    if (sx < 0 || sx >= SCREEN_W || sy < 0 || sy >= SCREEN_H) return -1
+    return sy * SCREEN_W + sx
+  }
+
+  /** Draw one pixel at logical (x, y) with colour c: camera, clip, remap. */
+  put(x, y, c) {
+    const at = this.landing(x, y)
+    if (at < 0) return
+    // "the distinct pixels the shape consists of ..., counted whether or not they change"
+    if (!this.reached[at]) {
+      this.reached[at] = 1
+      this.pixels++
+    }
+    this.screen[at] = this.mem[REG.REMAP + (c & 15)] & 15
+  }
+
+  /** Start counting the distinct pixels of one shape inside the clip rectangle. */
+  beginShape() {
+    this.reached.fill(0)
+    this.pixels = 0
+  }
+
+  /** Is any pixel of the 8 × 8 cell with its top-left at logical (x, y) inside the clip rectangle? */
+  cellShows(x, y) {
+    for (let j = 0; j < SPRITE_SIZE; j++) {
+      for (let i = 0; i < SPRITE_SIZE; i++) if (this.landing(x + i, y + j) >= 0) return true
+    }
+    return false
   }
 
   /**
@@ -128,6 +173,7 @@ export class Model {
 
   clear(c) {
     this.screen.fill(c & 15)
+    this.cost = 768
   }
 
   plot(x, y, c) {
@@ -152,6 +198,7 @@ export class Model {
     const dy = -Math.abs(y1 - y0)
     const sy = y0 < y1 ? 1 : -1
     let err = dx + dy
+    this.beginShape()
     for (;;) {
       this.put(x0, y0, c)
       if (x0 === x1 && y0 === y1) break
@@ -165,6 +212,7 @@ export class Model {
         y0 += sy
       }
     }
+    this.cost = this.pixels // line: p
   }
 
   fill(x, y, w, h, c) {
@@ -172,10 +220,13 @@ export class Model {
     y = clamp16(y)
     w = clamp16(w) // w and h are `coord` parameters too
     h = clamp16(h)
-    if (w <= 0 || h <= 0) return
-    this.eachVisible((px, py) => {
-      if (px >= x && px <= x + w - 1 && py >= y && py <= y + h - 1) this.put(px, py, c)
-    })
+    this.beginShape()
+    if (w > 0 && h > 0) {
+      this.eachVisible((px, py) => {
+        if (px >= x && px <= x + w - 1 && py >= y && py <= y + h - 1) this.put(px, py, c)
+      })
+    }
+    this.cost = Math.floor(this.pixels / 32) // fill: ⌊p / 32⌋
   }
 
   rect(x, y, w, h, c) {
@@ -183,32 +234,41 @@ export class Model {
     y = clamp16(y)
     w = clamp16(w)
     h = clamp16(h)
-    if (w <= 0 || h <= 0) return
-    this.eachVisible((px, py) => {
-      const inside = px >= x && px <= x + w - 1 && py >= y && py <= y + h - 1
-      const onEdge = px === x || px === x + w - 1 || py === y || py === y + h - 1
-      if (inside && onEdge) this.put(px, py, c)
-    })
+    this.beginShape()
+    if (w > 0 && h > 0) {
+      this.eachVisible((px, py) => {
+        const inside = px >= x && px <= x + w - 1 && py >= y && py <= y + h - 1
+        const onEdge = px === x || px === x + w - 1 || py === y || py === y + h - 1
+        if (inside && onEdge) this.put(px, py, c)
+      })
+    }
+    this.cost = this.pixels // rect: p
   }
 
   disc(x, y, r, c) {
     x = clamp16(x)
     y = clamp16(y)
     r = clamp16(r) // r is a `coord` parameter too
-    if (r < 0) return
-    this.eachVisible((px, py) => {
-      if (inDisc(px - x, py - y, r)) this.put(px, py, c)
-    })
+    this.beginShape()
+    if (r >= 0) {
+      this.eachVisible((px, py) => {
+        if (inDisc(px - x, py - y, r)) this.put(px, py, c)
+      })
+    }
+    this.cost = Math.floor(this.pixels / 32) // disc: ⌊p / 32⌋
   }
 
   ring(x, y, r, c) {
     x = clamp16(x)
     y = clamp16(y)
     r = clamp16(r)
-    if (r < 0) return
-    this.eachVisible((px, py) => {
-      if (onRing(px - x, py - y, r)) this.put(px, py, c)
-    })
+    this.beginShape()
+    if (r >= 0) {
+      this.eachVisible((px, py) => {
+        if (onRing(px - x, py - y, r)) this.put(px, py, c)
+      })
+    }
+    this.cost = this.pixels // ring: p
   }
 
   // ---- the same shapes as plain loops over the shape itself (small sizes only) ----
@@ -266,7 +326,23 @@ export class Model {
   }
 
   sprite(n, x, y, flip, w, h) {
-    this.spriteAt(n, clamp16(x), clamp16(y), flip, w, h)
+    x = clamp16(x)
+    y = clamp16(y)
+    this.spriteAt(n, x, y, flip, w, h)
+    // "32 for each sprite cell of the block that is on the sheet and at least partly
+    // inside the clip rectangle". Cell (i, j) of the block is sprite column (n % 16) + i,
+    // row (n >> 4) + j of the sheet; the flips move where it is drawn, not what it is.
+    let cells = 0
+    const column = (n & 255) % 16
+    const row = (n & 255) >> 4
+    for (let j = 0; j < h && row + j < SHEET_H / SPRITE_SIZE; j++) {
+      for (let i = 0; i < w && column + i < SHEET_W / SPRITE_SIZE; i++) {
+        const di = flip & 1 ? w - 1 - i : i
+        const dj = flip & 2 ? h - 1 - j : j
+        if (this.cellShows(x + SPRITE_SIZE * di, y + SPRITE_SIZE * dj)) cells++
+      }
+    }
+    this.cost = 32 * cells
   }
 
   /** sprite() after its position arguments have been clamped. */
@@ -313,6 +389,8 @@ export class Model {
   tiles(mx, my, x, y, w, h, mask) {
     x = clamp16(x)
     y = clamp16(y)
+    let cells = 0
+    this.cost = 0
     // Cells outside the map are skipped, so visit the map's cells and keep the ones
     // that belong to the requested w × h region.
     for (let cellY = 0; cellY < MAP_H; cellY++) {
@@ -320,6 +398,9 @@ export class Model {
         const col = cellX - mx
         const row = cellY - my
         if (col < 0 || col >= w || row < 0 || row >= h) continue
+        // "32 for each map cell of the request that is on the map and at least partly
+        // inside the clip rectangle, whether or not it is drawn"
+        if (this.cellShows(x + SPRITE_SIZE * col, y + SPRITE_SIZE * row)) this.cost = 32 * ++cells
         const t = this.mem[MEM.MAP + cellY * MAP_W + cellX]
         if (t === 0) continue
         if (mask !== 0 && (this.mem[MEM.FLAGS + t] & mask) === 0) continue
@@ -339,6 +420,7 @@ export class Model {
     y = clamp16(y)
     let penX = x
     let penY = y
+    this.cost = 16 * text.length // "16 for each character of the text (spaces and newlines included)"
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i)
       if (code === 10) {
