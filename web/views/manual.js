@@ -301,6 +301,8 @@ export function mount(el, ctx) {
     if (keepScroll) {
       main.scrollTop = top
       holdReadingBlock()
+      // The outline was drawn afresh: mark the section being read again.
+      markCurrentSection()
     }
   }
 

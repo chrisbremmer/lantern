@@ -283,7 +283,8 @@ You have used most of what Lantern has. Some things to try, easiest first:
 - Give each firefly its own speed: add a field to `Fly`, set it in `place`, and use it
   where `t` is increased.
 - Add something to avoid: a moth that takes a point if it touches the jar.
-- Draw a meadow on the **Map** tab and show it with `tiles()`.
+- Draw a meadow on the **Map** tab and show it with `tiles()`. The new cart left a
+  room on the map, built from tile 2, which is now your firefly: paint over it first.
 - Make fireflies drift away from the jar when it comes close: `atan2()` tells you the
   direction.
 

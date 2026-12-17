@@ -102,6 +102,8 @@ export default async (page, args = []) => {
       await page.wait(400) // past the re-render of the headings
       const now = await at()
       check(Math.abs(now - was) <= 4, `at ${w} × ${h} step 6 moved from ${was} to ${now} px below the top of the column`)
+      const current = await page.eval(() => document.querySelector('.manual-outline__link.is-current')?.textContent ?? null)
+      check(w < 1000 || current === '6. A whole swarm', `at ${w} × ${h} the outline marks the section being read (${current})`)
     }
     await page.screenshot(`${OUT}/${tag}-r-after-resize.png`)
   }

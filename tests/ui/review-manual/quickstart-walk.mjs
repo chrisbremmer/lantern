@@ -49,6 +49,8 @@ async function tryExample(page, title) {
 }
 
 async function clickRun(page) {
+  // A dialog that was just answered fades out over the page first.
+  await page.waitFor(`!document.querySelector('.lt-backdrop')`, 5000)
   await page.eval(() => {
     const run = [...document.querySelectorAll('#view button')].find((b) => b.textContent.trim() === 'Run')
     run.id = 'review-run'

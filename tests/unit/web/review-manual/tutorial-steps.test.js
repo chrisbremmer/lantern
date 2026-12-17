@@ -72,3 +72,10 @@ test('the jar and firefly listings are the sprites of the step carts', () => {
   assert.deepEqual(jar, spriteRows(step4, 1))
   assert.deepEqual(fly, spriteRows(step4, 2))
 })
+
+test('"Make it yours": the tutorial warns that the new cart\'s map is built from tile 2, the firefly', () => {
+  const starter = parseCart(newCartText()).cart
+  // If the starter's map stops using tile 2, this warning can go.
+  assert.ok(starter.map.includes(2), 'the new cart\'s map uses tile 2')
+  assert.match(tutorial, /built from tile 2, which is now your firefly/)
+})
