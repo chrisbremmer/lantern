@@ -15,6 +15,12 @@ const MAX_TOASTS = 4
 /** @type {HTMLElement | null} */
 let toastHost = null
 
+/**
+ * The toasts on screen, by kind and text, so that the same message twice is shown once.
+ * @type {Map<string, { el: HTMLElement, again(action: any, life: number): void, dismiss(): void }>}
+ */
+const liveToasts = new Map()
+
 function ensureToastHost() {
   if (!toastHost) toastHost = h('div.lt-toasts', { role: 'region', 'aria-label': 'Notifications' })
   if (toastHost.parentNode !== document.body) document.body.appendChild(toastHost)
@@ -22,7 +28,10 @@ function ensureToastHost() {
 }
 
 /**
- * A short message that goes away by itself.
+ * A short message that goes away by itself. Toasts sit in a bottom corner where they
+ * cover no controls (components.css). The same message again, while it is still on
+ * screen, does not stack: the one toast moves to the front, counts "×2" and starts its
+ * time again.
  *
  *   toast('Copied to clipboard', 'ok')
  *   toast('Could not read that file', 'error')
@@ -37,20 +46,35 @@ function ensureToastHost() {
 export function toast(message, kind = 'info', { duration, action } = {}) {
   const host = ensureToastHost()
   const type = kind in TOAST_ICONS ? kind : 'info'
+  const life = duration ?? (type === 'error' ? 6000 : 3200)
+  const key = `${type}\u0000${message}\u0000${action?.label ?? ''}`
+
+  const same = liveToasts.get(key)
+  if (same && same.el.isConnected) {
+    same.again(action, life)
+    return { el: same.el, dismiss: same.dismiss }
+  }
+
   let timer = 0
   let gone = false
+  let count = 1
+  let lifeNow = life
+  let onAction = action?.onClick
   const dismiss = () => {
     if (gone) return
     gone = true
     clearTimeout(timer)
+    if (liveToasts.get(key)?.el === el) liveToasts.delete(key)
     el.classList.add('is-leaving')
     setTimeout(() => el.remove(), 160)
   }
+  const counter = h('span.lt-toast__count', { hidden: true, 'aria-hidden': 'true' })
   const el = h(
     'div',
     { class: ['lt-toast', `lt-toast--${type}`], role: type === 'error' ? 'alert' : 'status', dataset: { kind: type } },
     makeIcon(TOAST_ICONS[type]),
     h('span.lt-toast__text', null, message),
+    counter,
     action &&
       button({
         label: action.label,
@@ -59,19 +83,37 @@ export function toast(message, kind = 'info', { duration, action } = {}) {
         class: 'lt-toast__action',
         onClick: () => {
           dismiss()
-          action.onClick()
+          onAction?.()
         },
       }),
     h('button.lt-toast__close', { type: 'button', 'aria-label': 'Dismiss', onClick: dismiss }, makeIcon('close', { scale: 1 }))
   )
-  host.appendChild(el)
-  while (host.children.length > MAX_TOASTS) host.firstElementChild?.remove()
 
-  const life = duration ?? (type === 'error' ? 6000 : 3200)
   const arm = () => {
     clearTimeout(timer)
-    if (life > 0) timer = setTimeout(dismiss, life)
+    if (lifeNow > 0) timer = setTimeout(dismiss, lifeNow)
   }
+  const again = (nextAction, nextLife) => {
+    count++
+    counter.textContent = `×${count}`
+    counter.hidden = false
+    el.dataset.count = String(count)
+    if (nextAction) onAction = nextAction.onClick
+    lifeNow = nextLife
+    // To the front (the newest toast is the last one), and a fresh life.
+    if (el !== host.lastElementChild) host.appendChild(el)
+    el.classList.remove('is-again')
+    void el.offsetWidth
+    el.classList.add('is-again')
+    arm()
+  }
+
+  host.appendChild(el)
+  liveToasts.set(key, { el, again, dismiss })
+  const live = [...host.children].filter((child) => !child.classList.contains('is-leaving'))
+  for (const old of live.slice(0, Math.max(0, live.length - MAX_TOASTS))) old.remove()
+  for (const [k, record] of liveToasts) if (!record.el.isConnected) liveToasts.delete(k)
+
   el.addEventListener('pointerenter', () => clearTimeout(timer))
   el.addEventListener('pointerleave', arm)
   arm()

@@ -1423,19 +1423,63 @@
 
 /* ── Toasts ────────────────────────────────────────────────────────────── */
 
+/*
+ * Toasts sit where they cover no controls (checked by tests/ui/shell/toasts.mjs at
+ * 1280x800, 900x700 and a 390x844 phone): bottom-right on a wide screen, which in the
+ * studio is the bottom of the preview pane, under its meters' labels, never its Run bar
+ * or a tool's toolbar; in the player, bottom-left on the deck, over the game's title;
+ * on a phone, along the bottom edge below the touch pad. The newest toast is the last.
+ */
 .lt-toasts {
   position: fixed;
   z-index: var(--z-toast);
-  top: calc(var(--bar-h) + var(--sp-3));
-  left: 50%;
+  right: var(--sp-3);
+  bottom: var(--sp-3);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--sp-2);
   width: max-content;
-  max-width: calc(100vw - var(--sp-4));
-  transform: translateX(-50%);
+  max-width: min(400px, calc(100vw - 2 * var(--sp-3)));
   pointer-events: none;
+}
+
+/* The studio's preview pane is about a third of the window below 1240 px. */
+@media (max-width: 1239px) {
+  .lt-toasts {
+    max-width: min(320px, calc(100vw - 2 * var(--sp-3)));
+  }
+}
+
+/* The player keeps its controls on the right of the deck: toasts go on the left, over
+   the title, one at a time (the others wait underneath until it goes). */
+#app[data-view='play'] ~ .lt-toasts {
+  right: auto;
+  bottom: 5px;
+  left: var(--sp-3);
+  align-items: flex-start;
+  max-width: min(380px, calc(100vw - 2 * var(--sp-3)));
+}
+
+#app[data-view='play'] ~ .lt-toasts > .lt-toast:not(:last-child) {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .lt-toasts,
+  #app[data-view='play'] ~ .lt-toasts {
+    right: var(--sp-2);
+    bottom: var(--sp-2);
+    left: var(--sp-2);
+    align-items: stretch;
+    width: auto;
+    max-width: none;
+  }
+
+  /* One at a time on a phone: there is room for one below the touch pad. */
+  .lt-toasts > .lt-toast:not(:last-child) {
+    display: none;
+  }
 }
 
 .lt-toast {
@@ -1481,6 +1525,27 @@
   overflow-wrap: anywhere;
 }
 
+.lt-toast__count {
+  flex: none;
+  padding: 0 var(--sp-1);
+  border: var(--border) solid var(--line-hover);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-toast.is-again {
+  animation: lt-toast-again var(--t-slow) var(--ease-step) both;
+}
+
+@keyframes lt-toast-again {
+  from {
+    transform: translateX(-6px);
+  }
+  to {
+    transform: none;
+  }
+}
+
 .lt-toast__close {
   display: grid;
   flex: none;
@@ -1503,7 +1568,7 @@
 
 @keyframes lt-toast-in {
   from {
-    transform: translateY(-12px);
+    transform: translateY(12px);
     opacity: 0;
   }
   to {
@@ -1802,6 +1867,7 @@
   }
 
   .lt-toast,
+  .lt-toast.is-again,
   .lt-dialog,
   .lt-backdrop {
     animation: none;
