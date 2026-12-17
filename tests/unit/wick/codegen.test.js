@@ -651,6 +651,29 @@ test('E_LIMIT: at most 255 local slots per function', () => {
   assert.deepEqual(body(`${lets(255)}\ntrace(v0 + v254)`), ['254'])
 })
 
+test('code of exactly 65,536 bytes is accepted and runs; one byte more is E_LIMIT', () => {
+  // 04-wick.md §7: "Code larger than 65,536 bytes or data larger than 32,768 bytes is `E_LIMIT`."
+  // ENTER (2) + 7280 × `n += 1` (9) + `n = n` (6) + `trace(n)` (6) + PUSH8 0, RET (3) = 65537;
+  // with `trace(1)` (5) instead of `trace(n)` it is exactly 65536.
+  const many = Array.from({ length: 7280 }, () => 'n += 1').join('\n')
+  const exact = `var n = 0\nfn init() {\n${many}\nn = n\ntrace(1)\n}`
+  const r = good(exact)
+  assert.equal(r.code.length, 65536)
+  const m = run(exact)
+  assert.equal(m.fault, null)
+  assert.deepEqual(m.traceLog, ['1'])
+  assert.equal(new DataView(m.ram.buffer).getInt32(0x8000, true), 7280)
+  const over = rejects(`var n = 0\nfn init() {\n${many}\nn = n\ntrace(n)\n}`, 'E_LIMIT')
+  assert.match(over.message, /65536/)
+})
+
+test('one function with too many parameters gets one E_LIMIT', () => {
+  const params = (k) => Array.from({ length: k }, (_, i) => `p${i}: int`).join(', ')
+  good(`fn f(${params(255)}) { }`)
+  const r = compile(`fn f(${params(256)}) { let x = 1\n trace(x) }`)
+  assert.deepEqual(r.errors.map((e) => `${e.code}@${e.line}:${e.col}`), ['E_LIMIT@1:4'])
+})
+
 test('E_LIMIT: code larger than 65,536 bytes', () => {
   const line = 'x = x * 3 + 1\n' // 13 bytes of code
   const fn = (name, n) => `fn ${name}() {\n${line.repeat(n)}}\n`

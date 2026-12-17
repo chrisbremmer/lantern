@@ -218,6 +218,11 @@ test('aggregates cannot be used as values, assigned, passed or returned whole', 
   refuses('one = 1', 'E_LVALUE')
   refuses('ps[0] = ps[1]', 'E_LVALUE')
   refuses('if one { }')
+  // copying a whole struct or array is one mistake and gets one diagnostic, at the target
+  assert.deepEqual(codes(inFn('one = ps[1]')).map((c) => c.split('@')[0]), ['E_LVALUE'])
+  assert.deepEqual(codes(inFn('ints = ints')).map((c) => c.split('@')[0]), ['E_LVALUE'])
+  // …but an unrelated mistake on the right side is still reported
+  assert.deepEqual(codes(inFn('one = ps[nope]')).map((c) => c.split('@')[0]), ['E_LVALUE', 'E_UNDEFINED'])
 })
 
 test('index: needs an array and an int index', () => {
@@ -685,6 +690,24 @@ test('constant type errors', () => {
 
 test('string constants hold the address of their text', () => {
   assert.deepEqual(out('const TITLE = "MOTH"\nconst SUB: str = "two"\nvar t = TITLE\nfn init() { trace(TITLE)\n trace(SUB)\n trace(t)\n trace(TITLE == t) }'), ['MOTH', 'two', 'MOTH', '1'])
+})
+
+test('comparing two constant strings is a constant expression', () => {
+  // 04-wick.md §3: "A string literal is a constant expression of type `str`"; §5: `==` on
+  // two strs "compares addresses". Equal literals share an address, so the result is known.
+  const src = `const A = "moth"
+const SAME = A == "moth"
+const OTHER = A == "Moth"
+const DIFF = "a" != "b"
+var flags: bool[3] = [SAME, OTHER, DIFF]
+fn init() { trace(SAME)\n trace(OTHER)\n trace(DIFF)\n trace(flags[0])\n let s = "moth"\n trace(s == A) }`
+  assert.deepEqual(out(src), ['1', '0', '1', '1', '1'])
+  const consts = Object.fromEntries(good(src).debug.consts.map((c) => [c.name, `${c.type}:${c.value}`]))
+  assert.equal(consts.SAME, 'bool:1')
+  assert.equal(consts.OTHER, 'bool:0')
+  assert.equal(consts.DIFF, 'bool:1')
+  // ordering strings is still a type error, constant or not
+  rejects('const X = "a" < "b"', 'E_TYPE')
 })
 
 // --- global layout and initialisers ---------------------------------------

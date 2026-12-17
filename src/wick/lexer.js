@@ -58,6 +58,31 @@ function showChar(c) {
 }
 
 /**
+ * Raw value of a fix literal written as "digits.digits" (underscores already removed).
+ *
+ * 04-wick.md §1: "Raw value is `round(value × 65536)`. A value of 32768 or more is an
+ * `E_CONST` error." The rounding is done on the decimal digits themselves, not on a
+ * double, so a literal a hair below a rounding tie is not pushed over it; a tie rounds
+ * up. A value below 32768 whose raw value would round to 2^31 is the largest fix.
+ *
+ * @param {string} digits
+ * @returns {number} the raw value, or -1 if the literal is 32768 or more
+ */
+function fixLiteralRaw(digits) {
+  const dot = digits.indexOf('.')
+  const whole = digits.slice(0, dot).replace(/^0+(?=\d)/, '')
+  if (whole.length > 5 || Number(whole) >= 32768) return -1
+  // Rounding ties are multiples of 2^-17, which have at most 17 decimal places, so 30
+  // places and one more digit standing for "something non-zero follows" decide exactly.
+  let frac = digits.slice(dot + 1)
+  if (frac.length > 30) frac = frac.slice(0, 30) + (/[1-9]/.test(frac.slice(30)) ? '1' : '0')
+  const scale = 10n ** BigInt(frac.length)
+  const scaled = BigInt(whole + frac) * 65536n
+  const raw = (scaled * 2n + scale) / (scale * 2n)
+  return raw > 0x7fffffffn ? 0x7fffffff : Number(raw)
+}
+
+/**
  * Split Wick source into tokens.
  *
  * The result always ends with an `eof` token. Newlines that the language ignores are
@@ -246,19 +271,16 @@ export function lex(source) {
         continue
       }
       if (kind === 'fix') {
-        const value = Number(digits)
-        let rawFix = 0
-        if (!(value < 32768)) {
+        const rawFix = fixLiteralRaw(digits)
+        if (rawFix < 0) {
           error(
             'E_CONST',
             `the fix literal ${text} is too large; a fix holds values below 32768`,
             line,
             col
           )
-        } else {
-          rawFix = Math.min(Math.round(value * 65536), 0x7fffffff)
         }
-        push('fix', rawFix, line, col, { text })
+        push('fix', Math.max(rawFix, 0), line, col, { text })
       } else {
         const value = kind === 'dec' ? Number(digits) : parseInt(digits, kind === 'hex' ? 16 : 2)
         let v = 0

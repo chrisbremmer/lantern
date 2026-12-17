@@ -534,7 +534,8 @@ class Checker {
     this.nextSlot = 0
     this.maxSlot = 0
     this.loopDepth = 0
-    this.slotLimitReported = false
+    // too many parameters is reported with the signature; do not report the slots as well
+    this.slotLimitReported = (rec.params?.length ?? 0) > MAX_SLOTS
     for (const p of rec.params ?? []) {
       this.declareLocal(p.name, p.type, p, true)
     }
@@ -752,7 +753,9 @@ class Checker {
   assignStatement(node) {
     const target = this.target(node.target)
     node.target = target
-    let value = this.value(node.value)
+    // `a = b` with whole structs or arrays is one mistake, already reported at the
+    // target; the right side is still checked, but not flagged for being whole too.
+    let value = target.whole ? this.expr(node.value) : this.value(node.value)
     const stored = target.stype ?? target.type
     const want = valueType(stored)
     if (isError(want) || isAggregate(want)) {
@@ -844,6 +847,7 @@ class Checker {
       )
       node.type = ERROR
       node.stype = ERROR
+      node.whole = true
     }
     return node
   }
@@ -1214,6 +1218,12 @@ class Checker {
     if (typeof a === 'number' && typeof b === 'number') {
       const v = foldOp(node.opcode, a, b)
       if (v !== undefined) node.cv = v
+    } else if (a !== undefined && b !== undefined && typeof a === 'object' && typeof b === 'object') {
+      // 04-wick.md §3: "A string literal is a constant expression of type `str`", and §5:
+      // `==` on two strs "compares addresses". Equal literals share one address, so the
+      // comparison of two constant strings is known here.
+      if (node.opcode === 'EQ') node.cv = a.str === b.str ? 1 : 0
+      else if (node.opcode === 'NE') node.cv = a.str !== b.str ? 1 : 0
     }
     return node
   }

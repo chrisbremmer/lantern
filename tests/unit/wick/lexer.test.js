@@ -73,6 +73,27 @@ test('fix literals carry the raw 16.16 value, rounded to nearest', () => {
   assert.deepEqual(toks('32767.99999999'), ['fix:2147483647'])
 })
 
+test('fix literals are rounded from their decimal digits, not from a double', () => {
+  // 04-wick.md §1: "Raw value is `round(value × 65536)`."
+  // 0.00000762939453125 is exactly 0.5 / 65536: the tie rounds up, anything below it down,
+  // however close (as a double the second literal is indistinguishable from the tie).
+  assert.deepEqual(toks('0.00000762939453125'), ['fix:1'])
+  assert.deepEqual(toks('0.0000076293945312499999999999'), ['fix:0'])
+  assert.deepEqual(toks('0.00000762939453125000000000000000000000000001'), ['fix:1'])
+  assert.deepEqual(toks('0.0000076293945312500000000000000000000000000'), ['fix:1'])
+  assert.deepEqual(toks('1.00002288818359374999999999999999999999999999'), ['fix:65537'])
+  assert.deepEqual(toks('1.00002288818359375'), ['fix:65538'])
+  // long tails and leading zeros change nothing
+  assert.deepEqual(toks(`0.5${'0'.repeat(500)}`), ['fix:32768'])
+  assert.deepEqual(toks(`0.${'3'.repeat(500)}`), ['fix:21845'])
+  assert.deepEqual(toks('00032767.5'), [`fix:${32767.5 * 65536}`])
+  // "A value of 32768 or more is an `E_CONST` error."
+  assert.deepEqual(errorsOf('32767.9999999999999999999999999999999999'), [])
+  assert.deepEqual(errorsOf('32768.0'), ['E_CONST@1:1'])
+  assert.deepEqual(errorsOf('0032768.0'), ['E_CONST@1:1'])
+  assert.deepEqual(errorsOf(`${'9'.repeat(400)}.0`), ['E_CONST@1:1'])
+})
+
 test('a dot only makes a fix literal when digits follow it', () => {
   assert.deepEqual(toks('0..5'), ['int:0', 'op:..', 'int:5'])
   assert.deepEqual(toks('1.5..2'), ['fix:98304', 'op:..', 'int:2'])
