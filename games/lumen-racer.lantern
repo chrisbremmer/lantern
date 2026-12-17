@@ -1275,6 +1275,50 @@ fn build_bg() {
   }
 }
 
+// Each stage's sky has its own life: fireflies over the meadow, a shooting star now
+// and then over the moonlit hills, embers rising over Cinder Pass. Positions come
+// from hash(), not rnd(), so they never change the traffic.
+const N_MOTES = 14
+
+fn draw_motes(off: int) {
+  let f = frame()
+  if stage == 1 {
+    let p = f % 400
+    if p < 14 {
+      let h = hash(f / 400)
+      let x0 = 20 + h % 120
+      let y0 = 24 + (h >> 3) % 8
+      let len = min(p * 3, 24)
+      line(x0 + p * 4 - len, y0 + p - len / 4, x0 + p * 4, y0 + p, 4)
+      plot(x0 + p * 4, y0 + p, 5)
+    }
+    return
+  }
+  for i in 0..N_MOTES {
+    let h = hash(i * 31 + stage * 7)
+    if stage == 2 {
+      // embers: rise, sway, wrap
+      let rise = (f * (2 + h % 3) / 4 + h * 3) % 70
+      let x = (h + (h >> 2) % 50 + int(sin(fix(f + h * 5) / 120) * 6.0) - off / 3) & 255
+      let y = HOR + 10 - rise
+      if x < 192 {
+        let c = 8
+        if (f / 6 + i) % 5 == 0 { c = 7 }
+        plot(x, y, c)
+      }
+    } else {
+      // fireflies: drift and blink just above the horizon
+      let x = (h * 2 + int(sin(fix(f + h * 9) / 200) * 10.0) - off / 3) & 255
+      let y = HOR - 4 - (h >> 4) % 14 + int(sin(fix(f + h) / 90) * 2.0)
+      if x < 192 && (f / 4 + h) % 40 < 26 {
+        let c = 12
+        if (f / 4 + h) % 40 < 6 { c = 6 }
+        plot(x, y, c)
+      }
+    }
+  }
+}
+
 fn draw_bg() {
   clear(0)
   let off = int(bg_x)
@@ -1313,6 +1357,7 @@ fn draw_bg() {
     fill(c * 2, HOR - h, 2, h, 2)
   }
   fill(0, HOR, 192, 128 - HOR, g_b)
+  draw_motes(off)
 }
 
 // ---------------------------------------------------------------- big digits and HUD
@@ -1520,7 +1565,13 @@ fn stage_name(s: int) -> str {
 
 fn draw_count() {
   let n = 3 - state_t / 40
-  if n >= 1 { big_number(n, 96, 46, 3, 6, 1) }
+  if n >= 1 {
+    big_number(n, 95, 47, 3, 0, -1)
+    big_number(n, 97, 47, 3, 0, -1)
+    big_number(n, 96, 46, 3, 0, -1)
+    big_number(n, 96, 49, 3, 0, -1)
+    big_number(n, 96, 47, 3, 6, -1)
+  }
   // start lights: one more red each second, then green
   fill(70, 30, 52, 14, 1)
   for q in 0..3 {
@@ -1538,7 +1589,8 @@ fn draw_count() {
     print_cs(stage_name(stage), 86, 5, 1)
   }
   if stage == 0 && state_t > 60 && !held(BTN_A) && (state_t / 15) % 2 == 0 {
-    print_cs("HOLD A TO REV", 100, 6, 0)
+    print("HOLD A", 135, 107, 0)
+    print("HOLD A", 134, 106, 6)
   }
 }
 
