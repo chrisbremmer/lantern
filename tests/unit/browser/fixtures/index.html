@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture index</title>
+<style>body { margin: 0; background: #14121f; color: #f4e9d0; font: 32px system-ui, sans-serif; display: grid; place-items: center; height: 100vh; }</style>
+</head>
+<body>
+<main>route: <output id="route"></output></main>
+<script>
+  window.boots = (window.boots ?? 0) + 1;
+  window.routes = [];
+  const show = () => { const name = location.hash.slice(1) || 'home'; routes.push(name); document.getElementById('route').textContent = name; };
+  addEventListener('hashchange', show);
+  show();
+</script>
+</body>
+</html>

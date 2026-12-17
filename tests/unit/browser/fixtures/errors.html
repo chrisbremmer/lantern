@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Errors fixture</title></head>
+<body>
+<p id="status">This page logs an error and throws on load.</p>
+<script>
+  console.warn('just a warning');
+  console.error('deliberate console error');
+  setTimeout(() => { window.thrown = true; throw new RangeError('deliberate uncaught exception'); }, 0);
+</script>
+</body>
+</html>

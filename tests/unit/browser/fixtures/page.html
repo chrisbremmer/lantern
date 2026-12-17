@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser harness fixture</title>
+<link rel="stylesheet" href="./page.css">
+</head>
+<body>
+<h1 id="title">Harness fixture</h1>
+<p>Route: <output id="route">(none)</output> · module says <output id="module">…</output></p>
+
+<section>
+  <button id="btn" type="button">Press me</button>
+  <output id="count">0</output>
+  <button id="log" type="button">log</button>
+  <button id="fail" type="button">console.error</button>
+  <button id="throw" type="button">throw later</button>
+  <div id="covered-wrap"><button id="covered" type="button">covered</button><div id="cover"></div></div>
+</section>
+
+<section>
+  <input id="name" type="text" placeholder="name" autocomplete="off">
+  <textarea id="notes" rows="3" cols="30"></textarea>
+  <div id="plain">not focusable</div>
+</section>
+
+<section>
+  <canvas id="pad" width="300" height="160"></canvas>
+  <div id="touch">touch here</div>
+</section>
+
+<section id="track"><div id="runner"></div></section>
+<p>Held frames: <output id="held">0</output> · keys down: <output id="down"></output></p>
+
+<div id="spacer"></div>
+<button id="far" type="button">far away</button>
+
+<script type="module" src="./page.js"></script>
+</body>
+</html>
