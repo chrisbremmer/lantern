@@ -1284,9 +1284,9 @@ export class Machine {
           this._trace(this._readString(a0))
           return 0
         case 54: // len(s)
-          return this._stringLength(a0 & 0xffff)
+          return a0 === 0 ? 0 : this._stringLength(a0 & 0xffff)
         case 55: // char_at(s, i)
-          return (a0 & 0xffff) === 0 ? 0 : ram[(a0 + a1) & 0xffff]
+          return a0 === 0 ? 0 : ram[(a0 + a1) & 0xffff]
         case 56: // save(slot, v)
           if (a0 >= 0 && a0 < SAVE_SLOTS) this._write32(REG.SAVE + a0 * 4, a1)
           return 0
@@ -1321,17 +1321,20 @@ export class Machine {
     ram[(addr + 3) & 0xffff] = v >>> 24
   }
 
-  /** Bytes before the NUL of the string at `addr` (already wrapped); 0 for null. */
+  /** Bytes before the NUL of the string at `addr` (already wrapped to 16 bits). */
   _stringLength(addr) {
-    if (addr === 0) return 0
     const ram = this.ram
     let n = 0
     while (n < RAM_SIZE && ram[(addr + n) & 0xffff] !== 0) n++
     return n
   }
 
-  /** The NUL-terminated string at `addr` as a JS string, one character per byte. */
+  /**
+   * The NUL-terminated string at `addr` as a JS string, one character per byte.
+   * Null (the value 0) is the empty string; any other value wraps to 16 bits.
+   */
   _readString(addr) {
+    if (addr === 0) return ''
     addr &= 0xffff
     const n = this._stringLength(addr)
     if (n === 0) return ''

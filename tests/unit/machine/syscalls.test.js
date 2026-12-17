@@ -465,6 +465,28 @@ test('len and char_at', () => {
   assert.deepEqual(m.traceLog, ['7', '4', '0', '0', '7', String('l'.charCodeAt(0)), String('n'.charCodeAt(0)), '0', '200', String('a'.charCodeAt(0)), '0', '200'])
 })
 
+test('null is the value 0 only: 0x10000 is address 0 and is read as a string there', () => {
+  const m = runAsm(`
+    PUSH8 90
+    STG8 0x0000
+    PUSH8 0
+    SYS trace_str
+    DROP
+    PUSH32 0x10000
+    SYS trace_str
+    DROP
+    ${sysCall('len', 0)}
+    ${T}
+    ${sysCall('len', 0x10000)}
+    ${T}
+    ${sysCall('char_at', 0, 0)}
+    ${T}
+    ${sysCall('char_at', 0x10000, 0)}
+    ${T}
+    ${END}`)
+  assert.deepEqual(m.traceLog, ['', 'Z', '0', '1', '0', '90'])
+})
+
 test('len: a string that runs off the top of memory wraps; memory without a NUL stops at 65,536', () => {
   const { m } = bootAsm(`${sysCall('len', 0xfffe)}\n${T}${sysCall('len', 0x9000)}\n${T}${END}`)
   m.ram.fill(1)
