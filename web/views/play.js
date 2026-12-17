@@ -50,7 +50,7 @@ function isTouchFirst() {
 export function mount(el, ctx) {
   const { ui, app, workspace } = ctx
   const { h } = ui
-  const games = ctx.library ?? library
+  const games = library
   const touch = isTouchDevice()
   const size = touch ? 'lg' : 'md'
 
@@ -111,7 +111,6 @@ export function mount(el, ctx) {
   const shotButton = ui.iconButton({ icon: 'camera', label: 'Screenshot', size, onClick: (event) => screenshot(event) })
   const fullButton = ui.iconButton({ icon: 'fullscreen', label: 'Full screen', shortcut: 'f', pressed: false, size, onClick: (event) => act(event, toggleFullscreen) })
   const legendButton = ui.iconButton({ icon: 'keyboard', label: 'Controls', size, onClick: (event) => showLegend(event) })
-  const padButton = ui.iconButton({ icon: 'gamepad', label: 'On-screen pad', pressed: padShown, size, class: 'play-controls__pad', onClick: () => setPad(!padShown) })
   // Two spellings of one link: with its name where there is room, the icon alone on a phone.
   const studioButton = ui.button({ label: 'Open in studio', icon: 'studio', size, href: '#studio', class: 'play-controls__studio' })
   const studioIcon = ui.iconButton({ icon: 'studio', label: 'Open in studio', size, href: '#studio', class: 'play-controls__studio-icon' })
@@ -129,7 +128,6 @@ export function mount(el, ctx) {
     shotButton,
     fullButton,
     legendButton,
-    padButton,
     ui.separator(),
     studioButton,
     studioIcon
@@ -266,7 +264,6 @@ export function mount(el, ctx) {
   function setPad(next) {
     padShown = next
     root.dataset.pad = String(padShown)
-    ui.setPressed(padButton, padShown)
     if (!padShown) pad.release()
     savePrefs()
     screen.refit()
@@ -317,11 +314,13 @@ export function mount(el, ctx) {
       keycap('M'),
       ' mutes, ',
       keycap('F'),
-      ' fills the screen. The keys reach the game while the screen has the focus: click it, or Tab to it.',
-      touch ? ' On a touch screen the pad under the screen does the same.' : ''
+      ' fills the screen. The keys reach the game while the screen has the focus: click it, or Tab to it.'
     )
+    // Where there is a touch screen, the pad under the screen can be put away (a
+    // keyboard or a gamepad is plugged in) and brought back.
+    const padToggle = touch && h('div.play-legend__toggle', null, ui.toggle({ label: 'On-screen pad', checked: padShown, onChange: (on) => setPad(on) }).el)
     return whilePaused(event, () =>
-      ui.dialog({ title: 'Controls', icon: 'gamepad', size: 'md', body: [table, extras], actions: [{ label: 'Got it', kind: 'primary', value: null }] })
+      ui.dialog({ title: 'Controls', icon: 'gamepad', size: 'md', body: [table, extras, padToggle], actions: [{ label: 'Got it', kind: 'primary', value: null }] })
     )
   }
 
@@ -356,7 +355,7 @@ export function mount(el, ctx) {
         { role: 'status' },
         ui.pixelText('THE GAME HAS ENDED', { scale: 2, color: 'paper', label: 'The game has ended' }),
         h('p.play-card__text', null, 'The program switched itself off.'),
-        h('div.play-card__actions', null, ui.button({ label: 'Play again', icon: 'reset', kind: 'primary', onClick: (event) => act(event, reset) }))
+        h('div.play-card__actions', null, ui.button({ label: 'Play again', icon: 'reset', kind: 'primary', size, class: 'play-card__action', onClick: (event) => act(event, reset) }))
       ),
 
     fault: () => {
@@ -382,8 +381,8 @@ export function mount(el, ctx) {
         h(
           'div.play-card__actions',
           null,
-          ui.button({ label: 'Run again', icon: 'reset', onClick: (event) => act(event, reset) }),
-          ui.button({ label: 'Open in studio', icon: 'studio', kind: 'primary', href: studioHref() })
+          ui.button({ label: 'Run again', icon: 'reset', size, class: 'play-card__action', onClick: (event) => act(event, reset) }),
+          ui.button({ label: 'Open in studio', icon: 'studio', kind: 'primary', size, class: 'play-card__action', href: studioHref() })
         )
       )
     },
@@ -398,8 +397,8 @@ export function mount(el, ctx) {
         h(
           'div.play-card__actions',
           null,
-          problem.studio && ui.button({ label: 'Open in studio', icon: 'studio', kind: 'primary', href: problem.studio }),
-          ui.button({ label: 'Library', icon: 'library', href: '#library' })
+          problem.studio && ui.button({ label: 'Open in studio', icon: 'studio', kind: 'primary', size, class: 'play-card__action', href: problem.studio }),
+          ui.button({ label: 'Library', icon: 'library', size, class: 'play-card__action', href: '#library' })
         )
       ),
   }
@@ -418,10 +417,17 @@ export function mount(el, ctx) {
     resetButton.disabled = !(live || mode === 'fault' || mode === 'halted')
     shotButton.disabled = !(live || mode === 'fault' || mode === 'halted')
 
-    if (mode === 'fault') screen.setGlow(FAULT_GLOW)
-    else if (mode === 'ready' || mode === 'loading' || mode === 'error') screen.setGlow(null)
+    if (mode === 'fault') {
+      // setGlow eases towards a colour; off and on again makes the alarm immediate.
+      screen.setGlow(null)
+      screen.setGlow(FAULT_GLOW)
+    } else if (mode === 'ready' || mode === 'loading' || mode === 'error') {
+      screen.setGlow(null)
+    }
 
     if (!changed) return
+    // A game that is not running holds no buttons: nothing is still pressed when it resumes.
+    if (mode !== 'running') pad.release()
     const active = document.activeElement
     // The keyboard is "free" when it is on nothing in particular, on the screen, or on
     // the overlay that is about to go. Then it follows the action; a control the user

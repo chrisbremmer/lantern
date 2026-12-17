@@ -39,8 +39,10 @@ function matches(query) {
 export function mount(el, ctx) {
   const { ui, app, workspace } = ctx
   const { h } = ui
-  const games = ctx.library ?? library
+  const games = library
 
+  // Thumb-sized buttons where there is a touch screen.
+  const size = matches('(any-pointer: coarse)') ? 'lg' : 'md'
   const count = h('p.library-shelf__count', { role: 'status' }, 'Opening the shelf…')
   const shelf = h('ul.library-shelf', { role: 'list' })
   const notice = h('div.library-notice')
@@ -59,11 +61,11 @@ export function mount(el, ctx) {
       h(
         'nav.library-hero__links',
         { 'aria-label': 'Make and learn' },
-        ui.button({ label: 'Open the studio', icon: 'studio', href: '#studio' }),
-        ui.button({ label: 'Read the manual', icon: 'book', href: '#manual' })
+        ui.button({ label: 'Open the studio', icon: 'studio', size, href: '#studio' }),
+        ui.button({ label: 'Read the manual', icon: 'book', size, href: '#manual' })
       )
     ),
-    h('section.library-games', { 'aria-label': 'Games' }, h('div.library-shelf__head', null, ui.heading('Cartridges', { level: 2, scale: 2 }), count), shelf, notice)
+    h('section.library-games', { 'aria-label': 'Games' }, h('div.library-shelf__head', null, ui.heading('Cartridges', { level: 2, scale: 2 }), count), notice, shelf)
   )
   el.appendChild(root)
 
@@ -86,6 +88,7 @@ export function mount(el, ctx) {
 
   // ── the new-cart card ─────────────────────────────────────────────────────────
   const blank = newCartCard({
+    size,
     onNew: async () => {
       if (workspace.dirty) {
         const title = workspace.cart?.meta?.title || 'your cart'
@@ -216,7 +219,6 @@ export function mount(el, ctx) {
     previewLeft = PREVIEW_TICKS
     clock.reset()
     card.setPlaying(true)
-    card.previewed = true
     const frame = (time) => {
       previewFrame = 0
       const run = card.run
@@ -296,7 +298,7 @@ export function mount(el, ctx) {
     for (const card of cards) card.destroy()
     cardOf.clear()
     observer?.disconnect()
-    cards = entries.map((entry, index) => gameCard({ entry, index, onLit, onRetry: retry }))
+    cards = entries.map((entry, index) => gameCard({ entry, index, size, onLit, onRetry: retry }))
     ui.replaceChildren(shelf, cards.map((card) => card.el), blank.el)
     count.textContent = shelfCount(cards.length)
     layout = null
@@ -328,16 +330,16 @@ export function mount(el, ctx) {
     const message = error instanceof LibraryError || error instanceof Error ? error.message : String(error)
     cards = []
     ui.replaceChildren(shelf, blank.el)
-    count.textContent = 'The shelf could not be opened'
+    count.textContent = 'No games to show'
     layout = null
     applyLayout()
     ui.replaceChildren(
       notice,
       ui.emptyState({
         icon: 'warning',
-        title: 'The shelf is empty',
+        title: 'The shelf could not be opened',
         text: [message, ' You can still make a cart of your own.'],
-        actions: ui.button({ label: 'Try again', icon: 'reset', onClick: () => open() }),
+        actions: ui.button({ label: 'Try again', icon: 'reset', size, onClick: () => open() }),
         compact: true,
         class: 'library-notice__failure',
       })

@@ -61,10 +61,6 @@
   margin: var(--sp-5) 0 var(--sp-4);
 }
 
-.library-shelf__head > .lt-heading {
-  margin: 0;
-}
-
 .library-shelf__count {
   margin: 0;
   color: var(--text-dim);
@@ -327,7 +323,7 @@
 /* ── Notes under the shelf ─────────────────────────────────────────────── */
 
 .library-notice {
-  margin-top: var(--sp-5);
+  margin-bottom: var(--sp-5);
 }
 
 .library-notice:empty {

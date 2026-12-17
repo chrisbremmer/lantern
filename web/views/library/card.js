@@ -46,7 +46,6 @@ function connector() {
  * @property {boolean} visible           in or near the viewport
  * @property {object | null} run         the headless game behind the poster (a PosterRun), when one is kept
  * @property {number} readyTick          the tick the poster frame was taken at
- * @property {boolean} previewed         has played since it last became the lit card
  * @property {(layout: import('./shelf.js').ShelfLayout) => void} setLayout
  * @property {() => void} setLoading
  * @property {(run: object) => void} setReady      show the run's frame as the poster and keep the run
@@ -62,11 +61,12 @@ function connector() {
  * @param {object} o
  * @param {object} o.entry   a library index entry
  * @param {number} o.index
+ * @param {'md' | 'lg'} [o.size]  the size of the buttons: 'lg' where there is a touch screen
  * @param {(card: GameCard, lit: boolean, how: 'pointer' | 'focus') => void} o.onLit  the pointer or the focus came or went
  * @param {(card: GameCard) => void} o.onRetry
  * @returns {GameCard}
  */
-export function gameCard({ entry, index, onLit, onRetry }) {
+export function gameCard({ entry, index, size = 'md', onLit, onRetry }) {
   const titleId = ui.uid('cart-title')
   const playHref = `#play-${entry.slug}`
   const studioHref = `#studio-${entry.slug}`
@@ -109,18 +109,23 @@ export function gameCard({ entry, index, onLit, onRetry }) {
 
   const drawActions = () => {
     playButton = null
-    const studio = compact
-      ? ui.iconButton({ icon: 'studio', label: `Open ${entry.title} in the studio`, kind: 'default', href: studioHref, class: 'library-cart__studio' })
-      : ui.button({ label: 'Open in studio', icon: 'studio', href: studioHref, class: 'library-cart__studio' })
+    // Next to Play in a narrow cartridge there is only room for the icon.
+    const studio = compact && !broken
+      ? ui.iconButton({ icon: 'studio', label: `Open ${entry.title} in the studio`, kind: 'default', size, href: studioHref, class: 'library-cart__studio' })
+      : ui.button({ label: 'Open in studio', icon: 'studio', size, href: studioHref, class: 'library-cart__studio' })
     if (broken) {
       const open = broken.canOpen ? studio : null
-      const retry = broken.canRetry ? ui.button({ label: 'Try again', icon: 'reset', onClick: () => onRetry(card), class: 'library-cart__play' }) : null
+      const retry = broken.canRetry ? ui.button({ label: 'Try again', icon: 'reset', size, onClick: () => onRetry(card), class: 'library-cart__play' }) : null
+      if (open) {
+        open.classList.add('library-cart__play')
+        open.setAttribute('aria-label', `Open ${entry.title} in the studio`)
+      }
       ui.replaceChildren(actions, retry, open)
       return
     }
-    playButton = ui.button({ label: 'Play', icon: 'play', href: playHref, class: 'library-cart__play' })
+    playButton = ui.button({ label: 'Play', icon: 'play', size, href: playHref, class: 'library-cart__play' })
     playButton.setAttribute('aria-label', `Play ${entry.title}`)
-    if (!compact) studio.setAttribute('aria-label', `Open ${entry.title} in the studio`)
+    studio.setAttribute('aria-label', `Open ${entry.title} in the studio`)
     ui.replaceChildren(actions, playButton, studio)
     markPrimary()
   }
@@ -140,11 +145,11 @@ export function gameCard({ entry, index, onLit, onRetry }) {
     visible: false,
     run: null,
     readyTick: 0,
-    previewed: false,
 
     setLayout(layout) {
       canvas.setScale(layout.scale)
-      const nextCompact = layout.posterW < 280
+      // "Open in studio" in words needs room that thumb-sized buttons do not leave on a phone.
+      const nextCompact = layout.posterW < (size === 'lg' ? 400 : 280)
       if (layout.titleWrap !== wrap) {
         wrap = layout.titleWrap
         drawTitle()
@@ -188,7 +193,7 @@ export function gameCard({ entry, index, onLit, onRetry }) {
         status,
         ui.icon('error', { scale: 2 }),
         // Short enough for the smallest window: 16 characters of 12 px.
-        ui.pixelText(broken.heading, { scale: 2, color: 'ember', label: 'This cartridge is broken' })
+        ui.pixelText(broken.heading, { scale: 2, color: 'ember', label: `Broken cartridge: ${broken.heading.toLowerCase()}` })
       )
       note.hidden = false
       note.textContent = broken.text
@@ -243,10 +248,10 @@ export function gameCard({ entry, index, onLit, onRetry }) {
 
 /**
  * The blank cartridge at the end of the shelf.
- * @param {{ onNew: () => void }} o
+ * @param {{ onNew: () => void, size?: 'md' | 'lg' }} o
  * @returns {{ el: HTMLElement, setLayout(layout: import('./shelf.js').ShelfLayout): void }}
  */
-export function newCartCard({ onNew }) {
+export function newCartCard({ onNew, size = 'md' }) {
   const titleId = ui.uid('cart-title')
   const titleEl = h('h3.library-cart__title', { id: titleId, 'aria-label': 'New cart' }, ui.pixelText('New cart', { scale: 2, color: 'paper', decorative: true }))
   const windowEl = h(
@@ -272,7 +277,7 @@ export function newCartCard({ onNew }) {
           titleEl,
           h('p.library-cart__desc', null, 'Start from a small game that already runs: a lantern, a room, a tune. Change anything.')
         ),
-        h('div.library-cart__actions', null, ui.button({ label: 'New cart', icon: 'plus', onClick: onNew, class: 'library-cart__play' }))
+        h('div.library-cart__actions', null, ui.button({ label: 'New cart', icon: 'plus', size, onClick: onNew, class: 'library-cart__play' }))
       ),
       connector()
     )

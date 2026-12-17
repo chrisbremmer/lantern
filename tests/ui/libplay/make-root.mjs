@@ -48,7 +48,7 @@ const slugOf = (title) =>
 
 function usage(message) {
   if (message) console.error(`make-root: ${message}`)
-  console.error('usage: node tests/ui/libplay/make-root.mjs <dir under out/> [--count N] [--broken] [--empty] [--bad-index]')
+  console.error('usage: node tests/ui/libplay/make-root.mjs <dir under out/> [--count N] [--broken] [--empty] [--bad-index] [--no-index]')
   process.exit(2)
 }
 
@@ -76,7 +76,7 @@ const demo = fs.readFileSync(path.join(ROOT, 'games/hello-lantern.lantern'), 'ut
 function variant(i) {
   const [title, author, genre, desc] = NAMES[i]
   const sky = [1, 13, 9, 10, 2, 0, 14, 12][i % 8]
-  const poster = [34, 120, 0, 240, 75, 600][i % 6]
+  const poster = [34, 120, 2, 240, 75, 600][i % 6]
   let text = demo
     .replace(/^title: .*$/m, `title: ${title}`)
     .replace(/^author: .*$/m, author ? `author: ${author}` : 'author:')
@@ -121,4 +121,11 @@ for (const cart of carts) {
 if (flag('bad-index')) fs.writeFileSync(path.join(dir, 'games/index.json'), '{ this is not json')
 else if (!flag('no-index')) fs.writeFileSync(path.join(dir, 'games/index.json'), flag('empty') ? '[]\n' : formatIndex(entries))
 
-console.log(`make-root: ${path.relative(ROOT, dir)} has ${entries.length} game${entries.length === 1 ? '' : 's'}${flag('broken') ? ' (three of them broken)' : ''}`)
+const what = flag('bad-index')
+  ? 'an index that is not JSON'
+  : flag('no-index')
+    ? 'no index at all'
+    : flag('empty')
+      ? 'an empty shelf'
+      : `${entries.length} game${entries.length === 1 ? '' : 's'}${flag('broken') ? ' (three of them broken)' : ''}`
+console.log(`make-root: ${path.relative(ROOT, dir)} has ${what}`)

@@ -84,7 +84,9 @@ export function touchPad({ onChange }) {
   const onLost = (event) => {
     if (event.target === el) onUp(event)
   }
-  const stop = (event) => event.preventDefault()
+  const stop = (event) => {
+    if (event.cancelable) event.preventDefault()
+  }
 
   el.addEventListener('pointerdown', onDown)
   el.addEventListener('pointermove', onMove)
