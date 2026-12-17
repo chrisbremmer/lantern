@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Machine } from '../../src/machine/machine.js'
+import { FONT } from '../../src/machine/font.js'
 import { compile } from '../../src/wick/compile.js'
 import { disassemble } from '../../src/asm/assembler.js'
 import { buildCart } from '../../src/cart/build.js'
@@ -102,6 +103,56 @@ export function firstDifference(a, b, from, to) {
     if (a[i] !== b[i]) return `address 0x${i.toString(16)}: ${a[i]} versus ${b[i]}`
   }
   return null
+}
+
+// ---------------------------------------------------------------------------
+// What examples/hello.lantern must show, worked out from its text and the spec.
+
+const W = SCREEN_W
+const H = SCREEN_H
+
+/** The lantern sprite exactly as drawn in examples/hello.lantern ('.' is colour 0). */
+export const LANTERN = ['..6666..', '.6....6.', '.677776.', '67766776', '67766776', '.677776.', '.6....6.', '..6666..']
+
+/** Where draw() puts the sprite after `t` updates: 92 + sin(fix(t) / 120) * 8, floored. */
+export function lanternX(t) {
+  const turn = Math.trunc((t * 65536 * 65536) / (120 * 65536)) // DIVF(fix(t), fix(120))
+  const i = (turn >> 4) & 0xfff
+  const sine = Math.round(Math.sin((2 * Math.PI * i) / 4096) * 65536)
+  const x = 92 * 65536 + sine * 8 // MULF by 8.0 is exact
+  return x >> 16
+}
+
+/** The frame hello.lantern must show after `t` updates. */
+export function expectedFrame(t) {
+  const px = new Uint8Array(W * H).fill(1) // clear(1)
+  const sx = lanternX(t)
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const ch = LANTERN[r][c]
+      if (ch !== '.') px[(56 + r) * W + sx + c] = parseInt(ch, 16) // colour 0 is the key
+    }
+  }
+  const text = 'LANTERN'
+  for (let k = 0; k < text.length; k++) {
+    const g = text.charCodeAt(k) - 32
+    for (let r = 0; r < 8; r++) {
+      const bits = FONT[g * 8 + r]
+      for (let c = 0; c < 6; c++) {
+        if (bits & (32 >> c)) px[(100 + r) * W + 75 + k * 6 + c] = 6
+      }
+    }
+  }
+  return px
+}
+
+export function assertFrame(front, t, what) {
+  const want = expectedFrame(t)
+  for (let i = 0; i < want.length; i++) {
+    if (front[i] !== want[i]) {
+      assert.fail(`${what}: pixel (${i % W}, ${Math.floor(i / W)}) is ${front[i]}, expected ${want[i]}`)
+    }
+  }
 }
 
 export { REG, SCREEN_W, SCREEN_H }

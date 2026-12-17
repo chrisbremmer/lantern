@@ -4,6 +4,7 @@
 //   node scripts/bench.js            table for a person
 //   node scripts/bench.js --json     one JSON object on stdout
 //   node scripts/bench.js --ticks N  measured ticks per program (default 300)
+//   node scripts/bench.js --warmup N warm-up ticks before measuring (default 150)
 //
 // Two clocks are reported for every program:
 //   cpu ms/tick   processor time this process used, per tick (process.cpuUsage). This
@@ -126,12 +127,13 @@ fn init() {
 }
 
 function parseArgs(argv) {
-  const opts = { json: false, ticks: 300 }
+  const opts = { json: false, ticks: 300, warmup: 150 }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') opts.json = true
     else if (argv[i] === '--ticks') opts.ticks = Math.max(10, Number(argv[++i]) | 0)
+    else if (argv[i] === '--warmup') opts.warmup = Math.max(0, Number(argv[++i]) | 0)
     else {
-      console.error(`bench: unknown option ${argv[i]} (use --json, --ticks N)`)
+      console.error(`bench: unknown option ${argv[i]} (use --json, --ticks N, --warmup N)`)
       process.exit(2)
     }
   }
@@ -141,11 +143,12 @@ function parseArgs(argv) {
 /**
  * Time `ticks` ticks of a loaded machine.
  * @param {Machine} m
- * @param {number} ticks
+ * @param {{ ticks: number, warmup: number }} opts
  * @param {boolean} fullBudget every tick must execute exactly 500,000 instructions
  */
-function measure(m, ticks, fullBudget) {
-  for (let i = 0; i < 150; i++) m.tick(0, 0) // let the JIT settle
+function measure(m, opts, fullBudget) {
+  const { ticks } = opts
+  for (let i = 0; i < opts.warmup; i++) m.tick(0, 0) // let the JIT settle
   const samples = new Float64Array(ticks)
   const cyclesBefore = m.cpu.cycles
   const cpuBefore = process.cpuUsage()
@@ -189,10 +192,10 @@ function fromWick(source) {
 const opts = parseArgs(process.argv.slice(2))
 const rows = []
 for (const [name, text] of Object.entries(ASM_PROGRAMS)) {
-  rows.push({ program: name, ...measure(fromAsm(text), opts.ticks, true) })
+  rows.push({ program: name, ...measure(fromAsm(text), opts, true) })
 }
 for (const [name, source] of Object.entries(WICK_PROGRAMS)) {
-  rows.push({ program: name, ...measure(fromWick(source), opts.ticks, true) })
+  rows.push({ program: name, ...measure(fromWick(source), opts, true) })
 }
 
 // The counting loop again with a breakpoint armed somewhere it never reaches: the
@@ -200,7 +203,7 @@ for (const [name, source] of Object.entries(WICK_PROGRAMS)) {
 {
   const m = fromAsm(ASM_PROGRAMS['counting loop'])
   m.breakpoints.add(0xfff0)
-  rows.push({ program: 'counting loop, breakpoint armed', ...measure(m, opts.ticks, true) })
+  rows.push({ program: 'counting loop, breakpoint armed', ...measure(m, opts, true) })
 }
 
 // A real cart, which uses a small part of the budget and presents every tick.
@@ -210,7 +213,7 @@ for (const [name, source] of Object.entries(WICK_PROGRAMS)) {
   if (!built.ok) throw new Error('examples/hello.lantern does not build')
   const m = new Machine()
   m.load(built.rom)
-  rows.push({ program: 'examples/hello.lantern (whole frame)', ...measure(m, opts.ticks, false) })
+  rows.push({ program: 'examples/hello.lantern (whole frame)', ...measure(m, opts, false) })
 }
 
 const fullBudget = rows.filter((r) => r.cyclesPerTick === CYCLES_PER_TICK)
@@ -220,6 +223,7 @@ const summary = {
   node: process.version,
   platform: `${process.platform}/${process.arch}`,
   ticksPerProgram: opts.ticks,
+  warmupTicks: opts.warmup,
   typicalCpuMsPerTick: Number(typical.cpuMs.toFixed(3)),
   worstCpuMsPerTick: Number(worst.cpuMs.toFixed(3)),
   worstProgram: worst.program,
@@ -245,5 +249,5 @@ if (opts.json) {
     `full-budget tick: ${f(typical.cpuMs)} ms cpu for typical compiled code (counting loop), ` +
       `${f(worst.cpuMs)} ms cpu for the slowest program here (${worst.program})`
   )
-  console.log(`${summary.node} on ${summary.platform}, ${opts.ticks} ticks per program after 150 warm-up ticks`)
+  console.log(`${summary.node} on ${summary.platform}, ${opts.ticks} ticks per program after ${opts.warmup} warm-up ticks`)
 }
