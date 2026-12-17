@@ -25,6 +25,7 @@ import { profileCart, formatProfile } from '../host/profile.js'
 import { parseStrip, renderStrip } from '../host/strip.js'
 import { screenText, formatScreenText, screenDump } from '../host/screen.js'
 import { analyseSound, formatSound } from '../host/sound.js'
+import { verifyCart, formatVerify, VERIFY_TICKS } from '../host/verify.js'
 import { SCREEN_W, SCREEN_H, REG, SAVE_SLOTS } from '../spec/memory.js'
 
 const CYCLES_PER_TICK = 500000
@@ -43,6 +44,7 @@ Commands:
                                 watched variables, sound, a JSON summary
   profile <cart|rom> [options]  where the cycles go: per tick, per function, per line
   sound  <cart|rom> [options]   the sound data as text: envelopes, patterns, songs, warnings
+  verify <cart> [options]       check a game against the library bar (docs/games/brief.md)
   disasm <cart|rom>             list the bytecode beside the source
   sheet  <cart> -o <file.png>   draw the sprite sheet and tile map as a picture
   new    <name>                 write a starter cart, <name>.lantern
@@ -58,6 +60,7 @@ Examples:
   lantern run glow-worm.lantern --demo --strip 120:240:8 --out out/strip
   lantern run glow-worm.lantern --demo --ticks 600 --watch player.x,lives --watch-every 60
   lantern profile glow-worm.lantern --demo --ticks 1200
+  lantern verify games/glow-worm.lantern
 `
 
 const HELP = {
@@ -203,6 +206,27 @@ Options:
   --pattern N    only this pattern
   --json         print the analysis as JSON
 `,
+  verify: `Usage: lantern verify <cart> [options]
+
+Check a game against what docs/games/brief.md asks of a library cart, as
+tests/games/library.test.js does:
+
+- it builds with no warnings that matter (W_UNUSED is allowed);
+- its header has title, author, desc, genre, poster and demo; poster is a tick number;
+  demo is a valid input script that keeps playing for at least 600 ticks;
+- a run of 3,600 ticks (or up to the poster, if later) with the demo has no fault and
+  presents a frame on at least 99% of ticks;
+- the poster frame is not blank (two colours or more, 1% of pixels off the background);
+- a second run gives exactly the same frames.
+
+It also prints the average and peak cycle use, and a note when the busiest tick uses
+more than 80% of the budget.
+
+Options:
+  --ticks N     length of the run (default 3600)
+
+Exit code: 0 if the cart meets the bar, 1 if not.
+`,
   help: `Usage: lantern help [command]
 
 Show help for a command, or the list of commands.
@@ -236,6 +260,7 @@ const OPTIONS = {
   },
   profile: { ticks: 'value', keys: 'value', input: 'value', seed: 'value', demo: 'flag', top: 'value', json: 'flag' },
   sound: { song: 'value', pattern: 'value', json: 'flag' },
+  verify: { ticks: 'value' },
   disasm: {},
   sheet: { out: 'value', scale: 'value', 'no-map': 'flag' },
   new: { title: 'value', author: 'value', force: 'flag' },
@@ -312,6 +337,7 @@ const COMMANDS = {
   run: commandRun,
   profile: commandProfile,
   sound: commandSound,
+  verify: commandVerify,
   disasm: commandDisasm,
   sheet: commandSheet,
   new: commandNew,
@@ -877,6 +903,17 @@ function commandSound(args, io) {
   if (o.json) io.out(JSON.stringify(analysis) + '\n')
   else io.out(formatSound(analysis, { song, pattern }))
   return 0
+}
+
+function commandVerify(args, io) {
+  const file = onePositional(args, 'a cart file', 'lantern verify <cart>', 'verify')
+  const o = args.options
+  const ticks = o.ticks === undefined ? VERIFY_TICKS : wholeNumber('--ticks', o.ticks, 1, MAX_TICKS)
+  const bytes = readBytes(file, io)
+  if (isRomBytes(bytes)) throw new Failure(`"${file}" is a ROM; "verify" takes the .lantern cart`)
+  const result = verifyCart(cartText(file, bytes), { ticks })
+  io.out(formatVerify(file, result))
+  return result.ok ? 0 : 1
 }
 
 function commandDisasm(args, io) {

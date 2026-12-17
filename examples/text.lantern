@@ -4,7 +4,7 @@ author: Lantern examples
 desc: Laying out text and numbers with the built-in font, and big lettering for titles.
 genre: Example
 poster: 200
-demo: 0:- 120:A 122:- 300:A 302:-
+demo: 0:- 120:A 122:- 300:A 302:- 480:A 482:- 660:A 662:-
 
 == code ==
 // TEXT — words and numbers with the built-in font.

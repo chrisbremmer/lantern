@@ -4,7 +4,7 @@ author: Lantern examples
 desc: Sub-pixel movement with acceleration, friction and a speed limit.
 genre: Example
 poster: 220
-demo: 0:- 10:RIGHT 70:RIGHT+DOWN 100:- 140:LEFT 200:LEFT+UP 230:- 300:UP 330:- 360:RIGHT 380:LEFT 400:-
+demo: 0:- 10:RIGHT 70:RIGHT+DOWN 100:- 140:LEFT 200:LEFT+UP 230:- 300:UP 330:- 360:RIGHT 380:LEFT 400:- 450:DOWN+LEFT 490:- 520:RIGHT 600:RIGHT+UP 640:- 700:LEFT 730:-
 
 == code ==
 // MOTION — moving a sprite smoothly.

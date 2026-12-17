@@ -4,7 +4,7 @@ author: Lantern examples
 desc: Countdown timers, six easing curves side by side, and a freeze frame that sells an impact.
 genre: Example
 poster: 228
-demo: 0:- 200:A 202:- 330:A 332:- 345:A 347:- 500:A 502:-
+demo: 0:- 200:A 202:- 330:A 332:- 345:A 347:- 500:A 502:- 640:A 642:-
 
 == code ==
 // TIMERS — time in frames, easing, and the freeze frame.
