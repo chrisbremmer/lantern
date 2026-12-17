@@ -1,1 +1,651 @@
-/* Styles for the play view (web/views/play.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* The player (web/views/play.js): the screen and its glow, a strip of controls under
+ * it, and on touch devices the pad.
+ *
+ * .play is a column: the stage takes what is left, the deck and the pad take what they
+ * need. The screen inside the stage sizes itself (ui.screenFrame) to the largest whole
+ * number of device pixels per console pixel that fits.
+ */
+
+.play {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.play:fullscreen {
+  background-color: var(--bg);
+}
+
+.play:-webkit-full-screen {
+  background-color: var(--bg);
+}
+
+/* ── The stage ─────────────────────────────────────────────────────────── */
+
+/* The padding is the wall the screen's light falls on. */
+.play-stage {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-6);
+}
+
+/* Whatever lies over the picture: "Press to start", "Paused", the fault screen. */
+.play-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.play-overlay[data-kind='none'] {
+  display: none;
+}
+
+.play-overlay[data-kind='cover'] > * {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+/* The power-on flicker: two short flashes of the tube warming up. */
+.play-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--c-paper);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.play-flash.is-on {
+  animation: play-flicker 360ms steps(1, end) 1;
+}
+
+@keyframes play-flicker {
+  0% {
+    opacity: 0.55;
+  }
+  20% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.25;
+  }
+  60% {
+    opacity: 0;
+  }
+}
+
+.play-wait {
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+
+/* ── Press to start, paused ────────────────────────────────────────────── */
+
+.play-power,
+.play-paused {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-2);
+  border: 0;
+  background: var(--bg-well);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+
+.play-paused {
+  background: rgb(var(--night-rgb) / 0.78);
+}
+
+/* The words sit on a plate so that they read over any picture. */
+.play-paused__plate {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-well);
+}
+
+.play[data-small='true'] .play-paused__plate {
+  padding: var(--sp-2);
+}
+
+.play-power:focus-visible,
+.play-paused:focus-visible {
+  outline-offset: -6px;
+}
+
+.play-power__label {
+  display: block;
+  animation: play-blink 1400ms steps(1, end) infinite;
+}
+
+@keyframes play-blink {
+  0% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.35;
+  }
+}
+
+.play-power__lamp {
+  display: block;
+}
+
+.play-power__hint {
+  color: var(--text-dim);
+  line-height: var(--lh-tight);
+}
+
+/* A screen too small for all three keeps the words. */
+.play[data-small='true'] .play-power__lamp,
+.play[data-small='true'] .play-power__hint {
+  display: none;
+}
+
+/* ── Fault, error and "the game has ended": a card on the screen ───────── */
+
+/* On a small screen the card may be larger than the picture; it stays centred on it. */
+.play-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: min(100vw, 336px);
+  min-height: 100%;
+  max-height: calc(100% + var(--sp-7));
+  padding: var(--sp-4) max(var(--sp-4), (100% - 560px) / 2);
+  overflow: auto;
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-well);
+  color: var(--text-body);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  text-align: left;
+}
+
+.play-card > * {
+  flex: none;
+  margin: 0;
+}
+
+.play-fault,
+.play-error {
+  border-color: var(--danger-edge);
+}
+
+.play-fault__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--warn);
+}
+
+.play-card__text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.play-fault__where {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.play-fault__code {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  overflow-x: auto;
+  border-left: 4px solid var(--danger);
+  background: var(--bg-bench);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  white-space: pre;
+}
+
+.play-fault__ln {
+  flex: none;
+  color: var(--text-dim);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.play-fault__caret {
+  color: var(--warn);
+}
+
+.play-fault__message {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.play-error__list {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 4px solid var(--danger);
+  background: var(--bg-bench);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.play-error__list > li + li {
+  margin-top: var(--sp-1);
+}
+
+.play-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+}
+
+/* ── The deck ──────────────────────────────────────────────────────────── */
+
+.play-deck {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-5);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4);
+  border-top: var(--border) solid var(--line);
+  background: var(--bg-bench);
+}
+
+.play-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.play-title__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.play-title__by {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The keys, for someone who has just sat down. */
+.play-keys {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.play-keys__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.play-keys__name {
+  margin-right: var(--sp-1);
+}
+
+.play-keys__hint {
+  display: none;
+  color: var(--text);
+}
+
+/* Running, but the keys would go elsewhere: say how to get them back. */
+.play[data-state='running'][data-focus='false'] .play-keys__group {
+  display: none;
+}
+
+.play[data-state='running'][data-focus='false'] .play-keys__hint {
+  display: inline;
+}
+
+.play-controls {
+  justify-self: end;
+}
+
+.play-volume {
+  flex: none;
+  width: 88px;
+}
+
+.play-controls__studio-icon,
+.play[data-touch='false'] .play-controls__pad {
+  display: none;
+}
+
+@media (max-width: 1150px) {
+  .play-deck {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .play-keys {
+    display: none;
+  }
+}
+
+/* ── The on-screen pad ─────────────────────────────────────────────────── */
+
+.play-pad {
+  display: none;
+  flex: 1 0 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'dpad . buttons'
+    'start start start';
+  align-content: center;
+  align-items: center;
+  row-gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5) var(--sp-4);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.play[data-pad='true'] .play-pad {
+  display: grid;
+}
+
+/* With the pad out, the stage is as tall as the screen that fits the width, and the
+   pad has the rest. */
+.play[data-pad='true'] .play-stage {
+  flex: 0 1 calc(100vw / 1.5 + var(--sp-7));
+  min-height: 152px;
+  padding: var(--sp-5) 0;
+}
+
+.play-pad__dpad {
+  grid-area: dpad;
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-template-rows: repeat(3, 56px);
+}
+
+.play-pad__arm,
+.play-pad__hub {
+  display: grid;
+  place-items: center;
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-control);
+  color: var(--text-body);
+}
+
+.play-pad__arm[data-btn='UP'] {
+  grid-area: 1 / 2;
+  border-bottom: 0;
+}
+
+.play-pad__arm[data-btn='LEFT'] {
+  grid-area: 2 / 1;
+  border-right: 0;
+}
+
+.play-pad__arm[data-btn='RIGHT'] {
+  grid-area: 2 / 3;
+  border-left: 0;
+}
+
+.play-pad__arm[data-btn='DOWN'] {
+  grid-area: 3 / 2;
+  border-top: 0;
+  box-shadow: 0 4px 0 var(--bg-well);
+}
+
+.play-pad__arm[data-btn='LEFT'],
+.play-pad__arm[data-btn='RIGHT'] {
+  box-shadow: 0 4px 0 var(--bg-well);
+}
+
+.play-pad__hub {
+  grid-area: 2 / 2;
+  border: 0;
+}
+
+.play-pad__buttons {
+  grid-area: buttons;
+  display: grid;
+  grid-template-columns: repeat(2, 68px);
+  gap: var(--sp-3);
+}
+
+.play-pad__key {
+  display: grid;
+  place-items: center;
+  height: 68px;
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-control);
+  box-shadow: 0 4px 0 var(--bg-well);
+}
+
+/* A sits higher and further out, under the tip of the thumb. */
+.play-pad__key--a {
+  margin-bottom: 40px;
+}
+
+.play-pad__key--b {
+  margin-top: 40px;
+}
+
+.play-pad__start {
+  grid-area: start;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 32px;
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-control);
+  box-shadow: 0 3px 0 var(--bg-well);
+}
+
+.play-pad .is-held {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.play-pad__key.is-held,
+.play-pad__start.is-held {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+/* Pixel text is drawn in paper; on a held (yellow) key it has to be dark. */
+.play-pad .is-held > canvas {
+  filter: brightness(0.08);
+}
+
+/* ── Phones, upright ───────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .play-stage {
+    padding: var(--sp-5) 0;
+  }
+
+  .play-deck {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0;
+    padding: var(--sp-2) 0 0;
+    border-top: 0;
+    background: transparent;
+  }
+
+  .play-title {
+    justify-content: center;
+    max-width: 100%;
+    padding: 0 var(--sp-3);
+  }
+
+  .play-controls {
+    justify-self: center;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .play-controls > .lt-sep,
+  .play-volume,
+  .play-controls__studio {
+    display: none;
+  }
+
+  .play-controls__studio-icon {
+    display: inline-flex;
+  }
+}
+
+/* ── Phones, on their side: the pad moves to the two ends of the screen ── */
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .play[data-pad='true'] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .play[data-pad='true'] .play-stage {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 0;
+    padding: var(--sp-3) 0;
+  }
+
+  .play[data-pad='true'] .play-deck {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .play[data-pad='true'] .play-pad {
+    display: contents;
+  }
+
+  .play[data-pad='true'] .play-pad__dpad {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    margin-left: var(--sp-5);
+  }
+
+  .play[data-pad='true'] .play-pad__buttons {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+    margin-right: var(--sp-5);
+  }
+
+  .play[data-pad='true'] .play-pad__start {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: end;
+    margin-bottom: var(--sp-2);
+  }
+}
+
+/* ── The screenshot and controls dialogs ───────────────────────────────── */
+
+.play-shot__stage {
+  display: grid;
+  place-items: center;
+  height: 264px;
+  background: var(--bg-well);
+}
+
+.play-shot__status {
+  margin: var(--sp-3) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.play-legend {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+
+.play-legend th,
+.play-legend td {
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-bottom: var(--hair) solid var(--line-soft);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.play-legend thead th {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.play-legend tbody th {
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.play-legend td > .lt-kbd {
+  vertical-align: middle;
+}
+
+.play-legend__or {
+  margin: 0 var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.play-legend__pad {
+  color: var(--text-dim);
+}
+
+.play-legend__extras {
+  margin: var(--sp-4) 0 0;
+  color: var(--text-body);
+  line-height: 2;
+}
+
+.play-legend__extras > .lt-kbd {
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play-flash.is-on,
+  .play-power__label {
+    animation: none;
+  }
+}
