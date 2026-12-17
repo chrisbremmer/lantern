@@ -907,7 +907,12 @@ fn update_play() {
   // A: a tap lights the whole room for a look; held, it restarts (once per press)
   if !held(BTN_A) { a_wait = false }
   if pressed(BTN_A) && !a_wait {
-    if look_t < LOOK_TAP - 20 { play(SFX_LOOK) }
+    if look_t < LOOK_TAP - 20 {
+      play(SFX_LOOK)
+      // the flame flares: a puff of sparks from the wick
+      let h = 2 + int(9.0 * wax_shown / wax_max)
+      burst(int(vis_x) + 8, int(vis_y) + 12 - h - 6, 8, K_SPARK)
+    }
     look_t = LOOK_TAP
   }
   if held(BTN_A) && !a_wait {
