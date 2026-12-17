@@ -1193,6 +1193,7 @@ fn start_stage(s: int) {
   spin = 0
   reset_traffic()
   set_look(s)
+  music(s)                     // each stage has its own song
   time_left += cp_time[0] * 60
   next_cp = 0
   stage_frames = 0
@@ -1270,7 +1271,7 @@ fn update() {
 fn update_game() {
   if (state == PLAY || state == COUNT) && pressed(BTN_START) {
     paused = !paused
-    if paused { music(); silence() } else { music(0) }
+    if paused { music(); silence() } else { music(stage) }
   }
   if paused { return }          // the countdown and every timer stop while paused
   state_t += 1
@@ -1919,7 +1920,16 @@ fn draw_title() {
   fill(0, 94, 192, 34, 0)
   fill(0, 94, 192, 1, 2)
   print_c("REACH EVERY CHECKPOINT IN TIME", 98, 4)
-  print_c("A GAS   B BRAKE   <> STEER", 108, 3)
+  // the controls, and every few seconds the stage records to beat, once there are any
+  if best_t[0] > 0 && (state_t / 200) % 2 == 1 {
+    let x0 = print("RECORDS", 21, 108, 3)
+    for q in 0..3 {
+      x0 += 9
+      if best_t[q] > 0 { x0 = print_time(best_t[q], x0, 108, 6) } else { x0 = print("--.-", x0, 108, 2) }
+    }
+  } else {
+    print_c("A GAS   B BRAKE   <> STEER", 108, 3)
+  }
   let x = print("BEST ", 4, 119, 3)
   print(best, x, 119, 6)
   if best_stage >= 4 {
@@ -2530,6 +2540,242 @@ C-6 3 c
 C-6 3 c
 C-6 3 c
 C-6 3 c
+; ---- song 1, Moonlit Hills, D minor: Dm Bb C Am | Dm Bb Gm A
+; bass D
+# 15 speed=7
+D-3 1 c
+...
+D-4 1 c
+...
+D-3 1 c
+...
+D-4 1 c
+...
+D-3 1 c
+...
+D-4 1 c
+...
+D-3 1 c
+...
+D-4 1 c
+...
+; bass Bb
+# 16 speed=7
+A#2 1 c
+...
+A#3 1 c
+...
+A#2 1 c
+...
+A#3 1 c
+...
+A#2 1 c
+...
+A#3 1 c
+...
+A#2 1 c
+...
+A#3 1 c
+...
+; hills lead Dm
+# 17 speed=7
+A-4 0 9
+...
+...
+D-5 0 9
+...
+F-5 0 9
+...
+...
+E-5 0 9
+...
+D-5 0 9
+...
+C-5 0 9
+...
+D-5 0 9
+...
+; hills lead Bb
+# 18 speed=7
+F-5 0 9
+...
+...
+D-5 0 9
+...
+A#4 0 9
+...
+...
+C-5 0 9
+...
+D-5 0 9
+...
+F-5 0 9
+...
+...
+...
+; hills lead C
+# 19 speed=7
+E-5 0 9
+...
+...
+G-5 0 9
+...
+C-6 0 9
+...
+...
+G-5 0 9
+...
+E-5 0 9
+...
+D-5 0 9
+...
+C-5 0 9
+...
+; hills lead Am
+# 40 speed=7
+E-5 0 9
+...
+...
+...
+C-5 0 9
+...
+A-4 0 9
+...
+...
+...
+B-4 0 9
+...
+C-5 0 9
+...
+E-5 0 9
+...
+; hills lead Gm
+# 41 speed=7
+D-5 0 9
+...
+...
+A#4 0 9
+...
+G-4 0 9
+...
+...
+A#4 0 9
+...
+D-5 0 9
+...
+G-5 0 9
+...
+F-5 0 9
+...
+; hills lead A (turnaround)
+# 42 speed=7
+E-5 0 9
+...
+...
+C#5 0 9
+...
+A-4 0 9
+...
+...
+C#5 0 9
+...
+E-5 0 9
+...
+A-5 0 9
+...
+off
+...
+; ---- song 2, Cinder Pass, E minor, a running riff on the pluck: Em C D B
+; bass B
+# 43 speed=7
+B-2 1 c
+...
+B-3 1 c
+...
+B-2 1 c
+...
+B-3 1 c
+...
+B-2 1 c
+...
+B-3 1 c
+...
+B-2 1 c
+...
+B-3 1 c
+...
+; pass riff Em
+# 44 speed=7
+E-5 f b
+G-5 f b
+B-5 f b
+G-5 f b
+E-5 f b
+G-5 f b
+B-5 f b
+E-6 f b
+D-6 f b
+B-5 f b
+G-5 f b
+B-5 f b
+E-5 f b
+...
+F#5 f b
+G-5 f b
+; pass riff C
+# 45 speed=7
+E-5 f b
+G-5 f b
+C-6 f b
+G-5 f b
+E-5 f b
+G-5 f b
+C-6 f b
+E-6 f b
+D-6 f b
+C-6 f b
+G-5 f b
+C-6 f b
+E-5 f b
+...
+D-5 f b
+E-5 f b
+; pass riff D
+# 46 speed=7
+F#5 f b
+A-5 f b
+D-6 f b
+A-5 f b
+F#5 f b
+A-5 f b
+D-6 f b
+A-5 f b
+F#5 f b
+...
+E-5 f b
+...
+D-5 f b
+...
+F#5 f b
+...
+; pass riff B
+# 47 speed=7
+D#5 f b
+F#5 f b
+B-5 f b
+F#5 f b
+D#5 f b
+F#5 f b
+B-5 f b
+F#5 f b
+A-5 f b
+...
+F#5 f b
+...
+D#5 f b
+...
+B-4 f b
+...
 ; pass a car
 # 20 speed=2
 E-5 5 a
@@ -2634,5 +2880,25 @@ C-4 c 5
 05 09 13 --
 06 11 13 --
 07 12 14 --
+; song 1, Moonlit Hills
+17 15 13 --
+18 16 13 --
+19 10 13 --
+40 08 14 --
+17 15 13 --
+18 16 13 --
+41 11 13 --
+42 08 14 --
+; song 2, Cinder Pass (rows 5 and 6 drop the riff for a breath)
+44 12 13 --
+45 10 13 --
+46 15 13 --
+47 43 14 --
+-- 12 13 --
+-- 10 13 --
+46 15 13 --
+47 43 14 --
 == songs ==
 0: start=0 end=7 loop=0
+1: start=8 end=15 loop=8
+2: start=16 end=23 loop=16
