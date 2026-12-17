@@ -1,0 +1,2745 @@
+lantern cart v1
+title: Paper Boat
+author: Lantern Launch Team
+desc: Float a tea-light down a night river that never ends: dodge rocks and whirlpools, catch petals, and shield the flame from the wind.
+genre: Endless dodger
+poster: 2765
+demo: 0:- 45:A 46:- 76:RIGHT 78:- 79:RIGHT 81:- 82:RIGHT 83:- 94:RIGHT 99:- 109:RIGHT 112:- 118:RIGHT 120:- 123:RIGHT 124:- 125:RIGHT 126:- 133:RIGHT 134:- 137:RIGHT 138:- 139:RIGHT 141:- 150:RIGHT 152:- 154:RIGHT 155:- 156:RIGHT 157:- 158:RIGHT 165:- 178:LEFT 181:- 200:LEFT 207:- 254:LEFT 264:- 289:LEFT 312:- 335:LEFT 342:- 388:LEFT 394:- 405:LEFT 406:- 407:LEFT 409:- 480:RIGHT 483:- 484:RIGHT 487:- 500:RIGHT 505:- 519:RIGHT 521:- 522:RIGHT 525:- 538:RIGHT 542:- 730:LEFT 732:- 747:LEFT 755:- 842:LEFT 848:- 862:LEFT 867:- 878:LEFT 880:- 911:LEFT 912:- 915:LEFT 920:- 931:LEFT 935:- 940:LEFT 941:- 948:LEFT 950:- 1012:RIGHT 1016:- 1017:RIGHT 1018:- 1026:RIGHT 1030:- 1041:RIGHT 1075:- 1114:LEFT 1117:- 1137:LEFT+B 1155:B 1165:RIGHT+B 1181:B 1202:RIGHT+B 1204:RIGHT 1208:- 1219:RIGHT 1220:- 1235:RIGHT 1244:- 1264:RIGHT 1265:- 1267:RIGHT 1272:- 1324:RIGHT 1325:- 1326:RIGHT 1330:- 1331:RIGHT 1332:- 1369:RIGHT 1375:- 1377:RIGHT 1378:- 1390:RIGHT 1395:- 1468:LEFT 1471:- 1484:LEFT 1491:- 1499:LEFT 1507:- 1529:LEFT 1530:- 1531:LEFT 1535:- 1537:LEFT 1538:- 1584:RIGHT 1590:- 1601:RIGHT 1602:- 1603:RIGHT 1606:- 1611:RIGHT 1612:- 1617:RIGHT 1620:- 1623:RIGHT 1624:- 1625:RIGHT 1626:- 1632:RIGHT 1633:- 1637:RIGHT 1639:- 1710:LEFT 1714:- 1715:LEFT 1716:- 1717:LEFT 1718:- 1726:LEFT 1728:- 1729:LEFT 1730:- 1732:LEFT 1733:- 1737:LEFT 1738:- 1739:LEFT 1740:- 1744:LEFT 1745:- 1746:LEFT 1747:- 1749:LEFT 1750:- 1751:LEFT 1752:- 1758:LEFT 1761:- 1775:RIGHT 1783:- 1814:RIGHT 1833:- 1849:RIGHT 1854:- 1863:RIGHT 1868:- 1880:RIGHT 1888:- 1897:LEFT 1902:- 2011:LEFT 2017:- 2026:LEFT 2027:- 2028:LEFT 2030:- 2033:LEFT 2035:- 2041:LEFT 2042:- 2044:LEFT 2045:- 2046:LEFT 2047:- 2048:LEFT 2049:- 2052:LEFT 2053:- 2054:LEFT 2055:- 2061:LEFT 2062:- 2064:LEFT 2065:- 2066:LEFT 2069:- 2079:LEFT 2082:- 2085:LEFT 2086:- 2087:LEFT 2088:- 2092:LEFT 2094:- 2098:LEFT 2099:- 2100:LEFT 2101:- 2106:LEFT 2108:- 2115:LEFT 2153:- 2173:RIGHT 2181:- 2224:RIGHT 2233:- 2253:LEFT 2256:- 2277:RIGHT 2279:- 2281:RIGHT 2284:- 2336:RIGHT 2343:- 2415:RIGHT 2418:- 2419:RIGHT 2423:- 2434:RIGHT 2435:- 2437:RIGHT 2440:- 2441:RIGHT 2442:- 2450:RIGHT 2451:- 2452:RIGHT 2455:- 2460:RIGHT 2461:- 2464:RIGHT 2465:- 2466:RIGHT 2467:- 2469:RIGHT 2470:- 2471:RIGHT 2473:- 2478:RIGHT 2479:- 2483:RIGHT 2484:- 2485:RIGHT 2486:- 2489:RIGHT 2492:- 2497:RIGHT 2498:- 2513:LEFT 2517:- 2518:LEFT 2522:- 2536:LEFT 2541:- 2544:LEFT 2549:- 2635:LEFT 2644:- 2659:LEFT 2661:- 2662:LEFT 2663:- 2664:LEFT 2666:- 2672:LEFT 2673:- 2676:LEFT 2679:- 2682:LEFT 2683:- 2684:LEFT 2685:- 2690:LEFT 2691:- 2695:LEFT 2698:- 2699:LEFT 2700:- 2702:LEFT 2703:- 2712:LEFT 2716:- 2719:LEFT 2720:- 2765:RIGHT 2770:- 2771:RIGHT 2773:- 2783:RIGHT 2787:- 2792:RIGHT 2793:- 2797:RIGHT 2800:- 2804:RIGHT 2805:- 2809:RIGHT 2812:- 2816:RIGHT 2817:- 2821:RIGHT 2824:- 2835:RIGHT 2840:- 2842:RIGHT 2843:- 2857:LEFT 2858:- 2859:LEFT 2867:- 2883:LEFT 2884:- 2885:LEFT 2890:- 2901:LEFT 2933:- 2940:RIGHT 2948:- 2976:LEFT 2983:- 3002:LEFT 3006:- 3014:LEFT 3015:- 3017:LEFT 3018:- 3020:LEFT 3021:- 3026:LEFT 3027:- 3029:LEFT 3030:- 3031:LEFT 3032:- 3034:LEFT 3035:- 3092:B 3115:LEFT+B 3126:B 3138:LEFT+B 3144:B 3149:LEFT+B 3152:B 3156:LEFT+B 3159:B 3163:- 3179:RIGHT 3180:- 3181:RIGHT 3185:- 3233:RIGHT 3239:- 3247:RIGHT 3258:- 3279:RIGHT 3286:- 3300:RIGHT 3306:- 3333:LEFT 3341:- 3355:LEFT 3361:- 3373:LEFT 3377:- 3379:LEFT 3381:- 3390:LEFT 3394:- 3396:LEFT 3397:- 3409:LEFT 3411:- 3412:LEFT 3413:- 3416:LEFT 3421:- 3486:LEFT 3491:- 3499:LEFT 3504:- 3519:LEFT 3520:- 3522:LEFT 3524:- 3525:LEFT 3526:- 3543:RIGHT 3548:- 3557:RIGHT 3558:- 3560:RIGHT 3562:- 3563:RIGHT 3564:- 3573:RIGHT 3575:- 3576:RIGHT 3577:- 3579:RIGHT 3580:- 3587:RIGHT 3588:- 3590:RIGHT 3591:- 3593:RIGHT 3594:- 3596:RIGHT 3597:- 3602:RIGHT 3603:- 3604:RIGHT 3605:- 3607:RIGHT 3608:- 3631:RIGHT 3640:- 3655:RIGHT 3661:- 3672:RIGHT 3675:- 3676:RIGHT 3678:- 3679:RIGHT 3680:- 3688:RIGHT 3689:- 3690:RIGHT 3692:- 3694:RIGHT 3696:-
+
+== code ==
+// PAPER BOAT - a tea-light on a paper boat, down a night river that never ends.
+//
+// The river is kept as rows of 2 pixels in a ring (bank edges, island edges and a safe
+// path). Rows are generated ahead of the camera. The safe path is a slow random walk
+// inside the water, and the generator keeps rocks and whirlpools away from it, so the
+// river is always passable; petal trails follow it, so they show the way.
+// Everything that floats or grows (rocks, petals, whirlpools, reeds, trees) lives in a
+// pool in screen coordinates and moves down by the pixels scrolled each frame.
+// The light (0-1000) is the only life: rocks, banks and whirlpools splash it, gusts
+// blow at it unless B folds the sail over it, it burns down slowly, petals feed it.
+
+const TITLE = 0
+const PLAY = 1
+const DYING = 2
+const OVER = 3
+
+const SLOT_BEST = 0
+const SLOT_PETALS = 1
+
+const RING = 128
+const RMASK = 127
+const HUD_H = 10
+const BOAT_Y = 100
+const TITLE_BOAT_Y = 76
+const LIGHT_MAX = 1000
+const PX_PER_M = 16
+const SECTION_M = 200
+const LAST_SEC = 7
+const GEN_AHEAD = 24
+
+// sprites
+const SP_BOAT = 1
+const SP_BOAT_SHUT = 3
+const SP_FLAME = 5
+const SP_FLAME_LEAN = 7
+const SP_FLAME_SMALL = 8
+const SP_FLAME_TINY = 9
+const SP_PETAL = 10
+const SP_ICON_FLAME = 12
+const SP_ICON_PETAL = 13
+const SP_BTN_B = 14
+const SP_ROCK = 32
+const SP_FOAM = 38
+const SP_TREE = 64
+const SP_REED = 70
+const SP_LANTERN = 73
+const SP_TUFT = 96
+const SP_LILY = 100
+const SP_LOG = 102
+
+// sound effect patterns
+const P_DART = 24
+const P_PETAL = 25
+const P_HIT = 29
+const P_SCRAPE = 30
+const P_WARN = 31
+const P_GUST = 32
+const P_SPIN = 33
+const P_OUT = 34
+const P_MILE = 35
+const P_START = 36
+const P_SHELTER = 37
+const P_PAUSE = 38
+const P_REED = 39
+const P_RELIGHT = 40
+const P_LOW = 41
+const P_BEST = 42
+
+struct Rock { x: int, y: int, kind: int, alive: bool }
+struct Whirl { x: int, y: int, alive: bool }
+struct Petal { x: fix, y: int, ph: int, alive: bool }
+struct Reed { x: int, y: int, n: int, flip: int, sway: int, alive: bool }
+struct Deco { x: int, y: int, spr: int, w: int, h: int, flip: int, alive: bool }
+struct Part { x: fix, y: fix, vx: fix, vy: fix, grav: fix, life: int, col: int, kind: int }
+struct Rip { x: fix, y: fix, len: int, col: int }
+struct Streak { x: fix, y: fix, vx: fix, len: int, alive: bool }
+struct Log { x: fix, y: int, vx: fix, alive: bool }
+
+const MAX_ROCKS = 16
+const MAX_WHIRLS = 4
+const MAX_PETALS = 20
+const MAX_REEDS = 12
+const MAX_DECO = 56
+const MAX_PARTS = 72
+const MAX_RIPS = 30
+const MAX_STREAKS = 24
+const MAX_LOGS = 4
+const LOG_W = 24
+
+// the river's sections, one every 200 m; the last one repeats for ever
+var sec_name: str[8] = ["MILL STREAM", "WILLOW BEND", "STONE NARROWS", "WHIRLING POOLS",
+  "WINDY REACH", "THE LONG DARK", "MOON WATER", "NIGHT RIVER"]
+var sec_rock: int[8] = [44, 34, 21, 30, 26, 22, 20, 17]          // rows between rocks
+var sec_minh: int[8] = [40, 36, 25, 38, 32, 28, 40, 26]          // narrowest half-width
+var sec_maxh: int[8] = [64, 74, 46, 86, 74, 62, 90, 72]          // widest half-width
+var sec_whirl: int[8] = [0, 240, 0, 80, 200, 140, 100, 90]       // rows between whirlpools
+var sec_gust: int[8] = [1300, 1000, 1000, 900, 420, 700, 640, 520] // calm frames between gusts
+var sec_glen: int[8] = [56, 60, 60, 70, 90, 80, 90, 100]         // gust length in frames
+var sec_isl: int[8] = [0, 12, 0, 14, 12, 12, 24, 16]        // islands: chance per mille per row
+var sec_pair: int[8] = [0, 10, 45, 15, 20, 35, 40, 50]           // % chance of a second rock
+var sec_log: int[8] = [0, 0, 0, 170, 130, 120, 100, 80]          // rows between drifting logs
+
+// Night River palette: 0 deep water (transparent in sprites), 1 ink, 2-3 water,
+// 4 foam/paper shade, 5 paper, 6 candle, 7 flame, 8-9 petal, 10-12 banks, 13-14 stone, 15 mist
+var base_pal: int[48] = [16, 28, 56,   8, 10, 22,   26, 47, 85,   44, 74, 124,
+  154, 184, 220,   247, 241, 222,   255, 216, 102,   255, 148, 64,
+  243, 154, 184,   168, 80, 110,   15, 29, 24,   29, 53, 39,
+  63, 112, 72,   74, 78, 102,   134, 139, 168,   223, 232, 245]
+
+var state = TITLE
+var state_t = 0
+var paused = false
+var fade = 0.0
+var bright = 1.0
+var flash = 0
+var shake = 0
+var freeze = 0
+var flick = 0
+
+var best = 0
+var best_petals = 0
+var new_best = false
+var passed_best = false
+
+// world
+var cam_px = 0
+var cam_frac = 0.0
+var speed = 0.7
+var start_px = 0
+var bl: byte[RING]
+var br: byte[RING]
+var il: byte[RING]
+var ir: byte[RING]
+var pth: byte[RING]
+
+// generator
+var gen_row = 0
+var g_c = 96.0
+var g_w = 60.0
+var g_tc = 96.0
+var g_tw = 60.0
+var g_t = 0
+var g_p = 96.0
+var g_tp = 96.0
+var g_pt = 0
+var isl_t = 0
+var isl_len = 0
+var isl_max = 0.0
+var isl_side = 1
+var spawning = false
+var rock_cd = 0
+var whirl_cd = 0
+var petal_cd = 0
+var trail_n = 0
+var trail_gap = 0
+var reed_cd = 0
+var tree_cd = 0
+var tree_cd2 = 0
+var deco_cd = 0
+var lily_cd = 0
+var mile_px = 0          // world pixel row of the next lantern bridge
+var bridge_on = false
+var bridge_y = 0         // screen y of the bridge's top parapet
+var bridge_l = 0         // river edges under it, where its lanterns hang
+var bridge_r = 0
+
+// boat
+var bx = 96.0
+var by = 100.0
+var vx = 0.0
+var vy = 0.0
+var light = 1000
+var shelter = false
+var shelter_t = 0
+var dart_cd = 0
+var dart_t = 0
+var invuln = 0
+var reed_t = 0
+var spin_t = 0
+var scrape_cd = 0
+var wake_t = 0
+
+// run
+var dist_m = 0
+var petals = 0
+var chain = 0
+var chain_t = 0
+var section = 0
+var mile = 0
+var banner_t = 0
+var banner_kind = 0
+var banner_sec = 0
+var banner_m = 0
+var gust_state = 0
+var gust_t = 0
+var gust_dir = 1
+var gust_count = 0
+var burn_t = 0
+var low_t = 0
+var whirl_spin = 0.0
+var over_sec = 0
+
+var rocks: Rock[MAX_ROCKS]
+var whirls: Whirl[MAX_WHIRLS]
+var petal_pool: Petal[MAX_PETALS]
+var reeds: Reed[MAX_REEDS]
+var decos: Deco[MAX_DECO]
+var parts: Part[MAX_PARTS]
+var rips: Rip[MAX_RIPS]
+var streaks: Streak[MAX_STREAKS]
+var logs: Log[MAX_LOGS]
+var log_cd = 0
+var burn_acc = 0
+
+// title lettering
+const MAX_LIT = 300
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+
+// --- start-up ---------------------------------------------------------------
+
+fn init() {
+  best = load(SLOT_BEST)
+  best_petals = load(SLOT_PETALS)
+  capture_logo()
+  reset_river()
+  enter_title(false)
+}
+
+fn capture_logo() {
+  clear(0)
+  print("PAPER BOAT", 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..60 {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn reset_river() {
+  cam_px = 0
+  cam_frac = 0.0
+  gen_row = 0
+  g_c = 96.0
+  g_w = 62.0
+  g_tc = 96.0
+  g_tw = 62.0
+  g_t = 40
+  g_p = 96.0
+  g_tp = 96.0
+  g_pt = 30
+  isl_len = 0
+  spawning = false
+  while gen_row < 96 { gen_one() }
+  for i in 0..MAX_RIPS { new_ripple(i, true) }
+  bx = 96.0
+  by = fix(TITLE_BOAT_Y)
+}
+
+fn go(s: int) {
+  state = s
+  state_t = 0
+}
+
+fn enter_title(relight: bool) {
+  for i in 0..MAX_ROCKS { rocks[i].alive = false }
+  for i in 0..MAX_WHIRLS { whirls[i].alive = false }
+  for i in 0..MAX_PETALS { petal_pool[i].alive = false }
+  for i in 0..MAX_STREAKS { streaks[i].alive = false }
+  for i in 0..MAX_LOGS { logs[i].alive = false }
+  spawning = false
+  bridge_on = false
+  light = LIGHT_MAX
+  gust_state = 0
+  shelter = false
+  shelter_t = 0
+  paused = false
+  invuln = 0
+  speed = 0.7
+  fade = 0.0
+  music(0)
+  if relight { play(P_RELIGHT) }
+  go(TITLE)
+}
+
+fn start_game() {
+  srand(frame())
+  spawning = true
+  start_px = cam_px
+  mile_px = cam_px + SECTION_M * PX_PER_M
+  light = LIGHT_MAX
+  petals = 0
+  dist_m = 0
+  section = 0
+  mile = 0
+  chain = 0
+  chain_t = 0
+  new_best = false
+  passed_best = false
+  gust_state = 0
+  gust_t = 1000
+  gust_count = 0
+  rock_cd = 46
+  log_cd = 40
+  burn_acc = 0
+  whirl_cd = 60
+  petal_cd = 12
+  trail_n = 0
+  burn_t = 0
+  dart_cd = 0
+  invuln = 0
+  banner_t = 170
+  banner_kind = 0
+  banner_sec = 0
+  banner_m = 0
+  play(P_START)
+  go(PLAY)
+}
+
+// --- the river generator ------------------------------------------------------
+
+fn gen_section() -> int {
+  if !spawning { return 0 }
+  let m = (gen_row * 2 - start_px) / PX_PER_M
+  if m < 0 { return 0 }
+  return min(m / SECTION_M, LAST_SEC)
+}
+
+// screen y of the top of river row ri
+fn row_y(ri: int) -> int { return 126 - 2 * ri + cam_px }
+
+// ring index of the river row under screen y
+fn row_at(sy: int) -> int { return ((cam_px + 126 - sy) >> 1) & RMASK }
+
+fn gen_one() {
+  let ri = gen_row
+  let k = ri & RMASK
+  let sc = gen_section()
+  g_t -= 1
+  if g_t <= 0 {
+    g_t = 24 + rnd(48)
+    let lo = sec_minh[sc]
+    let hi = sec_maxh[sc]
+    if !spawning {
+      lo = 46
+      hi = 70
+    }
+    g_tw = fix(lo + rnd(hi - lo + 1))
+    let span = 184 - 2 * int(g_tw)
+    if span < 1 { g_tc = 96.0 } else { g_tc = g_tw + 4 + fix(rnd(span + 1)) }
+  }
+  if isl_len > 0 && g_tw < isl_max + 34 { g_tw = isl_max + 34 }
+  g_w += clamp(g_tw - g_w, -0.4, 0.4)
+  g_c += clamp(g_tc - g_c, -0.5, 0.5)
+  g_w = clamp(g_w, 24.0, 92.0)
+  g_c = clamp(g_c, g_w + 4, 188 - g_w)
+  let left = int(g_c - g_w)
+  let right = int(g_c + g_w)
+  bl[k] = left
+  br[k] = right
+
+  // islands: announced 50 rows early so that the safe path can move to one side
+  let ih = 0
+  if isl_len > 0 {
+    isl_t += 1
+    if isl_t >= isl_len {
+      isl_len = 0
+    } else if isl_t > 0 {
+      let s = sin(fix(isl_t) / isl_len * 0.5)
+      ih = int(isl_max * s * s)
+    }
+  } else if spawning && g_w >= 58.0 && rnd(1000) < sec_isl[sc] && !near_mile() {
+    isl_len = 100 + rnd(80)
+    isl_t = -50
+    isl_max = min(g_w - 32, fix(18 + rnd(16)))
+    if g_p < g_c { isl_side = -1 } else { isl_side = 1 }
+  }
+  let cx = int(g_c)
+  if ih >= 3 {
+    il[k] = cx - ih
+    ir[k] = cx + ih
+  } else {
+    il[k] = 0
+    ir[k] = 0
+  }
+
+  // the safe path
+  g_pt -= 1
+  if g_pt <= 0 {
+    g_pt = 16 + rnd(40)
+    let room = right - left - 40
+    if room < 1 { g_tp = fix(left + right) / 2 } else { g_tp = fix(left + 20 + rnd(room + 1)) }
+  }
+  if isl_len > 0 {
+    if isl_side < 0 { g_tp = (fix(left) + g_c - isl_max) / 2 } else { g_tp = (g_c + isl_max + fix(right)) / 2 }
+  }
+  g_p += clamp(g_tp - g_p, -0.75, 0.75)
+  let lo = fix(left + 11)
+  let hi = fix(right - 11)
+  if ih >= 3 {
+    if isl_side < 0 { hi = fix(cx - ih - 11) } else { lo = fix(cx + ih + 11) }
+  }
+  if lo > hi { g_p = (lo + hi) / 2 } else { g_p = clamp(g_p, lo, hi) }
+  pth[k] = int(g_p)
+
+  let sy = row_y(ri)
+  if spawning { spawn_hazards(sy, left, right, ih, cx, sc) }
+  spawn_scenery(ri, sy, left, right, ih, cx)
+  gen_row += 1
+}
+
+fn in_island(x: int, cx: int, ih: int, m: int) -> bool {
+  return ih >= 3 && x > cx - ih - m && x < cx + ih + m
+}
+
+// nothing hard within r pixels of (x, y)
+fn spot_clear(x: int, y: int, r: int) -> bool {
+  for i in 0..MAX_ROCKS {
+    let o = &rocks[i]
+    if o.alive && abs(o.x - x) < r && abs(o.y - y) < r { return false }
+  }
+  for i in 0..MAX_WHIRLS {
+    let w = &whirls[i]
+    if w.alive && abs(w.x - x) < r + 16 && abs(w.y - y) < r + 16 { return false }
+  }
+  return true
+}
+
+// Rows close to a bridge stay clear, so that nothing hides under it.
+fn near_mile() -> bool {
+  let d = gen_row * 2 - mile_px
+  return d > -40 && d < 40 || d + SECTION_M * PX_PER_M < 40
+}
+
+fn spawn_hazards(sy: int, left: int, right: int, ih: int, cx: int, sc: int) {
+  let p = int(g_p)
+  if gen_row * 2 >= mile_px {
+    mile_px += SECTION_M * PX_PER_M
+    bridge_on = true
+    bridge_y = sy - 6
+    bridge_l = left
+    bridge_r = right
+    if left >= 9 { add_deco(left - 9, sy - 26, SP_LANTERN, 1, 2, 0) }
+    if right <= 182 { add_deco(right + 1, sy - 26, SP_LANTERN, 1, 2, 1) }
+  }
+  if near_mile() { return }
+  rock_cd -= 1
+  if rock_cd <= 0 {
+    let gap = sec_rock[sc]
+    if sc == LAST_SEC { gap = max(12, gap - ((gen_row * 2 - start_px) / PX_PER_M - SECTION_M * LAST_SEC) / 150) }
+    rock_cd = gap + rnd(gap / 2 + 1)
+    let n = 1
+    if rnd(100) < sec_pair[sc] { n = 2 }
+    for j in 0..n {
+      for tries in 0..5 {
+        // most rocks sit just off the safe path, so the river reads as a slalom
+        let x = p + (19 + rnd(18)) * (rnd(2) * 2 - 1)
+        if rnd(3) == 0 { x = left + 9 + rnd(max(1, right - left - 17)) }
+        if x >= left + 9 && x <= right - 9 && abs(x - p) >= 19 && !in_island(x, cx, ih, 10) && spot_clear(x, sy, 22) {
+          add_rock(x, sy)
+          break
+        }
+      }
+    }
+  }
+  if sec_whirl[sc] > 0 {
+    whirl_cd -= 1
+    if whirl_cd <= 0 && isl_len == 0 && right - left >= 92 {
+      for tries in 0..5 {
+        let x = left + 22 + rnd(max(1, right - left - 43))
+        if abs(x - p) >= 40 && spot_clear(x, sy, 30) {
+          add_whirl(x, sy)
+          whirl_cd = sec_whirl[sc] + rnd(sec_whirl[sc])
+          break
+        }
+      }
+    }
+  }
+  if sec_log[sc] > 0 {
+    log_cd -= 1
+    if log_cd <= 0 && isl_len == 0 && right - left >= 70 {
+      log_cd = sec_log[sc] + rnd(sec_log[sc] / 2)
+      if rnd(2) == 0 { add_log(left + 3, sy - 4, 1) } else { add_log(right - 3 - LOG_W, sy - 4, -1) }
+    }
+  }
+  petal_cd -= 1
+  if petal_cd <= 0 && trail_n == 0 {
+    petal_cd = 140 + rnd(130)
+    trail_n = 3 + rnd(3)
+    trail_gap = 0
+  }
+  if trail_n > 0 {
+    trail_gap -= 1
+    if trail_gap <= 0 {
+      trail_gap = 9
+      trail_n -= 1
+      add_petal(g_p, sy)
+    }
+  }
+  reed_cd -= 1
+  if reed_cd <= 0 {
+    reed_cd = 26 + rnd(50)
+    let n = 1 + rnd(3)
+    if rnd(2) == 0 {
+      if left >= 6 { add_reed(left - 5, sy - 14, n, 0) }
+    } else if right <= 186 {
+      add_reed(right + 5 - (8 + 5 * (n - 1)), sy - 14, n, 1)
+    }
+  }
+}
+
+fn spawn_scenery(ri: int, sy: int, left: int, right: int, ih: int, cx: int) {
+  tree_cd -= 1
+  if tree_cd <= 0 {
+    tree_cd = 5 + rnd(9)
+    let kind = SP_TREE + 2 * rnd(3)
+    if rnd(2) == 0 {
+      if left >= 10 { add_deco(left - 14 + rnd(3), sy - 8, kind, 2, 2, rnd(2)) }
+    } else if right <= 182 {
+      add_deco(right - 2 + rnd(3), sy - 8, kind, 2, 2, rnd(2))
+    }
+  }
+  tree_cd2 -= 1
+  if tree_cd2 <= 0 {
+    tree_cd2 = 7 + rnd(10)
+    let kind = SP_TREE + 2 * rnd(3)
+    if rnd(2) == 0 {
+      if left >= 34 { add_deco(rnd(left - 30), sy - 8, kind, 2, 2, rnd(2)) }
+    } else if right <= 158 {
+      add_deco(right + 14 + rnd(178 - right - 14), sy - 8, kind, 2, 2, rnd(2))
+    }
+    if ih >= 12 && rnd(2) == 0 { add_deco(cx - 8, sy - 8, kind, 2, 2, rnd(2)) }
+  }
+  deco_cd -= 1
+  if deco_cd <= 0 {
+    deco_cd = 3 + rnd(5)
+    let spr = SP_TUFT + rnd(4)
+    if rnd(2) == 0 {
+      if left >= 12 { add_deco(rnd(left - 10), sy - 4, spr, 1, 1, rnd(2)) }
+    } else if right <= 178 {
+      add_deco(right + 4 + rnd(184 - right - 4), sy - 4, spr, 1, 1, rnd(2))
+    }
+  }
+  lily_cd -= 1
+  if lily_cd <= 0 {
+    lily_cd = 30 + rnd(70)
+    let spr = SP_LILY + rnd(2)
+    if rnd(2) == 0 { add_deco(left + 1 + rnd(4), sy - 4, spr, 1, 1, rnd(2)) }
+    else { add_deco(right - 9 - rnd(4), sy - 4, spr, 1, 1, rnd(2)) }
+  }
+}
+
+// --- pools ------------------------------------------------------------------
+
+fn add_rock(x: int, y: int) {
+  for i in 0..MAX_ROCKS {
+    let o = &rocks[i]
+    if !o.alive {
+      o.x = x
+      o.y = y
+      o.kind = rnd(3)
+      o.alive = true
+      return
+    }
+  }
+}
+
+fn add_log(x: int, y: int, dir: int) {
+  for i in 0..MAX_LOGS {
+    let g = &logs[i]
+    if !g.alive {
+      g.x = fix(x)
+      g.y = y
+      g.vx = fix(dir) * (0.3 + rndf() * 0.35)
+      g.alive = true
+      return
+    }
+  }
+}
+
+fn add_whirl(x: int, y: int) {
+  for i in 0..MAX_WHIRLS {
+    let w = &whirls[i]
+    if !w.alive {
+      w.x = x
+      w.y = y
+      w.alive = true
+      return
+    }
+  }
+}
+
+fn add_petal(x: fix, y: int) {
+  for i in 0..MAX_PETALS {
+    let p = &petal_pool[i]
+    if !p.alive {
+      p.x = x
+      p.y = y
+      p.ph = rnd(64)
+      p.alive = true
+      return
+    }
+  }
+}
+
+fn add_reed(x: int, y: int, n: int, flip: int) {
+  for i in 0..MAX_REEDS {
+    let r = &reeds[i]
+    if !r.alive {
+      r.x = x
+      r.y = y
+      r.n = n
+      r.flip = flip
+      r.sway = 0
+      r.alive = true
+      return
+    }
+  }
+}
+
+fn add_deco(x: int, y: int, spr: int, w: int, h: int, flip: int) {
+  for i in 0..MAX_DECO {
+    let d = &decos[i]
+    if !d.alive {
+      d.x = x
+      d.y = y
+      d.spr = spr
+      d.w = w
+      d.h = h
+      d.flip = flip
+      d.alive = true
+      return
+    }
+  }
+}
+
+fn add_part(x: fix, y: fix, vx0: fix, vy0: fix, grav: fix, life: int, col: int, kind: int) {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life <= 0 {
+      p.x = x
+      p.y = y
+      p.vx = vx0
+      p.vy = vy0
+      p.grav = grav
+      p.life = life
+      p.col = col
+      p.kind = kind
+      return
+    }
+  }
+}
+
+fn new_ripple(i: int, anywhere: bool) {
+  let r = &rips[i]
+  r.x = fix(rnd(186))
+  if anywhere { r.y = fix(rnd(128)) } else { r.y = fix(-rnd(12)) }
+  r.len = 2 + rnd(6)
+  r.col = 3
+  if rnd(4) == 0 { r.col = 2 }
+}
+
+fn splash(x: fix, y: fix, n: int, power: fix) {
+  for k in 0..n {
+    let a = rndf()
+    let v = power * (0.4 + rndf())
+    let c = 4
+    if rnd(3) == 0 { c = 15 }
+    add_part(x, y, cos(a) * v, sin(a) * v * 0.6 - 0.8, 0.12, 14 + rnd(10), c, 0)
+  }
+}
+
+// --- scrolling ----------------------------------------------------------------
+
+fn scroll(s: fix) {
+  cam_frac += s
+  let whole = int(cam_frac)
+  cam_frac -= whole
+  cam_px += whole
+  while gen_row <= ((cam_px + 127) >> 1) + GEN_AHEAD { gen_one() }
+  if whole == 0 { return }
+  for i in 0..MAX_ROCKS {
+    let o = &rocks[i]
+    if o.alive {
+      o.y += whole
+      if o.y > 140 { o.alive = false }
+    }
+  }
+  for i in 0..MAX_WHIRLS {
+    let w = &whirls[i]
+    if w.alive {
+      w.y += whole
+      if w.y > 150 { w.alive = false }
+    }
+  }
+  for i in 0..MAX_PETALS {
+    let p = &petal_pool[i]
+    if p.alive {
+      p.y += whole
+      if p.y > 136 { p.alive = false }
+    }
+  }
+  for i in 0..MAX_REEDS {
+    let r = &reeds[i]
+    if r.alive {
+      r.y += whole
+      if r.y > 130 { r.alive = false }
+    }
+  }
+  for i in 0..MAX_DECO {
+    let d = &decos[i]
+    if d.alive {
+      d.y += whole
+      if d.y > 130 { d.alive = false }
+    }
+  }
+  for i in 0..MAX_LOGS {
+    let g = &logs[i]
+    if g.alive {
+      g.y += whole
+      if g.y > 136 { g.alive = false }
+    }
+  }
+  if bridge_on {
+    bridge_y += whole
+    if bridge_y > 132 { bridge_on = false }
+  }
+}
+
+// --- update -----------------------------------------------------------------
+
+fn update() {
+  state_t += 1
+  if shake > 0 { shake -= 1 }
+  if flash > 0 { flash -= 1 }
+  if fade < 1.0 { fade = min(1.0, fade + 0.04) }
+  if state_t % 3 == 0 { flick = rnd(3) }
+  whirl_spin += 0.012
+  if whirl_spin >= 1.0 { whirl_spin -= 1.0 }
+  if state == TITLE { update_title() }
+  else if state == PLAY { update_play() }
+  else if state == DYING { update_dying() }
+  else { update_over() }
+  update_bright()
+}
+
+fn update_title() {
+  scroll(0.7)
+  autopilot(fix(TITLE_BOAT_Y))
+  update_fx()
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) { start_game() }
+}
+
+fn update_play() {
+  if pressed(BTN_START) {
+    paused = !paused
+    play(P_PAUSE)
+  }
+  if paused { return }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  dist_m = (cam_px - start_px) / PX_PER_M
+  speed = min(2.9, 1.0 + fix(dist_m) * 0.0016)
+  scroll(speed)
+  update_boat()
+  update_gust()
+  update_hazards()
+  update_logs()
+  update_petals()
+  update_fx()
+  update_progress()
+  // the wax burns a little faster in each section: 18 a second at first, 60 at the end
+  burn_acc += 30 + section * 10
+  while burn_acc >= 100 {
+    burn_acc -= 100
+    light -= 1
+  }
+  if light < 220 {
+    low_t -= 1
+    if low_t <= 0 {
+      low_t = 40 + light / 4
+      play(P_LOW)
+    }
+  }
+  if light <= 0 { die() }
+}
+
+fn update_progress() {
+  let m = dist_m / SECTION_M
+  if m > mile {
+    mile = m
+    section = min(m, LAST_SEC)
+    banner_t = 170
+    banner_kind = 0
+    banner_sec = section
+    banner_m = m * SECTION_M
+    play(P_MILE)
+  }
+  if !passed_best && best > 0 && dist_m > best {
+    passed_best = true
+    banner_t = 150
+    banner_kind = 1
+    play(P_BEST)
+  }
+  if banner_t > 0 { banner_t -= 1 }
+  if chain_t > 0 {
+    chain_t -= 1
+    if chain_t == 0 { chain = 0 }
+  }
+}
+
+fn die() {
+  light = 0
+  shelter = false
+  shelter_t = 0
+  over_sec = min(dist_m / SECTION_M, LAST_SEC)
+  if dist_m > best {
+    best = dist_m
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  if petals > best_petals {
+    best_petals = petals
+    save(SLOT_PETALS, best_petals)
+  }
+  music()
+  play(P_OUT)
+  flash = 0
+  shake = 6
+  go(DYING)
+}
+
+fn update_dying() {
+  speed = max(0.35, speed * 0.985)
+  scroll(speed)
+  vx = vx * 0.95
+  bx += vx
+  float_boat(fix(BOAT_Y))
+  collide_banks(false)
+  if state_t % 6 == 0 && state_t < 110 {
+    add_part(bx + rndf() - 0.5, by - 8, rndf() * 0.3 - 0.15, -0.35, 0.0, 40, 14, 1)
+  }
+  update_logs()
+  update_fx()
+  if state_t >= 150 {
+    fade = 0.3
+    go(OVER)
+  }
+}
+
+fn update_over() {
+  scroll(0.35)
+  autopilot(fix(BOAT_Y))
+  update_fx()
+  if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) || state_t > 900 { enter_title(true) }
+}
+
+// The title and ending boat steers itself along the safe path.
+fn autopilot(rest_y: fix) {
+  let t = fix(pth[row_at(int(by) - 24)])
+  vx = clamp((t - bx) * 0.04, -0.7, 0.7)
+  bx += vx
+  float_boat(rest_y)
+  collide_banks(false)
+}
+
+fn float_boat(rest_y: fix) {
+  vy += (rest_y - by) * 0.008
+  vy = vy * 0.92
+  by += vy
+  by = clamp(by, 30.0, 120.0)
+}
+
+fn update_boat() {
+  let was = shelter
+  shelter = held(BTN_B)
+  if shelter && !was { play(P_SHELTER) }
+  if shelter { shelter_t = min(shelter_t + 1, 6) } else { shelter_t = max(shelter_t - 1, 0) }
+  let acc = 0.15
+  let top = 1.7
+  if shelter {
+    acc = 0.06
+    top = 0.9
+  }
+  let push = 0.0
+  if held(BTN_LEFT) { push -= acc }
+  if held(BTN_RIGHT) { push += acc }
+  if push == 0.0 {
+    vx = vx * 0.86
+    if abs(vx) < 0.03 { vx = 0.0 }
+  } else {
+    vx += push
+  }
+  if dart_t > 0 {
+    dart_t -= 1
+    top = 2.9
+  }
+  vx = clamp(vx, -top, top)
+  if dart_cd > 0 { dart_cd -= 1 }
+  if pressed(BTN_A) && dart_cd == 0 && !shelter { dart() }
+  if gust_state == 2 { bx += fix(gust_dir) * (0.28 + fix(section) * 0.03) }
+  bx += vx
+  if reed_t > 0 { reed_t -= 1 }
+  float_boat(fix(BOAT_Y))
+  if spin_t > 0 { spin_t -= 1 }
+  if invuln > 0 { invuln -= 1 }
+  if scrape_cd > 0 { scrape_cd -= 1 }
+  collide_banks(true)
+  collide_reeds()
+}
+
+fn dart() {
+  let d = 0
+  if held(BTN_LEFT) { d = -1 }
+  if held(BTN_RIGHT) { d = 1 }
+  if d != 0 {
+    vx = fix(d) * 2.9
+    dart_t = 12
+    for k in 0..6 {
+      add_part(bx - fix(d * 6), by + 1, fix(-d) * (0.5 + rndf()), -0.6 - rndf(), 0.12, 14 + rnd(6), 4, 0)
+    }
+  } else {
+    vy = -2.1
+    for k in 0..6 {
+      add_part(bx + rndf() * 12 - 6, by + 3, rndf() - 0.5, 0.2 + rndf() * 0.6, 0.0, 16, 4, 0)
+    }
+  }
+  dart_cd = 26
+  play(P_DART)
+}
+
+fn collide_banks(hurts: bool) {
+  let yb = int(by)
+  let r1 = row_at(yb - 3)
+  let r2 = row_at(yb + 3)
+  let lft = fix(max(bl[r1], bl[r2]) + 6)
+  let rgt = fix(min(br[r1], br[r2]) - 6)
+  let hit = 0
+  if bx < lft {
+    bx = lft
+    vx = max(-vx * 0.5, 0.9)
+    hit = -1
+  } else if bx > rgt {
+    bx = rgt
+    vx = min(-vx * 0.5, -0.9)
+    hit = 1
+  }
+  for j in 0..2 {
+    let r = r1
+    if j == 1 { r = r2 }
+    if ir[r] > 0 {
+      let a = fix(il[r] - 6)
+      let b = fix(ir[r] + 6)
+      if bx > a && bx < b {
+        if bx < (a + b) / 2 {
+          bx = a
+          vx = min(-vx * 0.5, -0.9)
+          hit = 1
+        } else {
+          bx = b
+          vx = max(-vx * 0.5, 0.9)
+          hit = -1
+        }
+      }
+    }
+  }
+  if hit != 0 && hurts {
+    dart_t = 6
+    if scrape_cd == 0 {
+      scrape_cd = 20
+      play(P_SCRAPE)
+      shake = max(shake, 5)
+      splash(bx + fix(hit * 6), by, 5, 1.0)
+    }
+    hurt(100)
+  }
+}
+
+fn collide_reeds() {
+  for i in 0..MAX_REEDS {
+    let r = &reeds[i]
+    if r.alive {
+      let w = 8 + 5 * (r.n - 1)
+      if bx + 5 > fix(r.x + 2) && bx - 5 < fix(r.x + w - 2) && by + 3 > fix(r.y + 6) && by - 3 < fix(r.y + 16) {
+        vx = vx * 0.8
+        vy += 0.09
+        r.sway = 8
+        if reed_t == 0 {
+          reed_t = 16
+          play(P_REED)
+          add_part(bx, by - 2, rndf() - 0.5, -0.5, 0.05, 18, 12, 0)
+        }
+      }
+      if r.sway > 0 { r.sway -= 1 }
+    }
+  }
+}
+
+fn hurt(amount: int) {
+  if invuln > 0 { return }
+  light -= amount
+  invuln = 60
+  flash = 3
+}
+
+fn update_hazards() {
+  for i in 0..MAX_ROCKS {
+    let o = &rocks[i]
+    if o.alive {
+      let dx = bx - o.x
+      let dy = by - o.y
+      if abs(dx) < 12 && abs(dy) < 8 && dx * dx + dy * dy * 3 < 121 {
+        let s = sgn(dx)
+        if s == 0 { s = 1 }
+        if invuln == 0 {
+          hurt(250)
+          vx = fix(s) * 2.3
+          dart_t = 10
+          vy = 1.7
+          freeze = 6
+          shake = 14
+          splash(bx - fix(s * 4), by - 2, 12, 1.4)
+          play(P_HIT)
+        } else {
+          bx += fix(s)
+        }
+      }
+    }
+  }
+  for i in 0..MAX_WHIRLS {
+    let w = &whirls[i]
+    if w.alive {
+      let dx = fix(w.x) - bx
+      let dy = fix(w.y) - by
+      if abs(dx) < 32 && abs(dy) < 32 {
+        let d = max(0.5, sqrt(dx * dx + dy * dy))
+        if d < 32 {
+          let s = (32 - d) / 32 * 0.17
+          vx += dx / d * s + dy / d * s * 0.5
+          vy += dy / d * s * 0.6 - dx / d * s * 0.3
+          if d < 7 && invuln == 0 {
+            hurt(250)
+            vx = -dx / d * 3.0
+            if abs(vx) < 1.5 { vx = 2.5 }
+            dart_t = 16
+            vy = 1.2
+            spin_t = 40
+            shake = 10
+            splash(bx, by, 10, 1.2)
+            play(P_SPIN)
+          }
+        }
+      }
+    }
+  }
+}
+
+fn update_logs() {
+  for i in 0..MAX_LOGS {
+    let g = &logs[i]
+    if g.alive {
+      g.x += g.vx
+      // bounce between the banks (and an island's shore) at the log's row
+      let k = row_at(g.y + 4)
+      let a = fix(bl[k] + 2)
+      let b = fix(br[k] - 2 - LOG_W)
+      if ir[k] > 0 {
+        if g.x + LOG_W / 2 < fix(il[k] + ir[k]) / 2 { b = fix(il[k] - 2 - LOG_W) } else { a = fix(ir[k] + 2) }
+      }
+      if g.x < a {
+        g.x = a
+        g.vx = abs(g.vx)
+      } else if g.x > b {
+        g.x = b
+        g.vx = -abs(g.vx)
+      }
+      if state == PLAY {
+        let dx = bx - (g.x + LOG_W / 2)
+        let dy = by - fix(g.y + 4)
+        if abs(dx) < 15 && abs(dy) < 6 {
+          if invuln == 0 {
+            hurt(250)
+            vy = 1.8
+            vx = fix(sgn(dx)) * 1.6 + g.vx
+            dart_t = 8
+            freeze = 6
+            shake = 12
+            splash(bx, by - 3, 12, 1.4)
+            play(P_HIT)
+          } else if dy < 0 {
+            by -= 1
+          } else {
+            by += 1
+          }
+        }
+      }
+    }
+  }
+}
+
+fn update_petals() {
+  for i in 0..MAX_PETALS {
+    let p = &petal_pool[i]
+    if p.alive {
+      p.ph += 1
+      let dx = p.x - bx
+      let dy = p.y - by
+      if abs(dx) < 10 && dy > -16 && dy < 7 {
+        p.alive = false
+        petals += 1
+        light = min(LIGHT_MAX, light + 60)
+        play(P_PETAL + min(chain, 3))
+        chain += 1
+        chain_t = 80
+        for k in 0..7 {
+          let a = fix(k) / 7
+          add_part(p.x, fix(p.y), cos(a) * 1.1, sin(a) * 1.1, 0.0, 16, 8, 2)
+        }
+      }
+    }
+  }
+}
+
+fn update_gust() {
+  if gust_state == 0 {
+    gust_t -= 1
+    if gust_t <= 0 {
+      gust_state = 1
+      gust_t = 90
+      gust_dir = rnd(2) * 2 - 1
+      play(P_WARN)
+    }
+  } else if gust_state == 1 {
+    gust_t -= 1
+    if gust_t % 4 == 0 { add_streak(false) }
+    if gust_t <= 0 {
+      gust_state = 2
+      gust_t = sec_glen[section]
+      gust_count += 1
+      play(P_GUST)
+    }
+  } else {
+    gust_t -= 1
+    if gust_t % 2 == 0 { add_streak(true) }
+    if !shelter { light -= 7 + section / 2 }
+    if gust_t <= 0 {
+      gust_state = 0
+      gust_t = sec_gust[section] + rnd(sec_gust[section] / 2)
+    }
+  }
+}
+
+fn add_streak(strong: bool) {
+  for i in 0..MAX_STREAKS {
+    let s = &streaks[i]
+    if !s.alive {
+      if gust_dir > 0 { s.x = fix(-rnd(20)) } else { s.x = fix(192 + rnd(20)) }
+      s.y = fix(HUD_H + 2 + rnd(114))
+      s.vx = fix(gust_dir) * (2.5 + rndf() * 2.0)
+      s.len = 5 + rnd(10)
+      if !strong { s.len = 3 + rnd(5) }
+      s.alive = true
+      return
+    }
+  }
+}
+
+fn update_fx() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += p.grav
+    }
+  }
+  let drift = speed * 0.55
+  for i in 0..MAX_RIPS {
+    let r = &rips[i]
+    r.y += drift
+    if r.y > 130.0 { new_ripple(i, false) }
+  }
+  for i in 0..MAX_STREAKS {
+    let s = &streaks[i]
+    if s.alive {
+      s.x += s.vx
+      s.y += speed * 0.3
+      if s.x < -30.0 || s.x > 222.0 { s.alive = false }
+    }
+  }
+  wake_t += 1
+  if wake_t >= 5 && light > 0 {
+    wake_t = 0
+    let v = speed * 0.9
+    add_part(bx - 6, by + 3, -0.25 - abs(vx) * 0.1, v, 0.0, 20, 3, 3)
+    add_part(bx + 6, by + 3, 0.25 + abs(vx) * 0.1, v, 0.0, 20, 3, 3)
+  }
+}
+
+fn update_bright() {
+  let target = 1.0
+  if state == PLAY {
+    target = 0.5 + fix(light) / 2000
+    if section == 5 { target = target * 0.82 }
+    if paused { target = target * 0.6 }
+  } else if state == DYING {
+    target = max(0.3, 1.0 - fix(state_t) / 120)
+  } else if state == OVER {
+    target = 0.45
+  }
+  bright = lerp(bright, target, 0.06)
+}
+
+// --- draw -------------------------------------------------------------------
+
+fn apply_palette() {
+  let k = bright * fade
+  let g = max(bright, 0.75) * fade
+  let rk = k * k
+  let gk = k * (k + 1.0) / 2
+  let fl = fix(flash) / 5
+  for i in 0..16 {
+    let r = fix(base_pal[i * 3])
+    let gg = fix(base_pal[i * 3 + 1])
+    let b = fix(base_pal[i * 3 + 2])
+    if i >= 5 && i <= 8 || i == 15 {
+      r = r * g
+      gg = gg * g
+      b = b * g
+    } else {
+      r = r * rk
+      gg = gg * gk
+      b = b * k
+    }
+    if flash > 0 {
+      r = lerp(r, 255.0, fl)
+      gg = lerp(gg, 240.0, fl)
+      b = lerp(b, 225.0, fl)
+    }
+    palette(i, int(r), int(gg), int(b))
+  }
+}
+
+fn draw() {
+  apply_palette()
+  clear(0)
+  if shake > 0 {
+    let a = shake / 4 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+  draw_water()
+  draw_banks()
+  draw_decos()
+  draw_whirls()
+  draw_rocks()
+  draw_logs()
+  draw_petals()
+  draw_reeds()
+  draw_boat()
+  draw_parts()
+  draw_bridge()
+  draw_streaks()
+  camera()
+  if state == TITLE { draw_title() }
+  else if state == PLAY { draw_play_overlay() }
+  else if state == OVER { draw_over() }
+}
+
+fn draw_water() {
+  if light > 0 && state != OVER {
+    let r = 9 + light / 60 + flick
+    if shelter_t >= 3 { r = r * 3 / 4 }
+    draw_halo(int(bx), int(by) - 4, r)
+  }
+  if bridge_on && bridge_y > -30 {
+    draw_halo(bridge_l + 9, bridge_y + 16, 6 + flick)
+    draw_halo(bridge_r - 10, bridge_y + 16, 6 + flick)
+  }
+  for i in 0..MAX_RIPS {
+    let r = &rips[i]
+    line(r.x, r.y, r.x + r.len, r.y, r.col)
+  }
+}
+
+// The candle's light on the water: a disc whose outer 3 pixels are dithered.
+fn draw_halo(cx: int, cy: int, r: int) {
+  let ri = r - 3
+  for dy in -r..r + 1 {
+    let d2 = dy * dy
+    let hw = int(sqrt(fix(r * r - d2)))
+    let y = cy + dy
+    let hi = -1
+    if d2 < ri * ri {
+      hi = int(sqrt(fix(ri * ri - d2)))
+      fill(cx - hi, y, hi * 2 + 1, 1, 2)
+    }
+    let x0 = cx - hw + ((cx - hw + y) & 1)
+    for x in x0..cx - hi step 2 { plot(x, y, 2) }
+    x0 = cx + hi + 1 + ((cx + hi + 1 + y) & 1)
+    for x in x0..cx + hw + 1 step 2 { plot(x, y, 2) }
+  }
+}
+
+fn draw_bridge() {
+  if !bridge_on || bridge_y < -20 { return }
+  let y = bridge_y
+  fill(0, y + 12, 192, 2, 1)
+  fill(0, y, 192, 12, 13)
+  fill(0, y, 192, 1, 14)
+  fill(0, y + 2, 192, 1, 1)
+  fill(0, y + 9, 192, 1, 1)
+  fill(0, y + 10, 192, 1, 14)
+  fill(0, y + 11, 192, 1, 1)
+  for k in 0..16 {
+    fill(k * 12 + 5, y + 3, 1, 6, 2)
+    fill(k * 12, y, 3, 2, 4)
+    fill(k * 12, y + 10, 3, 1, 4)
+  }
+  sprite(15, bridge_l + 6, y + 11)
+  sprite(15, bridge_r - 13, y + 11)
+}
+
+fn draw_banks() {
+  let r_lo = (cam_px - 1) >> 1
+  let r_hi = (cam_px + 127) >> 1
+  for ri in r_lo..r_hi + 1 {
+    let k = ri & RMASK
+    let sy = 126 - 2 * ri + cam_px
+    let l = bl[k]
+    let r = br[k]
+    let n = (ri * 7 + (ri >> 3) * 5) & 3
+    fill(0, sy, l - 4 - n, 2, 10)
+    fill(l - 4 - n, sy, 3 + n, 2, 11)
+    fill(l - 1, sy, 1, 2, 12)
+    fill(l, sy, 1, 2, 1)
+    fill(r, sy, 1, 2, 1)
+    fill(r + 1, sy, 1, 2, 12)
+    fill(r + 2, sy, 3 + n, 2, 11)
+    fill(r + 5 + n, sy, 192, 2, 10)
+    let a = il[k]
+    if ir[k] > 0 {
+      let b = ir[k]
+      fill(a - 1, sy, 1, 2, 1)
+      fill(a, sy, 1, 2, 12)
+      fill(a + 1, sy, b - a - 1, 2, 11)
+      if b - a > 10 { fill(a + 4, sy, b - a - 7, 2, 10) }
+      fill(b, sy, 1, 2, 12)
+      fill(b + 1, sy, 1, 2, 1)
+    }
+  }
+}
+
+fn draw_decos() {
+  for i in 0..MAX_DECO {
+    let d = &decos[i]
+    if d.alive && d.y > -16 { sprite(d.spr, d.x, d.y, d.flip, d.w, d.h) }
+  }
+}
+
+fn draw_whirls() {
+  for i in 0..MAX_WHIRLS {
+    let w = &whirls[i]
+    if w.alive && w.y > -20 {
+      let x = fix(w.x)
+      let y = fix(w.y)
+      disc(x, y, 13, 2)
+      ring(x, y, 13, 3)
+      for arm in 0..4 {
+        for k in 0..12 {
+          let a = whirl_spin * 3 + fix(arm) / 4 + fix(k) * 0.045
+          let r = 1.5 + fix(k)
+          let c = 3
+          if k >= 4 { c = 4 }
+          if k >= 9 { c = 15 }
+          plot(x + cos(a) * r, y + sin(a) * r * 0.8, c)
+        }
+      }
+      disc(x, y, 2, 1)
+    }
+  }
+}
+
+fn draw_rocks() {
+  let fr = (state_t >> 4) & 1
+  for i in 0..MAX_ROCKS {
+    let o = &rocks[i]
+    if o.alive && o.y > -16 {
+      sprite(SP_ROCK + o.kind * 2, o.x - 8, o.y - 8, 0, 2, 2)
+      sprite(SP_FOAM + fr * 2, o.x - 8, o.y + 2, 0, 2, 1)
+    }
+  }
+}
+
+fn draw_logs() {
+  for i in 0..MAX_LOGS {
+    let g = &logs[i]
+    if g.alive && g.y > -8 {
+      let x = int(g.x)
+      fill(x + 1, g.y + 7, LOG_W - 2, 1, 2)
+      sprite(SP_LOG, x, g.y, 0, 3, 1)
+      if (state_t >> 3) & 1 == 0 {
+        plot(x - 1, g.y + 6, 4)
+        plot(x + LOG_W, g.y + 6, 4)
+      }
+    }
+  }
+}
+
+fn draw_petals() {
+  for i in 0..MAX_PETALS {
+    let p = &petal_pool[i]
+    if p.alive && p.y > -8 {
+      let fr = (p.ph >> 4) & 1
+      let bobx = sin(fix(p.ph) / 90) * 1.5
+      sprite(SP_PETAL + fr, p.x - 4 + bobx, p.y - 4)
+    }
+  }
+}
+
+fn draw_reeds() {
+  for i in 0..MAX_REEDS {
+    let r = &reeds[i]
+    if r.alive && r.y > -16 {
+      for j in 0..r.n {
+        let sx = 0
+        if r.sway > 0 { sx = ((r.sway >> 1) & 1) * 2 - 1 }
+        sprite(SP_REED + (j + r.x) % 3, r.x + j * 5 + sx, r.y, r.flip, 1, 2)
+      }
+    }
+  }
+}
+
+fn draw_boat() {
+  if state == PLAY && invuln > 0 && (invuln >> 2) & 1 == 1 { return }
+  let x = int(bx) - 8
+  let y = int(by) - 12
+  let fl = 0
+  if spin_t > 0 { fl = (spin_t >> 2) & 1 }
+  if shelter_t >= 3 {
+    sprite(SP_BOAT_SHUT, x, y, fl, 2, 2)
+    return
+  }
+  sprite(SP_BOAT, x, y, fl, 2, 2)
+  if light <= 0 { return }
+  let f = SP_FLAME + ((state_t >> 3) & 1)
+  let ff = 0
+  if light < 250 { f = SP_FLAME_SMALL }
+  if light < 90 { f = SP_FLAME_TINY }
+  if state == PLAY && gust_state == 2 {
+    if (state_t >> 1) & 1 == 0 { f = SP_FLAME_LEAN } else { f = SP_FLAME_SMALL }
+    if gust_dir < 0 { ff = 1 }
+  } else if state == PLAY && gust_state == 1 && (state_t >> 3) & 1 == 0 {
+    f = SP_FLAME_LEAN
+    if gust_dir < 0 { ff = 1 }
+  }
+  let fx = int(bx) - 4
+  if ff == 1 { fx = int(bx) - 3 }
+  sprite(f, fx, int(by) - 14, ff)
+  if shelter_t > 0 {
+    // the paper sail half folded
+    sprite(SP_BOAT_SHUT, x, y + 4, fl, 2, 1)
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      if p.kind == 0 {
+        plot(p.x, p.y, p.col)
+      } else if p.kind == 1 {
+        let c = 14
+        if p.life < 20 { c = 13 }
+        disc(p.x, p.y, 1 + (40 - p.life) / 16, c)
+      } else if p.kind == 2 {
+        let c = p.col
+        if p.life < 8 { c = 5 }
+        plot(p.x, p.y, c)
+        if p.life > 8 {
+          plot(p.x + 1, p.y, c)
+          plot(p.x, p.y + 1, c)
+        }
+      } else {
+        let c = p.col
+        if p.life < 8 { c = 2 }
+        line(p.x, p.y, p.x + 1, p.y, c)
+      }
+    }
+  }
+}
+
+fn draw_streaks() {
+  let c = 4
+  for i in 0..MAX_STREAKS {
+    let s = &streaks[i]
+    if s.alive {
+      let tail = s.x - fix(gust_dir * s.len)
+      line(s.x, s.y, tail, s.y, c)
+      if gust_state == 2 && s.len > 10 { plot(s.x, s.y, 15) }
+    }
+  }
+}
+
+// --- screens ------------------------------------------------------------------
+
+fn print_c(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - 6 * len(s)) / 2, y, c)
+}
+
+fn print_sh(s: str, x: int, y: int, c: int) -> int {
+  print(s, x + 1, y + 1, 1)
+  return print(s, x, y, c)
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_right(n: int, x_right: int, y: int, c: int) {
+  print(n, x_right - 6 * digits(n), y, c)
+}
+
+fn draw_logo(x0: int, y0: int) {
+  for i in 0..lit_n {
+    let bob = int(sin(whirl_spin + fix(lit_x[i] / 6) * 0.11) * 1.6)
+    fill(x0 + lit_x[i] * 3 - 1, y0 + lit_y[i] * 3 - 1 + bob, 5, 6, 1)
+  }
+  for i in 0..lit_n {
+    let bob = int(sin(whirl_spin + fix(lit_x[i] / 6) * 0.11) * 1.6)
+    let c = 5
+    if lit_y[i] >= 5 { c = 4 }
+    fill(x0 + lit_x[i] * 3, y0 + lit_y[i] * 3 + bob, 3, 3, c)
+  }
+}
+
+fn draw_title() {
+  draw_logo(7, 14)
+  print("a tea-light on the night river", 7, 43, 1)
+  print_c("a tea-light on the night river", 42, 4)
+  fill(0, 95, 192, 33, 1)
+  fill(0, 95, 192, 1, 3)
+  print_c("STEER  A:DART  B:SHELTER FLAME", 99, 15)
+  let x = 30
+  x = print("BEST ", x, 109, 4)
+  x = print(best, x, 109, 6)
+  x = print("m", x, 109, 6)
+  x = print("   PETALS ", x, 109, 4)
+  print(best_petals, x, 109, 8)
+  if (state_t >> 4) & 1 == 0 || state_t < 20 { print_c("PRESS A", 119, 5) }
+}
+
+fn draw_play_overlay() {
+  // the title lettering floats up and away as the run begins
+  if state_t < 40 { draw_logo(7, 14 - state_t * state_t / 16) }
+  let hy = 0
+  if state_t < 20 { hy = (state_t - 20) / 2 }
+  draw_hud(hy)
+  if banner_t > 0 { draw_banner() }
+  if gust_count == 0 && gust_state > 0 && !shelter && (state_t >> 3) & 1 == 0 {
+    let hx = int(bx) + 7
+    let hy2 = int(by) - 26
+    fill(hx + 1, hy2 + 1, 9, 10, 1)
+    fill(hx, hy2, 9, 10, 6)
+    print("B", hx + 2, hy2 + 1, 1)
+    plot(hx, hy2 + 10, 6)
+    plot(hx - 1, hy2 + 11, 6)
+  }
+  if paused {
+    fill(0, 54, 192, 18, 1)
+    fill(0, 54, 192, 1, 3)
+    fill(0, 71, 192, 1, 3)
+    print_c("PAUSED", 59, 6)
+  }
+}
+
+fn draw_hud(yo: int) {
+  fill(0, yo, 192, HUD_H, 1)
+  fill(0, yo + HUD_H, 192, 1, 2)
+  let x = print(dist_m, 3, yo + 1, 5)
+  print("m", x, yo + 1, 4)
+  sprite(SP_ICON_FLAME, 60, yo + 1)
+  rect(70, yo + 2, 56, 6, 3)
+  let w = light * 54 / LIGHT_MAX
+  let c = 6
+  if light < 300 { c = 7 }
+  if light < 150 && (state_t >> 3) & 1 == 0 { c = 8 }
+  fill(71, yo + 3, w, 4, c)
+  sprite(SP_ICON_PETAL, 158, yo + 1)
+  print(petals, 168, yo + 1, 8)
+}
+
+fn draw_banner() {
+  let t = 170 - banner_t
+  let x = 0
+  if t < 16 { x = (16 - t) * (16 - t) / 2 }
+  if banner_t < 16 { x = -(16 - banner_t) * (16 - banner_t) / 2 }
+  if banner_kind == 0 {
+    let s = sec_name[banner_sec]
+    let w = 6 * len(s)
+    print_sh(s, (SCREEN_W - w) / 2 + x, 20, 15)
+    if banner_m > 0 {
+      let nx = (SCREEN_W - 6 * (digits(banner_m) + 2)) / 2 + x
+      nx = print(banner_m, nx, 30, 6)
+      print(" m", nx, 30, 6)
+    }
+  } else {
+    print_sh("PAST YOUR BEST!", (SCREEN_W - 90) / 2 + x, 20, 6)
+  }
+}
+
+fn draw_over() {
+  fill(26, 24, 140, 84, 1)
+  rect(26, 24, 140, 84, 3)
+  print_c("YOUR LIGHT WENT OUT", 30, 6)
+  let s = sec_name[over_sec]
+  let nx = (SCREEN_W - 6 * (len(s) + 4)) / 2
+  nx = print("~ ", nx, 40, 8)
+  nx = print(s, nx, 40, 15)
+  print(" ~", nx, 40, 8)
+  print("DISTANCE", 36, 54, 15)
+  let x = 150 - 6 * (digits(dist_m) + 1)
+  x = print(dist_m, x, 54, 5)
+  print("m", x, 54, 15)
+  print("PETALS", 36, 64, 15)
+  print_right(petals, 150, 64, 8)
+  print("BEST", 36, 74, 15)
+  x = 150 - 6 * (digits(best) + 1)
+  x = print(best, x, 74, 6)
+  print("m", x, 74, 15)
+  if new_best && (state_t >> 4) & 1 == 0 { print_c("NEW BEST!", 86, 6) }
+  if state_t > 50 && (state_t >> 4) & 1 == 0 { print_c("PRESS A", 97, 15) }
+}
+== sprites ==
+; Night River palette (set in code): 0 deep water = transparent, 1 ink outline,
+; 2-3 water, 4 paper shade/foam, 5 paper, 6 candle, 7 flame, 8-9 petal,
+; a-c banks (dark, mid, grass), d-e stone, f mist.
+; 1: the boat, sail open, tea-light showing (the flame is drawn on top, 5-9)
+# 1 2x2
+................
+................
+................
+................
+................
+................
+................
+......1111......
+1....1e65e1....1
+51...1edde1...41
+5511111111111441
+1555555554444441
+.15555555444441.
+..155555544441..
+...1555554441...
+....11111111....
+; 3: the boat with the paper sail folded over the light, glowing from inside
+# 3 2x2
+.......11.......
+......1561......
+......1561......
+.....156761.....
+.....166771.....
+....15677761....
+....16777761....
+...1567776641...
+1..1566666641..1
+51.1555555541.41
+5511111111111441
+1555555554444441
+.15555555444441.
+..155555544441..
+...1555554441...
+....11111111....
+; 5-6: flame, two flicker frames; 7: leaning in the wind; 8: small; 9: guttering
+# 5
+...7....
+...7....
+..767...
+..767...
+.76567..
+.76567..
+..767...
+...6....
+# 6
+....7...
+...77...
+...767..
+..7667..
+.76567..
+.76557..
+..767...
+...6....
+# 7
+......7.
+.....77.
+....767.
+...767..
+..7657..
+..7657..
+..767...
+...6....
+# 8
+........
+........
+........
+...7....
+..767...
+..757...
+..767...
+...6....
+# 9
+........
+........
+........
+........
+........
+...7....
+..767...
+...6....
+; 10-11: a floating petal, two frames
+# 10
+........
+..88....
+.8588...
+.858888.
+..88889.
+...8899.
+....99..
+........
+# 11
+........
+....88..
+...8858.
+.888858.
+.98888..
+.9988...
+..99....
+........
+; 12: HUD candle, 13: HUD petal, 14: "hold B" bubble
+# 12
+...7....
+..767...
+..767...
+.76567..
+.76567..
+..767...
+.eeeeee.
+.dddddd.
+# 13
+........
+..88....
+.8588...
+.85888..
+..8889..
+...99...
+........
+........
+# 14
+.111111.
+16666661
+16611661
+16616161
+16611661
+16616161
+16611661
+.111111.
+; 15: a paper lantern hanging from a bridge
+# 15
+...1....
+..111...
+.16661..
+.67776..
+.16761..
+.16661..
+..111...
+...6....
+; 32, 34, 36: rocks (wet stone, lit from the top left)
+# 32 2x2
+................
+................
+................
+.....111111.....
+...11eeeeed11...
+..1eeffeeeddd1..
+..1effeeeedddd1.
+.1eeeeeeedddd21.
+.1eeeeedddddd21.
+.1ddeeddddddd21.
+.1dddddddd22221.
+..12dddd2222221.
+..1122222222211.
+....111111111...
+................
+................
+# 34 2x2
+................
+................
+......1111......
+.....1eee11.....
+....1eeffed1....
+...1eeffeeed1...
+...1eeeeeedd1...
+..1eeeeedddd21..
+..1eeeedddddd1..
+.1deeeddddddd21.
+.1dddddddddd221.
+.1ddddddd222221.
+..122222222221..
+...1111111111...
+................
+................
+# 36 2x2
+................
+................
+................
+................
+....11111.......
+...1effed1.111..
+..1eeeeedd1eee1.
+..1eeeeddd1edd21
+.1eeeedddd2ddd21
+.1deedddd22dd221
+.1ddddddd222221.
+.1dddd222222221.
+..122222222221..
+...1111111111...
+................
+................
+; 38, 40: foam where the current breaks on a rock, two frames (drawn under it)
+# 38 2x1
+.4............4.
+4f............f4
+.44..........44.
+..444......444..
+...4f444444f4...
+.....4.4..4.....
+................
+................
+# 40 2x1
+4..............4
+.4f..........f4.
+.444........444.
+...44f....f44...
+....44444444....
+...4..4..4..4...
+................
+................
+; 64: round tree, 66: willow, 68: bushes (seen from above, canopies)
+# 64 2x2
+................
+.....111111.....
+...11cccccb11...
+..1ccccccbbbb1..
+.1ccccccbbbbbb1.
+.1cccccbbbbbbb1.
+1cccccbbbbbbbba1
+1ccccbbbbbbbbaa1
+1cccbbbbbbbbbaa1
+1bbbbbbbbbbbaaa1
+.1bbbbbbbbbaaa1.
+.1abbbbbbaaaaa1.
+..1aaaaaaaaaa1..
+...11aaaaaa11...
+.....111111.....
+................
+# 66 2x2
+................
+.....111111.....
+...11cccccb11...
+..1ccccccbbbb1..
+.1cccccccbbbbb1.
+.1cc1ccc1bb1bb1.
+1cc1c1c1bb1b1ba1
+1c1cc1c1b1bb1ba1
+1c1c1cc1b1b1ba11
+1c1c1c1bb1b1ba1.
+.1.1c1c1b1b1a1..
+...1c1.1b1.1a1..
+...1c1.1b1..1...
+....1...1.......
+................
+................
+# 68 2x2
+................
+................
+..111....1111...
+.1ccb1..1cccb1..
+1cccbb11ccccbb1.
+1ccbbbcc1cbbbba1
+1cbbbccccbbbbaa1
+.1bbcccccbbbaa1.
+..1bcccbbbbaa1..
+..1bbbbbbbaaa1..
+...1abbbbbaa1...
+....1aaaaaa1....
+.....111111.....
+................
+................
+................
+; 70-72: reeds and cattails at the water's edge
+# 70 1x2
+..1.....
+.191....
+.191..1.
+.191.191
+.1c1.191
+..c..191
+..c..1c1
+.1c...c.
+.c1c..c.
+.c.c.c..
+c..cc.c.
+c.bc.cc.
+.bcbcb..
+bcbcbcb.
+.bbcbb..
+..bbb...
+# 71 1x2
+....1...
+...191..
+...191..
+...191..
+...1c1..
+.1..c...
+1c..c..1
+.c..c.1c
+.c..c.c.
+..c.cc..
+..c.c..c
+...cc.c.
+.b.cbc..
+.bcbcbc.
+..bcbb..
+...bb...
+# 72 1x2
+........
+......c.
+.c....c.
+.c...c..
+..c..c.c
+..c.c..c
+c..cc.c.
+c..c..c.
+.c.c.c..
+.cc.cc..
+..ccc.c.
+.c.cc.c.
+..bcbc..
+.bcbcbc.
+..bcbb..
+...bb...
+; 73: stone lantern that marks every 250 m
+# 73 1x2
+..1111..
+.1eeee1.
+1eeeeed1
+.1dddd1.
+..1661..
+..1671..
+.1dddd1.
+1eeeedd1
+.1dddd1.
+..1ed1..
+..1ed1..
+..1ed1..
+.1eedd1.
+1eeeddd1
+11111111
+........
+; 96-99: bank details (grass, flowers, stones, grass); 100-101: lily pads
+# 96
+........
+........
+...c....
+.c.c.c..
+..cbc.c.
+.cbcbc..
+..bbb...
+........
+# 97
+........
+..5.....
+.565..6.
+..5..676
+..c...6.
+.cbc..c.
+..b..cbc
+........
+# 98
+........
+........
+...11...
+..1ed1..
+.1edd11.
+.1dd1ed1
+..111dd1
+.....11.
+# 99
+........
+.c....c.
+.c..c.c.
+..c.c.c.
+.cbcbc..
+..bcb...
+........
+........
+# 100
+........
+..11.1..
+.1cc1c1.
+1ccc.cc1
+1cccccc1
+1bcccbb1
+.1bbbb1.
+..1111..
+# 101
+........
+..1111..
+.1cc551.
+1ccc5651
+1cccc551
+1bcccbb1
+.1bbbb1.
+..1111..
+; 102: a drifting log, weathered grey, cut ends showing their rings (3x1)
+# 102 3x1
+..11111111111111111111..
+.154eeeeeeeeeeeeeeee451.
+1545eeee1eeeeeeee1ee5451
+1555dddddddddddd1ddd5551
+1545dd1ddddddddddddd5451
+.1542222222222222222451.
+..11111111111111111111..
+........................
+== instruments ==
+; music: 0 lead (soft pulse with vibrato), 1 bass (triangle), 2 harp (triangle pluck)
+0: wave=1 attack=3 decay=14 sustain=7 release=10 vibrato=3 vibspeed=5
+1: wave=3 attack=0 decay=24 sustain=6 release=8
+2: wave=3 attack=0 decay=12 sustain=1 release=4
+; effects
+3: wave=2 attack=0 decay=6 sustain=0 release=3
+4: wave=5 attack=0 decay=8 sustain=0 release=2 sweep=-6
+5: wave=5 attack=0 decay=18 sustain=0 release=4 sweep=-10
+6: wave=4 attack=0 decay=14 sustain=0 release=3 sweep=-12
+7: wave=5 attack=20 decay=30 sustain=5 release=20 vibrato=16 vibspeed=2
+8: wave=3 attack=0 decay=30 sustain=4 release=8 vibrato=24 vibspeed=10 sweep=-3
+9: wave=5 attack=0 decay=20 sustain=0 release=6 sweep=-4
+10: wave=1 attack=0 decay=3 sustain=0 release=1
+11: wave=3 attack=0 decay=24 sustain=2 release=14 vibrato=2 vibspeed=6
+12: wave=5 attack=0 decay=4 sustain=0 release=2
+== patterns ==
+; melody, one pattern per order row (D | Bm ...)
+# 0 speed=7
+F#5 0 a
+...
+...
+...
+...
+...
+E-5 0 a
+...
+D-5 0 a
+...
+...
+...
+B-4 0 a
+...
+...
+...
+C#5 0 a
+...
+D-5 0 a
+...
+...
+...
+...
+...
+# 1 speed=7
+D-5 0 a
+...
+...
+...
+B-4 0 a
+...
+...
+...
+G-4 0 a
+...
+...
+...
+A-4 0 a
+...
+...
+...
+C#5 0 a
+...
+...
+...
+E-5 0 a
+...
+...
+...
+# 2 speed=7
+F#5 0 a
+...
+...
+...
+...
+...
+A-5 0 a
+...
+...
+...
+...
+...
+F#5 0 a
+...
+...
+...
+...
+...
+E-5 0 a
+...
+C#5 0 a
+...
+...
+...
+# 3 speed=7
+D-5 0 a
+...
+...
+...
+B-4 0 a
+...
+...
+...
+D-5 0 a
+...
+E-5 0 a
+...
+C#5 0 a
+...
+...
+...
+...
+...
+B-4 0 a
+...
+A-4 0 a
+...
+...
+off
+# 4 speed=7
+D-5 0 a
+...
+...
+...
+...
+...
+F#5 0 a
+...
+...
+...
+...
+...
+G-5 0 a
+...
+...
+...
+...
+...
+E-5 0 a
+...
+D-5 0 a
+...
+...
+...
+# 5 speed=7
+A-4 0 a
+...
+...
+...
+...
+...
+D-5 0 a
+...
+...
+...
+...
+...
+E-5 0 a
+...
+...
+...
+...
+...
+C#5 0 a
+...
+A-4 0 a
+...
+...
+...
+# 6 speed=7
+B-4 0 a
+...
+...
+...
+D-5 0 a
+...
+...
+...
+F#5 0 a
+...
+...
+...
+G-5 0 a
+...
+...
+...
+...
+...
+E-5 0 a
+...
+B-4 0 a
+...
+...
+...
+# 7 speed=7
+C#5 0 a
+...
+...
+...
+...
+...
+E-5 0 a
+...
+...
+...
+...
+...
+D-5 0 a
+...
+...
+...
+...
+...
+...
+...
+...
+...
+off
+...
+; bass: root on the first beat, the fifth on the third (pairs D Bm, G A, D F#m, Bm G, D A, Bm Em, A D)
+# 8 speed=7
+D-3 1 b
+...
+...
+...
+...
+...
+...
+...
+A-2 1 8
+...
+...
+...
+B-2 1 b
+...
+...
+...
+...
+...
+...
+...
+F#2 1 8
+...
+...
+...
+# 9 speed=7
+G-2 1 b
+...
+...
+...
+...
+...
+...
+...
+D-3 1 8
+...
+...
+...
+A-2 1 b
+...
+...
+...
+...
+...
+...
+...
+E-2 1 8
+...
+...
+...
+# 10 speed=7
+D-3 1 b
+...
+...
+...
+...
+...
+...
+...
+A-2 1 8
+...
+...
+...
+F#2 1 b
+...
+...
+...
+...
+...
+...
+...
+C#3 1 8
+...
+...
+...
+# 11 speed=7
+B-2 1 b
+...
+...
+...
+...
+...
+...
+...
+F#2 1 8
+...
+...
+...
+G-2 1 b
+...
+...
+...
+...
+...
+...
+...
+D-3 1 8
+...
+...
+...
+# 12 speed=7
+D-3 1 b
+...
+...
+...
+...
+...
+...
+...
+A-2 1 8
+...
+...
+...
+A-2 1 b
+...
+...
+...
+...
+...
+...
+...
+E-2 1 8
+...
+...
+...
+# 13 speed=7
+B-2 1 b
+...
+...
+...
+...
+...
+...
+...
+F#2 1 8
+...
+...
+...
+E-2 1 b
+...
+...
+...
+...
+...
+...
+...
+B-2 1 8
+...
+...
+...
+# 14 speed=7
+A-2 1 b
+...
+...
+...
+...
+...
+...
+...
+E-2 1 8
+...
+...
+...
+D-3 1 b
+...
+...
+...
+...
+...
+...
+...
+A-2 1 8
+...
+...
+...
+; harp: a rolling 1-5-8-10-8-5 arpeggio, the same chord pairs
+# 15 speed=7
+D-4 2 7
+...
+A-4 2 5
+...
+D-5 2 5
+...
+F#5 2 7
+...
+D-5 2 5
+...
+A-4 2 5
+...
+B-3 2 7
+...
+F#4 2 5
+...
+B-4 2 5
+...
+D-5 2 7
+...
+B-4 2 5
+...
+F#4 2 5
+...
+# 16 speed=7
+G-3 2 7
+...
+D-4 2 5
+...
+G-4 2 5
+...
+B-4 2 7
+...
+G-4 2 5
+...
+D-4 2 5
+...
+A-3 2 7
+...
+E-4 2 5
+...
+A-4 2 5
+...
+C#5 2 7
+...
+A-4 2 5
+...
+E-4 2 5
+...
+# 17 speed=7
+D-4 2 7
+...
+A-4 2 5
+...
+D-5 2 5
+...
+F#5 2 7
+...
+D-5 2 5
+...
+A-4 2 5
+...
+F#3 2 7
+...
+C#4 2 5
+...
+F#4 2 5
+...
+A-4 2 7
+...
+F#4 2 5
+...
+C#4 2 5
+...
+# 18 speed=7
+B-3 2 7
+...
+F#4 2 5
+...
+B-4 2 5
+...
+D-5 2 7
+...
+B-4 2 5
+...
+F#4 2 5
+...
+G-3 2 7
+...
+D-4 2 5
+...
+G-4 2 5
+...
+B-4 2 7
+...
+G-4 2 5
+...
+D-4 2 5
+...
+# 19 speed=7
+D-4 2 7
+...
+A-4 2 5
+...
+D-5 2 5
+...
+F#5 2 7
+...
+D-5 2 5
+...
+A-4 2 5
+...
+A-3 2 7
+...
+E-4 2 5
+...
+A-4 2 5
+...
+C#5 2 7
+...
+A-4 2 5
+...
+E-4 2 5
+...
+# 20 speed=7
+B-3 2 7
+...
+F#4 2 5
+...
+B-4 2 5
+...
+D-5 2 7
+...
+B-4 2 5
+...
+F#4 2 5
+...
+E-3 2 7
+...
+B-3 2 5
+...
+E-4 2 5
+...
+G-4 2 7
+...
+E-4 2 5
+...
+B-3 2 5
+...
+# 21 speed=7
+A-3 2 7
+...
+E-4 2 5
+...
+A-4 2 5
+...
+C#5 2 7
+...
+A-4 2 5
+...
+E-4 2 5
+...
+D-4 2 7
+...
+A-4 2 5
+...
+D-5 2 5
+...
+F#5 2 7
+...
+D-5 2 5
+...
+A-4 2 5
+...
+; dart: a splash
+# 24 speed=2
+C-6 4 c
+G-5 4 9
+D-5 4 6
+; petal, rising with each petal in a chain (25-28)
+# 25 speed=3
+E-6 3 a
+B-6 3 8
+# 26 speed=3
+F#6 3 a
+C#7 3 8
+# 27 speed=3
+G#6 3 a
+D#7 3 8
+# 28 speed=3
+B-6 3 a
+F#7 3 8
+; rock: a thump and a low crunch
+# 29 speed=4
+C-4 5 f
+G-2 6 d
+...
+D-2 6 8
+; bank scrape
+# 30 speed=2
+A-5 4 9
+E-5 4 7
+A-5 4 6
+C-5 4 4
+; wind rising (warning)
+# 31 speed=15
+G-4 7 4
+C-5 7 6
+...
+; gust
+# 32 speed=20
+C-5 7 b
+...
+...
+A-4 7 8
+; whirlpool spin
+# 33 speed=5
+G-4 8 d
+...
+...
+D-4 8 a
+...
+...
+A-3 8 7
+; the light goes out: a puff and falling bells
+# 34 speed=9
+C-6 9 a
+E-5 b b
+C-5 b 9
+A-4 b 8
+E-4 b 6
+...
+...
+; milestone bell
+# 35 speed=5
+D-5 b c
+F#5 b c
+A-5 b b
+D-6 b a
+...
+...
+; start
+# 36 speed=3
+D-5 3 a
+A-5 3 a
+D-6 3 b
+...
+; paper sail folds
+# 37 speed=2
+E-6 a 5
+B-5 a 4
+; pause
+# 38 speed=3
+A-5 3 8
+...
+; reeds rustle
+# 39 speed=2
+C-7 c 5
+G-6 c 4
+D-7 c 3
+; relight on the title
+# 40 speed=3
+A-4 3 8
+D-5 3 9
+F#5 3 a
+A-5 3 a
+; low light heartbeat
+# 41 speed=4
+A-2 1 c
+off
+A-2 1 7
+off
+; past your best
+# 42 speed=4
+D-5 b c
+A-5 b c
+D-6 b c
+F#6 b b
+A-6 b a
+...
+...
+== order ==
+; melody, bass, harp; channel 3 is left for sound effects
+00 08 15 --
+01 09 16 --
+02 10 17 --
+03 09 16 --
+04 11 18 --
+05 12 19 --
+06 13 20 --
+07 14 21 --
+== songs ==
+0: start=0 end=7 loop=0
