@@ -28,7 +28,7 @@ demo: 0:- 150:RIGHT 152:- 300:RIGHT 302:- 450:RIGHT 452:- 600:RIGHT 602:-
 const SHEET = 0x3000
 const COUNT = 5
 
-var names: str[COUNT] = ["SLIME", "HEART", "LANTERN", "LAMPLIGHTER", "CHEST"]
+var names: str[COUNT] = ["SLIME", "HEART", "LANTERN", "WANDERER", "CHEST"]
 var flat_n: int[COUNT] = [1, 2, 3, 4, 8]
 var done_n: int[COUNT] = [17, 18, 19, 6, 10]
 var size: int[COUNT] = [1, 1, 1, 2, 2]          // in sprites: 1 = 8 x 8, 2 = 16 x 16
@@ -121,7 +121,7 @@ fn draw() {
 ..7777..
 ...22...
 ........
-; 4: the lamplighter (16 x 16)
+; 4: the wanderer (16 x 16)
 # 4 2x2
 ................
 .....22222......
@@ -188,7 +188,7 @@ fn draw() {
 .177771.
 ..1221..
 ...11...
-; 6: the lamplighter
+; 6: the wanderer
 # 6 2x2
 ....111111......
 ...13333221.....
