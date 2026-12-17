@@ -392,8 +392,9 @@ export class Apu {
       // "Given the same ROM, seed and per-tick button inputs, the machine produces the
       // same pixels, the same memory and the same sound registers, on every host."
       // The low 16 bits of a huge rounded float are the last bits of the host's pow(),
-      // which engines do not agree on; below 65535.5 Hz every reachable pitch is at
-      // least 2.6e-8 (relative) away from a rounding boundary, so rounding is safe.
+      // which engines are not required to agree on; below 65535.5 Hz every reachable
+      // pitch is at least 2.6e-8 (relative) away from a rounding boundary, so rounding
+      // is safe.
       const hz = v.active ? Math.min(Math.round(v.freq), 0xffff) : 0
       const at = REG.APU_STATUS + ch * 8
       ram[at] = ram[AUDIO.INSTRUMENTS + v.instrument * AUDIO.INSTRUMENT_SIZE]

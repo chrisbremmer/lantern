@@ -20,8 +20,8 @@
 //       16 bits is reported as 65535. §3 only says "frequency in Hz, rounded, unsigned
 //       16-bit"; 00-overview.md decides it: "the machine produces the same pixels, the
 //       same memory and the same sound registers, on every host". The low 16 bits of
-//       a huge rounded float are the last bits of the host's pow(), which hosts do
-//       not agree on, so wrapping cannot meet that sentence and saturating can.
+//       a huge rounded float are the last bits of the host's pow(), which hosts are
+//       not required to agree on, so wrapping cannot promise that and saturating can.
 // The tests avoid depending on R4–R6 except where a test says so in its name.
 
 import { AUDIO, REG } from '../../../src/spec/memory.js'
