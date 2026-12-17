@@ -53,23 +53,26 @@ function cameraValue(rng, screenSize) {
 }
 
 /**
- * A position along one axis. Mostly lands on or near the screen as seen through the
- * camera; sometimes far away, at the 16-bit limits, or beyond them (to be clamped).
+ * A position along one axis. `lo … hi` is the part of the screen (in screen
+ * coordinates) where a pixel would be visible; `cam` turns it into logical coordinates.
+ * Mostly lands inside or just around that window; sometimes far away, at the 16-bit
+ * limits, or beyond them (to be clamped).
  */
-function position(rng, cam, screenSize) {
+function position(rng, cam, lo, hi) {
   const roll = rng.int(0, 99)
-  if (roll < 70) return cam + rng.int(-24, screenSize + 24)
-  if (roll < 82) return cam + rng.int(-400, screenSize + 400)
-  if (roll < 90) return rng.pick([-32768, -32767, 32766, 32767, 0, -1])
+  if (roll < 72) return cam + rng.int(lo, hi)
+  if (roll < 83) return cam + rng.int(lo - 24, hi + 24)
+  if (roll < 88) return cam + rng.int(-400, 600)
+  if (roll < 92) return rng.pick([-32768, -32767, 32766, 32767, 0, -1])
   if (roll < 95) return rng.int(-32768, 32767)
   return rng.pick([
     32768,
     40000,
     65535,
     65536,
-    65536 + rng.int(0, screenSize), // would land on screen if the value wrapped to 16 bits
-    cam + 65536 + rng.int(0, screenSize),
-    cam - 65536 + rng.int(0, screenSize),
+    65536 + rng.int(lo, hi), // would land on screen if the value wrapped to 16 bits
+    cam + 65536 + rng.int(lo, hi),
+    cam - 65536 + rng.int(lo, hi),
     -32769,
     -40000,
     -65536,
@@ -79,10 +82,8 @@ function position(rng, cam, screenSize) {
   ])
 }
 
-/** Like position(), but never outside −32768 … 32767. */
-function position16(rng, cam, screenSize) {
-  return clamp16(position(rng, cam, screenSize))
-}
+/** The whole screen as a window for position(). */
+const FULL = Object.freeze({ x0: 0, x1: SCREEN_W - 1, y0: 0, y1: SCREEN_H - 1 })
 
 function size(rng) {
   const roll = rng.int(0, 99)
@@ -140,32 +141,36 @@ function scene(rng, { sprites = false, noise = 0 } = {}) {
   const camY = cameraValue(rng, SCREEN_H - 1)
   if (camX !== 0 || camY !== 0) steps.push(pokeCamera(camX, camY))
 
-  // CLIP
+  // CLIP, and the window of the screen that stays visible under it
+  let clip = [0, 0, SCREEN_W, SCREEN_H]
   const clipRoll = rng.int(0, 99)
   if (clipRoll >= 50 && clipRoll < 85) {
-    const x = rng.int(0, SCREEN_W)
-    const y = rng.int(0, SCREEN_H)
-    steps.push(pokeClip(x, y, rng.int(0, SCREEN_W - x), rng.int(0, SCREEN_H - y)))
-  } else if (clipRoll >= 85 && clipRoll < 95) {
     const x = rng.int(0, SCREEN_W - 1)
     const y = rng.int(0, SCREEN_H - 1)
-    steps.push(pokeClip(x, y, rng.int(0, 1), rng.int(0, 1)))
-  } else if (clipRoll >= 95) {
+    clip = [x, y, rng.int(1, SCREEN_W - x), rng.int(1, SCREEN_H - y)]
+  } else if (clipRoll >= 85 && clipRoll < 92) {
+    clip = [rng.int(0, SCREEN_W), rng.int(0, SCREEN_H), rng.int(0, 2), rng.int(0, 2)]
+  } else if (clipRoll >= 92) {
     // poked bytes may describe a rectangle that sticks out of the screen
-    steps.push(pokeClip(rng.int(0, 255), rng.int(0, 255), rng.int(0, 255), rng.int(0, 255)))
+    clip = [rng.int(0, 255), rng.int(0, 255), rng.int(0, 255), rng.int(0, 255)]
   }
+  if (clipRoll >= 50) steps.push(pokeClip(...clip))
+  let win = { x0: clip[0], x1: Math.min(clip[0] + clip[2], SCREEN_W) - 1, y0: clip[1], y1: Math.min(clip[1] + clip[3], SCREEN_H) - 1 }
+  if (win.x1 < win.x0 || win.y1 < win.y0) win = FULL // nothing is visible anyway
 
   // a drawing colour that shows against the background where possible
   let c = colour(rng)
   for (let tries = 0; tries < 8 && (remap[c & 15] & 15) === bg; tries++) c = rng.int(0, 15)
 
-  return { steps, camX, camY, c }
+  const x = () => position(rng, camX, win.x0, win.x1)
+  const y = () => position(rng, camY, win.y0, win.y1)
+  return { steps, camX, camY, c, win, x, y }
 }
 
 /** Random sprite sheet, map and flags. */
 function assets(rng, steps) {
   steps.push(randomPixels(MEM.SPRITES, MEM.SPRITES_SIZE, rng.next(), rng.pick([0, 0.3, 0.6]), 'sprite sheet'))
-  steps.push(randomBytes(MEM.MAP, MEM.MAP_SIZE, rng.next(), rng.pick([0.2, 0.5, 0.8]), 'tile map'))
+  steps.push(randomBytes(MEM.MAP, MEM.MAP_SIZE, rng.next(), rng.pick([0.1, 0.4, 0.8]), 'tile map'))
   steps.push(randomBytes(MEM.FLAGS, MEM.FLAGS_SIZE, rng.next(), 0.25, 'sprite flags'))
 }
 
@@ -173,22 +178,22 @@ function assets(rng, steps) {
 
 function plotCase(rng) {
   const s = scene(rng)
-  s.steps.push(call('plot', position(rng, s.camX, SCREEN_W), position(rng, s.camY, SCREEN_H), s.c))
+  s.steps.push(call('plot', s.x(), s.y(), s.c))
   return s.steps
 }
 
 function pointCase(rng) {
   const s = scene(rng, { noise: 1 })
-  for (let i = 0; i < 4; i++) s.steps.push(call('point', position(rng, s.camX, SCREEN_W), position(rng, s.camY, SCREEN_H)))
+  for (let i = 0; i < 4; i++) s.steps.push(call('point', s.x(), s.y()))
   return s.steps
 }
 
 function lineCase(rng) {
   const s = scene(rng)
-  let x0 = position(rng, s.camX, SCREEN_W)
-  let y0 = position(rng, s.camY, SCREEN_H)
-  let x1 = position(rng, s.camX, SCREEN_W)
-  let y1 = position(rng, s.camY, SCREEN_H)
+  const x0 = s.x()
+  const y0 = s.y()
+  let x1 = s.x()
+  let y1 = s.y()
   const shape = rng.int(0, 19)
   if (shape === 0 || shape === 1) y1 = y0 // horizontal
   if (shape === 2 || shape === 3) x1 = x0 // vertical
@@ -208,13 +213,13 @@ function lineCase(rng) {
 function boxCase(name) {
   return (rng) => {
     const s = scene(rng)
-    let x = position(rng, s.camX, SCREEN_W)
-    let y = position(rng, s.camY, SCREEN_H)
+    let x = s.x()
+    let y = s.y()
     const w = size(rng)
     const h = size(rng)
     // sometimes put the far corner on screen instead of the near one
-    if (rng.chance(0.2) && w > 0) x = s.camX + rng.int(0, SCREEN_W - 1) - (w - 1)
-    if (rng.chance(0.2) && h > 0) y = s.camY + rng.int(0, SCREEN_H - 1) - (h - 1)
+    if (rng.chance(0.2) && w > 0) x = s.camX + rng.int(s.win.x0, s.win.x1) - (w - 1)
+    if (rng.chance(0.2) && h > 0) y = s.camY + rng.int(s.win.y0, s.win.y1) - (h - 1)
     s.steps.push(call(name, x, y, w, h, s.c))
     return s.steps
   }
@@ -224,19 +229,19 @@ function roundCase(name) {
   return (rng) => {
     const s = scene(rng)
     const r = radius(rng)
-    let x = position(rng, s.camX, SCREEN_W)
-    let y = position(rng, s.camY, SCREEN_H)
+    let x = s.x()
+    let y = s.y()
     if (r > 40 && rng.chance(0.5)) {
       // put the edge of a big circle on screen, where the inequality is decided
-      if (rng.chance(0.5)) x = s.camX + rng.int(0, SCREEN_W - 1) + rng.pick([-r, r])
-      else y = s.camY + rng.int(0, SCREEN_H - 1) + rng.pick([-r, r])
+      if (rng.chance(0.5)) x = s.camX + rng.int(s.win.x0, s.win.x1) + rng.pick([-r, r])
+      else y = s.camY + rng.int(s.win.y0, s.win.y1) + rng.pick([-r, r])
     }
     s.steps.push(call(name, x, y, r, s.c))
     return s.steps
   }
 }
 
-function spriteArgs(rng, camX, camY) {
+function spriteArgs(rng, camX, camY, win = FULL) {
   const n = rng.chance(0.85) ? rng.int(0, 255) : rng.pick([-1, 256, 511, 1000, -256, 255 + 256 * rng.int(1, 9), rng.int(INT_MIN, INT_MAX)])
   const flip = rng.chance(0.8) ? rng.int(0, 3) : rng.pick([4, 5, 6, 7, -1, -2, 255, 257, 0x102])
   const blocks = () => {
@@ -249,22 +254,23 @@ function spriteArgs(rng, camX, camY) {
   }
   const w = blocks()
   const h = blocks()
-  let x = position(rng, camX, SCREEN_W)
-  let y = position(rng, camY, SCREEN_H)
+  // aim the block, not just its corner, at the visible window
+  let x = position(rng, camX, win.x0, win.x1) - rng.int(0, 7)
+  let y = position(rng, camY, win.y0, win.y1) - rng.int(0, 7)
   // a flipped block puts the sheet's pixels at its far side: aim that side at the screen
-  if (flip & 1 && w > 2 && rng.chance(0.7)) x = camX + rng.int(0, SCREEN_W - 1) - (8 * w - 1) + rng.int(0, 40)
-  if (flip & 2 && h > 2 && rng.chance(0.7)) y = camY + rng.int(0, SCREEN_H - 1) - (8 * h - 1) + rng.int(0, 40)
+  if (flip & 1 && w > 2 && rng.chance(0.7)) x = camX + rng.int(win.x0, win.x1) - (8 * w - 1) + rng.int(0, 40)
+  if (flip & 2 && h > 2 && rng.chance(0.7)) y = camY + rng.int(win.y0, win.y1) - (8 * h - 1) + rng.int(0, 40)
   return [n, x, y, flip, w, h]
 }
 
 function spriteCase(rng) {
   const s = scene(rng, { sprites: true, noise: 0.25 })
   assets(rng, s.steps)
-  s.steps.push(call('sprite', ...spriteArgs(rng, s.camX, s.camY)))
+  s.steps.push(call('sprite', ...spriteArgs(rng, s.camX, s.camY, s.win)))
   return s.steps
 }
 
-function tilesArgs(rng, camX, camY) {
+function tilesArgs(rng, camX, camY, win = FULL) {
   const cell = (limit) => {
     const roll = rng.int(0, 99)
     if (roll < 70) return rng.int(-2, limit - 1)
@@ -274,22 +280,22 @@ function tilesArgs(rng, camX, camY) {
   }
   const count = () => {
     const roll = rng.int(0, 99)
-    if (roll < 50) return rng.int(1, 6)
-    if (roll < 70) return rng.int(7, 30)
+    if (roll < 35) return rng.int(1, 6)
+    if (roll < 72) return rng.int(7, 30)
     if (roll < 80) return rng.int(-2, 0)
     if (roll < 90) return rng.int(31, 200)
     return rng.pick([32767, 1000, 128, 64, 129, 65, 30000])
   }
   const maskRoll = rng.int(0, 99)
-  const mask = maskRoll < 60 ? 0 : maskRoll < 85 ? 1 << rng.int(0, 7) : maskRoll < 95 ? rng.int(1, 255) : rng.pick([256, -1, 0x101, INT_MIN, 0xff00])
+  const mask = maskRoll < 70 ? 0 : maskRoll < 87 ? 1 << rng.int(0, 7) : maskRoll < 95 ? rng.int(1, 255) : rng.pick([256, -1, 0x101, INT_MIN, 0xff00])
 
   for (let tries = 0; tries < 30; tries++) {
     const mx = cell(MAP_W)
     const my = cell(MAP_H)
     const w = count()
     const h = count()
-    const x = position(rng, camX, SCREEN_W)
-    const y = position(rng, camY, SCREEN_H)
+    const x = position(rng, camX, win.x0, win.x1) - rng.int(0, 24)
+    const y = position(rng, camY, win.y0, win.y1) - rng.int(0, 24)
     // Keep clear of the one unspecified corner: a cell inside the map whose pixel
     // position would pass 32767 (would sprite() clamp it again?).
     const lastCol = Math.min(w, MAP_W - mx) - 1
@@ -304,7 +310,7 @@ function tilesArgs(rng, camX, camY) {
 function tilesCase(rng) {
   const s = scene(rng, { sprites: true, noise: 0.25 })
   assets(rng, s.steps)
-  s.steps.push(call('tiles', ...tilesArgs(rng, s.camX, s.camY)))
+  s.steps.push(call('tiles', ...tilesArgs(rng, s.camX, s.camY, s.win)))
   return s.steps
 }
 
@@ -322,7 +328,7 @@ function text(rng) {
 
 function printCase(rng) {
   const s = scene(rng)
-  s.steps.push(call('print', text(rng), position16(rng, s.camX, SCREEN_W), position16(rng, s.camY, SCREEN_H), s.c))
+  s.steps.push(call('print', text(rng), clamp16(s.x() - rng.int(0, 20)), clamp16(s.y() - rng.int(0, 7)), s.c))
   return s.steps
 }
 
@@ -386,8 +392,8 @@ function mixedCase(rng) {
   assets(rng, steps)
   let camX = 0
   let camY = 0
-  const px = () => position(rng, camX, SCREEN_W)
-  const py = () => position(rng, camY, SCREEN_H)
+  const px = () => position(rng, camX, 0, SCREEN_W - 1)
+  const py = () => position(rng, camY, 0, SCREEN_H - 1)
   for (let i = 0; i < 28; i++) {
     switch (rng.int(0, 17)) {
       case 0: {
@@ -439,7 +445,7 @@ function mixedCase(rng) {
         steps.push(call('tiles', ...tilesArgs(rng, camX, camY)))
         break
       case 15:
-        steps.push(call('print', text(rng), position16(rng, camX, SCREEN_W), position16(rng, camY, SCREEN_H), colour(rng)))
+        steps.push(call('print', text(rng), clamp16(px()), clamp16(py()), colour(rng)))
         break
       case 16:
         steps.push(call('tileSet', rng.int(-2, MAP_W + 1), rng.int(-2, MAP_H + 1), rng.int(0, 300)))

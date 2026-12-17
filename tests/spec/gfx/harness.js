@@ -265,6 +265,11 @@ export function agree(steps, what = 'the Gpu') {
  * them, each reduced to the fewest steps that still fail and printed as a script.
  */
 export function differential(name, seed, count, makeCase) {
+  // For a longer soak: GFX_FUZZ_SCALE=20 multiplies the number of cases, and
+  // GFX_FUZZ_SEED=<n> shifts every suite onto different cases. Defaults are fixed, so a
+  // normal run is the same every time.
+  count = Math.max(1, Math.round(count * (Number(process.env.GFX_FUZZ_SCALE) || 1)))
+  seed = (seed + (Number(process.env.GFX_FUZZ_SEED) || 0)) >>> 0
   const shown = []
   let failed = 0
   let ran = 0
