@@ -1,0 +1,2384 @@
+lantern cart v1
+title: Ember Run
+author: Lantern Launch Team
+desc: Carry a live ember through three flooded caverns before it burns out.
+genre: Platformer
+poster: 600
+demo: 0:- 30:A 34:- 80:RIGHT
+
+== code ==
+// EMBER RUN — carry a live ember through three caverns before it burns out.
+//
+// The ember is the timer: it burns down every frame, a drip of water or a bat's wing
+// knocks some of it off, and touching a brazier lights it (a checkpoint) and fills
+// the ember again. Run, jump (hold A for height), slide down walls and jump off them.
+//
+// World coordinates are level-local pixels: a level is LVL_W x LVL_H cells of the map
+// starting at map row row0 = lvl * LVL_H. Everything that moves keeps fix positions.
+
+// ---- tile flags (bits of each sprite's flag byte) --------------------------------
+const SOLID = 1
+const WATER = 2
+const CRUMBLE = 8
+const ONEWAY = 16
+const BRAZIER = 32
+const DRIP = 64
+
+// ---- tiles and map markers ---------------------------------------------------------
+const T_CRUMBLE = 7
+const T_CRACK_A = 8
+const T_CRACK_B = 9
+const T_DRIP = 12
+const T_BRAZIER = 13
+const T_BRAZIER_LIT = 14
+const M_EXIT = 251
+const M_CINDER = 252
+const M_START = 253
+const M_BAT = 254
+const M_SWOOP = 255
+
+// ---- sprites ---------------------------------------------------------------------
+const S_IDLE = 16
+const S_RUN = 17
+const S_JUMP = 19
+const S_FALL = 20
+const S_SLIDE = 21
+const S_ASH = 22
+const S_BLINK = 23
+const S_BAT = 24
+const S_BAT_HANG = 26
+const S_DROP = 27
+const S_CINDER = 28
+const S_FLAME = 30
+const S_HEARTH = 32
+const S_ICON = 34
+const S_LIFE = 35
+const S_SMALLFLAME = 36
+
+// ---- level geometry ----------------------------------------------------------------
+const LVL_W = 128
+const LVL_H = 21
+const NUM_LEVELS = 3
+const HUD_H = 10
+const VIEW_H = 118
+const MAP_ADDR = 0x5000
+const BACKUP_ADDR = 0x8000       // map_backup below is the first global
+const PAL_REGS = 0x7100
+
+// ---- feel ------------------------------------------------------------------------
+const ACCEL_GROUND = 0.24
+const ACCEL_AIR = 0.15
+const FRICTION = 0.70
+const AIR_DRAG = 0.90
+const MAX_RUN = 1.5
+const GRAV = 0.30
+const GRAV_HOLD = 0.18
+const MAX_FALL = 3.25
+const JUMP_V = 3.25
+const JUMP_CUT = 1.1
+const SLIDE_MAX = 0.65
+const WJ_VX = 1.65
+const WJ_VY = 3.05
+const COYOTE = 6
+const BUFFER = 7
+const WALL_GRACE = 6
+
+// ---- the ember ---------------------------------------------------------------------
+const EMBER_MAX = 1260           // 21 seconds of light
+const EMBER_LOW = 330
+const CINDER_GAIN = 210
+const DOUSE_LOSS = 330
+const BAT_LOSS = 270
+
+// ---- states ------------------------------------------------------------------------
+const ST_TITLE = 0
+const ST_PLAY = 1
+const ST_DYING = 2
+const ST_CLEAR = 3
+const ST_OVER = 4
+const ST_WIN = 5
+
+const SLOT_BEST = 0
+const SLOT_FAR = 1
+
+// ---- sound -------------------------------------------------------------------------
+const SONG_CAVE = 0
+const SONG_TITLE = 1
+const SFX_JUMP = 20
+const SFX_CINDER = 21
+const SFX_LIGHT = 22
+const SFX_HISS = 23
+const SFX_HURT = 24
+const SFX_STOMP = 25
+const SFX_CRUMBLE = 26
+const SFX_SNUFF = 27
+const SFX_CLEAR = 28
+const SFX_BLIP = 29
+const SFX_LOW = 30
+const SFX_WALLJUMP = 31
+const SFX_WIN = 32
+const SFX_SPLASH = 33
+const SFX_LAND = 34
+const SFX_DRIP = 35
+
+// ---- pools -------------------------------------------------------------------------
+const MAX_BATS = 12
+const MAX_EMIT = 24
+const MAX_DROPS = 16
+const MAX_CRUMBS = 24
+const MAX_PARTS = 72
+const MAX_CINDERS = 48
+const MAX_BRAZ = 8
+const MAX_LIT = 200
+
+struct Bat { x: fix, y: fix, hx: fix, hy: fix, vx: fix, vy: fix, t: int, kind: int, state: int, alive: bool }
+struct Emitter { x: int, y: int, period: int, t: int }
+struct Drop { x: fix, y: fix, vy: fix, alive: bool }
+struct Crumb { mx: int, my: int, t: int, state: int }
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, max: int, kind: int }
+struct Cinder { x: int, y: int, taken: bool }
+struct Braz { x: int, y: int, lit: bool }
+
+// The pristine map, copied at power-on and restored for each level: pick-ups, lit
+// braziers and fallen ledges are all changes to the map. It must stay the first global.
+var map_backup: byte[8192]
+var base_pal: byte[48]
+
+var state = ST_TITLE
+var state_t = 0
+var paused = false
+var freeze = 0
+var shake = 0
+var flash = 0.0
+var flash_r = 255
+var flash_g = 240
+var flash_b = 200
+var fade = 0.0
+var fade_to = 1.0
+
+var lvl = 0
+var row0 = 0
+var score = 0
+var best = 0
+var far = 0
+var lives = 3
+var play_t = 0
+var new_best = false
+var level_t = 0
+var bonus = 0
+var bonus_shown = 0
+
+// the player
+var px = 0.0
+var py = 0.0
+var vx = 0.0
+var vy = 0.0
+var facing = 1
+var grounded = false
+var coyote = 0
+var jump_buf = 0
+var wall_t = 0
+var wall_side = 0
+var touch_l = false
+var touch_r = false
+var sliding = false
+var lock = 0
+var drop_t = 0
+var inv = 0
+var run_anim = 0.0
+var land_t = 0
+var ember = EMBER_MAX
+var ember_shown = 0.0
+var cp_x = 0
+var cp_y = 0
+var exit_x = 0
+var exit_y = 0
+var dead_by = 0
+
+// camera
+var cam_x = 0.0
+var cam_y = 0.0
+var cam_ty = 0.0
+var look = 0.0
+
+var bats: Bat[MAX_BATS]
+var emits: Emitter[MAX_EMIT]
+var n_emits = 0
+var drops: Drop[MAX_DROPS]
+var crumbs: Crumb[MAX_CRUMBS]
+var parts: Part[MAX_PARTS]
+var cinders: Cinder[MAX_CINDERS]
+var n_cinders = 0
+var braz: Braz[MAX_BRAZ]
+var n_braz = 0
+
+// the title's big lettering
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var lit_split = 0
+
+// background columns
+var bg_h: byte[32]
+var bg_d: byte[32]
+
+var level_names: str[3] = ["THE MOUTH", "THE WELLS", "THE DEEP HEARTH"]
+
+// ==== power-on =======================================================================
+
+fn init() {
+  memcpy(BACKUP_ADDR, MAP_ADDR, 8192)
+  for i in 0..48 { base_pal[i] = peek(PAL_REGS + i) }
+  best = load(SLOT_BEST)
+  far = load(SLOT_FAR)
+  capture("EMBER")
+  lit_split = lit_n
+  capture("RUN")
+  for i in 0..32 {
+    bg_h[i] = 10 + (i * 37 + 11) % 29
+    bg_d[i] = 6 + (i * 53 + 5) % 23
+  }
+  go(ST_TITLE)
+  fade = 0.0
+  music(SONG_TITLE)
+}
+
+// Read the pixels of a word printed by the built-in font, for big lettering.
+fn capture(word: str) {
+  clear(0)
+  print(word, 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn go(s: int) {
+  state = s
+  state_t = 0
+}
+
+// ==== map helpers ===================================================================
+
+// Flags of a level cell. Beyond the sides and above the top is rock; below the
+// bottom is the dark (nothing), so the player can fall out of the level.
+fn cell_flags(mx: int, my: int) -> int {
+  if mx < 0 || mx >= LVL_W || my < 0 { return SOLID }
+  if my >= LVL_H { return 0 }
+  return flag(tile(mx, my + row0))
+}
+
+fn flags_at(x: int, y: int) -> int {
+  return cell_flags(x >> 3, y >> 3)
+}
+
+fn solid_at(x: int, y: int) -> bool {
+  return flags_at(x, y) & SOLID != 0
+}
+
+// Is the column of pixels x, rows t and b (one hitbox side), in rock?
+fn solid_col(x: int, t: int, b: int) -> bool {
+  return (flags_at(x, t) | flags_at(x, b)) & SOLID != 0
+}
+
+// ==== levels =========================================================================
+
+fn new_game() {
+  score = 0
+  lives = 3
+  play_t = 0
+  new_best = false
+  load_level(0)
+}
+
+fn load_level(n: int) {
+  lvl = n
+  row0 = n * LVL_H
+  memcpy(MAP_ADDR + row0 * 128, BACKUP_ADDR + row0 * 128, LVL_H * 128)
+  for i in 0..MAX_BATS { bats[i].alive = false }
+  for i in 0..MAX_DROPS { drops[i].alive = false }
+  for i in 0..MAX_CRUMBS { crumbs[i].state = 0 }
+  for i in 0..MAX_PARTS { parts[i].life = 0 }
+  n_emits = 0
+  n_cinders = 0
+  n_braz = 0
+  let nb = 0
+  for my in 0..LVL_H {
+    let r = my + row0
+    for mx in 0..LVL_W {
+      let t = tile(mx, r)
+      if t >= T_DRIP {
+        if t == M_START {
+          cp_x = mx * 8
+          cp_y = my * 8
+          tile_set(mx, r, 0)
+        } else if t == M_BAT || t == M_SWOOP {
+          if nb < MAX_BATS {
+            let b = &bats[nb]
+            b.hx = fix(mx * 8)
+            b.hy = fix(my * 8)
+            b.kind = 0
+            if t == M_SWOOP { b.kind = 1 }
+            b.t = mx * 13
+            b.alive = true
+            nb += 1
+          }
+          tile_set(mx, r, 0)
+        } else if t == M_CINDER {
+          if n_cinders < MAX_CINDERS {
+            cinders[n_cinders].x = mx * 8
+            cinders[n_cinders].y = my * 8
+            cinders[n_cinders].taken = false
+            n_cinders += 1
+          }
+          tile_set(mx, r, 0)
+        } else if t == M_EXIT {
+          exit_x = mx * 8
+          exit_y = my * 8
+          tile_set(mx, r, 0)
+        } else if t == T_DRIP {
+          if n_emits < MAX_EMIT {
+            let e = &emits[n_emits]
+            e.x = mx * 8 + 4
+            e.y = my * 8 + 7
+            e.period = 100 + (mx * 29 + my * 7) % 70
+            e.t = (mx * 41) % e.period
+            n_emits += 1
+          }
+        } else if t == T_BRAZIER {
+          if n_braz < MAX_BRAZ {
+            braz[n_braz].x = mx * 8
+            braz[n_braz].y = my * 8
+            braz[n_braz].lit = false
+            n_braz += 1
+          }
+        }
+      }
+    }
+  }
+  // the brazier nearest the start is lit already: the ember came from it
+  for i in 0..n_braz {
+    if abs(braz[i].x - cp_x) < 64 && abs(braz[i].y - cp_y) < 16 { light(i, false) }
+  }
+  respawn()
+  level_t = 0
+  if n + 1 > far {
+    far = n + 1
+    save(SLOT_FAR, far)
+  }
+  go(ST_PLAY)
+}
+
+fn respawn() {
+  px = fix(cp_x)
+  py = fix(cp_y)
+  vx = 0.0
+  vy = 0.0
+  facing = 1
+  grounded = false
+  coyote = 0
+  jump_buf = 0
+  wall_t = 0
+  lock = 0
+  inv = 50
+  ember = EMBER_MAX
+  ember_shown = fix(EMBER_MAX)
+  look = 0.0
+  for i in 0..MAX_BATS {
+    let b = &bats[i]
+    b.x = b.hx
+    b.y = b.hy
+    b.vx = 0.0
+    b.vy = 0.0
+    b.state = 0
+  }
+  for i in 0..MAX_DROPS { drops[i].alive = false }
+  for i in 0..MAX_CRUMBS {
+    let c = &crumbs[i]
+    if c.state != 0 {
+      tile_set(c.mx, c.my + row0, T_CRUMBLE)
+      c.state = 0
+    }
+  }
+  snap_camera()
+  fade = 0.0
+  fade_to = 1.0
+}
+
+fn snap_camera() {
+  cam_x = clamp(px + 4 - 96, 0, LVL_W * 8 - SCREEN_W)
+  cam_ty = clamp(py + 4 - 64, 0, LVL_H * 8 - VIEW_H)
+  cam_y = cam_ty
+}
+
+fn light(i: int, loud: bool) {
+  let b = &braz[i]
+  if !b.lit {
+    b.lit = true
+    tile_set(b.x >> 3, (b.y >> 3) + row0, T_BRAZIER_LIT)
+    if loud {
+      score += 50
+      play(SFX_LIGHT)
+      burst(fix(b.x + 4), fix(b.y), 18, 0, 1.6)
+      set_flash(255, 200, 120, 0.55)
+      shake = 4
+    }
+  }
+}
+
+// ==== update =========================================================================
+
+fn update() {
+  state_t += 1
+  // fades run in every state
+  if fade < fade_to { fade = min(fade + 0.07, fade_to) }
+  if fade > fade_to { fade = max(fade - 0.05, fade_to) }
+  if flash > 0.0 { flash = max(flash - 0.06, 0.0) }
+
+  if state == ST_TITLE {
+    update_title()
+  } else if state == ST_PLAY {
+    update_play()
+  } else if state == ST_DYING {
+    update_dying()
+  } else if state == ST_CLEAR {
+    update_clear()
+  } else {
+    update_end()
+  }
+}
+
+fn update_title() {
+  update_parts()
+  if state_t % 3 == 0 {
+    let p = new_part()
+    if p != nil {
+      p.x = fix(20 + rnd(152))
+      p.y = 84.0
+      p.vx = rndf() * 0.4 - 0.2
+      p.vy = -0.3 - rndf() * 0.5
+      p.life = 50 + rnd(40)
+      p.max = p.life
+      p.kind = 0
+    }
+  }
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    play(SFX_LIGHT)
+    music(SONG_CAVE)
+    new_game()
+  }
+}
+
+fn update_play() {
+  if pressed(BTN_START) {
+    paused = !paused
+    play(SFX_BLIP)
+  }
+  if paused { return }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  play_t += 1
+  level_t += 1
+  if inv > 0 { inv -= 1 }
+
+  update_player()
+  if state != ST_PLAY { return }
+  update_cinders()
+  update_braziers()
+  update_bats()
+  update_drips()
+  update_crumbs()
+  update_parts()
+  update_camera()
+
+  // the ember burns
+  ember -= 1
+  if ember < EMBER_LOW && ember % 40 == 0 && ember > 0 { play(SFX_LOW) }
+  if ember <= 0 {
+    ember = 0
+    die(0)
+    return
+  }
+  ember_shown = lerp(ember_shown, fix(ember), 0.2)
+
+  // the way out
+  if abs(int(px) - exit_x) < 6 && abs(int(py) - exit_y) < 10 {
+    level_clear()
+  }
+}
+
+// ---- the player ------------------------------------------------------------------
+
+fn update_player() {
+  let dir = 0
+  if held(BTN_LEFT) { dir -= 1 }
+  if held(BTN_RIGHT) { dir += 1 }
+  if pressed(BTN_A) { jump_buf = BUFFER }
+
+  // running
+  if lock > 0 {
+    lock -= 1
+  } else if dir != 0 {
+    let acc = ACCEL_AIR
+    if grounded {
+      acc = ACCEL_GROUND
+      if vx * dir < 0 { vx = vx * 0.5 }      // turning on the ground bites at once
+    }
+    vx += acc * dir
+    facing = dir
+  } else {
+    if grounded { vx = vx * FRICTION } else { vx = vx * AIR_DRAG }
+    if abs(vx) < 0.05 { vx = 0.0 }
+  }
+  vx = clamp(vx, -MAX_RUN, MAX_RUN)
+
+  // dropping through a ledge: DOWN + A on a thin ledge
+  if jump_buf > 0 && held(BTN_DOWN) && grounded && on_ledge() {
+    drop_t = 10
+    jump_buf = 0
+    grounded = false
+    py += 1.0
+  }
+
+  // jumping, from the ground (or just after leaving it) or off a wall
+  if jump_buf > 0 {
+    if grounded || coyote > 0 {
+      vy = -JUMP_V
+      grounded = false
+      coyote = 0
+      jump_buf = 0
+      play(SFX_JUMP)
+      dust(px + 4, py + 8, 3)
+    } else if wall_t > 0 {
+      vy = -WJ_VY
+      vx = -WJ_VX * wall_side
+      facing = -wall_side
+      lock = 9
+      wall_t = 0
+      jump_buf = 0
+      play(SFX_WALLJUMP)
+      dust(px + 4 + 4 * wall_side, py + 5, 3)
+    }
+  }
+
+  // gravity: lighter while A is held on the way up, so a held jump goes higher
+  if held(BTN_A) && vy < 0 { vy += GRAV_HOLD } else { vy += GRAV }
+  if released(BTN_A) && vy < -JUMP_CUT { vy = -JUMP_CUT }
+  sliding = false
+  if !grounded && vy > 0 && ((touch_l && dir < 0) || (touch_r && dir > 0)) {
+    sliding = true
+    if vy > SLIDE_MAX { vy = SLIDE_MAX }
+    if state_t % 6 == 0 { dust(px + 4 + 4 * dir, py + 6, 1) }
+  }
+  if vy > MAX_FALL { vy = MAX_FALL }
+
+  let fall_v = vy
+  let was_grounded = grounded
+  move_x()
+  move_y()
+  if drop_t > 0 { drop_t -= 1 }
+
+  if grounded {
+    coyote = COYOTE
+    if !was_grounded {
+      land_t = 6
+      if fall_v > 2.2 {
+        dust(px + 4, py + 8, 4)
+        play(SFX_LAND)
+      }
+    }
+    step_on_crumble()
+  } else if coyote > 0 {
+    coyote -= 1
+  }
+  if land_t > 0 { land_t -= 1 }
+  if jump_buf > 0 { jump_buf -= 1 }
+
+  // walls, for the next frame
+  let t = int(py) + 1
+  let b = int(py) + 7
+  touch_l = solid_col(int(px), t, b)
+  touch_r = solid_col(int(px) + 7, t, b)
+  if !grounded && (touch_l || touch_r) {
+    wall_t = WALL_GRACE
+    if touch_l { wall_side = -1 } else { wall_side = 1 }
+  } else if wall_t > 0 {
+    wall_t -= 1
+  }
+
+  // running animation advances with the distance covered
+  if grounded { run_anim += abs(vx) * 0.09 }
+
+  // hazards of the map
+  let cx = int(px) + 4
+  if flags_at(cx, int(py) + 6) & WATER != 0 {
+    splash(px + 4, py + 6)
+    die(1)
+    return
+  }
+  if py > fix(LVL_H * 8 + 8) {
+    die(2)
+    return
+  }
+}
+
+fn on_ledge() -> bool {
+  let y = int(py) + 8
+  let f = flags_at(int(px) + 1, y) | flags_at(int(px) + 6, y)
+  return f & ONEWAY != 0 && f & SOLID == 0
+}
+
+// Move along x and stop at rock. The hitbox is x+1..x+6, y+1..y+7.
+fn move_x() {
+  px += vx
+  let t = int(py) + 1
+  let b = int(py) + 7
+  if vx > 0 {
+    let r = int(px) + 6
+    if solid_col(r, t, b) {
+      px = fix((r >> 3) * 8 - 7)
+      vx = 0.0
+    }
+  } else if vx < 0 {
+    let l = int(px) + 1
+    if solid_col(l, t, b) {
+      px = fix(((l >> 3) + 1) * 8 - 1)
+      vx = 0.0
+    }
+  }
+}
+
+fn move_y() {
+  let old_b = int(py) + 7
+  py += vy
+  let l = int(px) + 1
+  let r = int(px) + 6
+  grounded = false
+  if vy >= 0 {
+    let b = int(py) + 7
+    let f = flags_at(l, b) | flags_at(r, b)
+    let land = f & SOLID != 0
+    if !land && f & ONEWAY != 0 && drop_t == 0 && old_b < (b >> 3) * 8 { land = true }
+    if land {
+      py = fix((b >> 3) * 8 - 8)
+      vy = 0.0
+    }
+    // standing: the row under the feet holds us
+    let below = int(py) + 8
+    let g = flags_at(l, below) | flags_at(r, below)
+    if g & SOLID != 0 || (g & ONEWAY != 0 && drop_t == 0 && (below & 7) == 0) {
+      grounded = true
+      vy = 0.0
+      py = fix(int(py))
+    }
+  } else {
+    let t = int(py) + 1
+    if (flags_at(l, t) | flags_at(r, t)) & SOLID != 0 {
+      py = fix(((t >> 3) + 1) * 8 - 1)
+      vy = 0.0
+    }
+  }
+}
+
+// ---- damage and death ------------------------------------------------------------
+
+fn hurt(loss: int, from_x: fix) {
+  if inv > 0 { return }
+  ember -= loss
+  inv = 70
+  freeze = 5
+  shake = 8
+  play(SFX_HURT)
+  set_flash(160, 40, 60, 0.45)
+  let away = 1
+  if from_x > px + 4 { away = -1 }
+  vx = fix(away) * 1.7
+  vy = -2.2
+  lock = 10
+  if ember <= 0 {
+    ember = 0
+    die(0)
+  }
+}
+
+fn douse() {
+  if inv > 0 { return }
+  ember -= DOUSE_LOSS
+  inv = 50
+  freeze = 3
+  shake = 4
+  play(SFX_HISS)
+  set_flash(120, 200, 230, 0.4)
+  for k in 0..10 {
+    let p = new_part()
+    if p == nil { break }
+    p.x = px + 2 + rndf() * 4
+    p.y = py + 2
+    p.vx = rndf() * 0.8 - 0.4
+    p.vy = -0.4 - rndf() * 0.8
+    p.life = 30 + rnd(20)
+    p.max = p.life
+    p.kind = 2
+  }
+  if ember <= 0 {
+    ember = 0
+    die(0)
+  }
+}
+
+// how: 0 the ember went out, 1 water, 2 fell into the dark
+fn die(how: int) {
+  dead_by = how
+  play(SFX_SNUFF)
+  freeze = 0
+  shake = 10
+  set_flash(200, 220, 255, 0.35)
+  go(ST_DYING)
+}
+
+fn update_dying() {
+  update_parts()
+  if state_t < 40 && state_t % 4 == 0 && dead_by != 2 {
+    let p = new_part()
+    if p != nil {
+      p.x = px + 3 + rndf() * 2
+      p.y = py + 4
+      p.vx = rndf() * 0.6 - 0.3
+      p.vy = -0.5 - rndf() * 0.4
+      p.life = 40
+      p.max = 40
+      p.kind = 2
+    }
+  }
+  if state_t == 45 { fade_to = 0.0 }
+  if state_t >= 70 {
+    lives -= 1
+    if lives < 0 {
+      lives = 0
+      finish(ST_OVER)
+    } else {
+      respawn()
+      go(ST_PLAY)
+    }
+  }
+}
+
+// ---- level clear, game over, win --------------------------------------------------
+
+fn level_clear() {
+  bonus = ember / 6
+  bonus_shown = 0
+  play(SFX_CLEAR)
+  set_flash(255, 220, 140, 0.7)
+  go(ST_CLEAR)
+}
+
+fn update_clear() {
+  update_parts()
+  if state_t > 30 && bonus_shown < bonus {
+    let stride = min(7, bonus - bonus_shown)
+    bonus_shown += stride
+    score += stride
+    if state_t % 4 == 0 { play(SFX_CINDER) }
+  }
+  if state_t > 50 && bonus_shown >= bonus && (pressed(BTN_A) || pressed(BTN_START)) {
+    score += bonus - bonus_shown
+    bonus_shown = bonus
+    play(SFX_BLIP)
+    if lvl + 1 >= NUM_LEVELS {
+      score += lives * 250
+      finish(ST_WIN)
+    } else {
+      fade = 0.0
+      load_level(lvl + 1)
+    }
+  }
+}
+
+fn finish(s: int) {
+  new_best = false
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  if s == ST_WIN {
+    music()
+    play(SFX_WIN)
+  } else {
+    music()
+  }
+  fade = 0.0
+  fade_to = 1.0
+  go(s)
+}
+
+fn update_end() {
+  update_parts()
+  if state == ST_WIN && state_t % 5 == 0 {
+    burst(fix(30 + rnd(132)), fix(20 + rnd(40)), 1, 0, 1.0)
+  }
+  if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(SFX_BLIP)
+    music(SONG_TITLE)
+    fade = 0.0
+    go(ST_TITLE)
+  }
+}
+
+// ---- pick-ups and braziers --------------------------------------------------------
+
+fn update_cinders() {
+  let cx = int(px) + 4
+  let cy = int(py) + 4
+  for i in 0..n_cinders {
+    let c = &cinders[i]
+    if !c.taken && abs(c.x + 4 - cx) < 7 && abs(c.y + 4 - cy) < 8 {
+      c.taken = true
+      ember = min(ember + CINDER_GAIN, EMBER_MAX)
+      score += 10
+      play(SFX_CINDER)
+      burst(fix(c.x + 4), fix(c.y + 4), 8, 0, 1.0)
+    }
+  }
+}
+
+fn update_braziers() {
+  let cx = int(px) + 4
+  let cy = int(py) + 4
+  for i in 0..n_braz {
+    let b = &braz[i]
+    if abs(b.x + 4 - cx) < 8 && abs(b.y + 4 - cy) < 10 {
+      if !b.lit {
+        light(i, true)
+      } else if ember < EMBER_MAX - 60 && state_t % 8 == 0 {
+        burst(fix(b.x + 4), fix(b.y + 2), 2, 0, 0.6)
+      }
+      if ember < EMBER_MAX { ember = min(ember + 24, EMBER_MAX) }
+      cp_x = b.x
+      cp_y = b.y
+    }
+  }
+}
+
+// ---- bats --------------------------------------------------------------------------
+
+fn update_bats() {
+  let pcx = px + 4
+  let pcy = py + 4
+  for i in 0..MAX_BATS {
+    let b = &bats[i]
+    if !b.alive { continue }
+    b.t += 1
+    if b.kind == 0 {
+      // a patrol: a slow figure of eight around its roost
+      b.x = b.hx + sin(fix(b.t) / 220) * 22
+      b.y = b.hy + sin(fix(b.t) / 110) * 7
+    } else {
+      if b.state == 0 {
+        // hanging; wakes when the player passes beneath
+        if abs(pcx - (b.x + 4)) < 44 && pcy > b.y && pcy - b.y < 90 {
+          b.state = 1
+          b.t = 0
+        }
+      } else if b.state == 1 {
+        if b.t > 14 {
+          b.state = 2
+          b.t = 0
+          b.vx = 1.3
+          if pcx < b.x + 4 { b.vx = -1.3 }
+          b.vy = 2.4
+        }
+      } else if b.state == 2 {
+        b.x += b.vx
+        b.y += b.vy
+        b.vy -= 0.065
+        if b.vy < -1.6 { b.vy = -1.6 }
+        if b.t > 30 && (b.y <= b.hy || solid_at(int(b.x) + 4, int(b.y) + 1)) {
+          b.state = 3
+          b.t = 0
+        }
+      } else {
+        // fly home again
+        b.x = lerp(b.x, b.hx, 0.06)
+        b.y = lerp(b.y, b.hy, 0.06)
+        if b.t > 70 {
+          b.x = b.hx
+          b.y = b.hy
+          b.state = 0
+        }
+      }
+    }
+    // touching the player
+    let dx = abs(b.x + 4 - pcx)
+    let dy = b.y + 4 - pcy
+    if dx < 6 && abs(dy) < 6 && state == ST_PLAY {
+      if vy > 0.4 && dy > 1 {
+        // stomped from above
+        b.alive = false
+        vy = -2.4
+        if held(BTN_A) { vy = -3.4 }
+        score += 25
+        freeze = 4
+        shake = 3
+        play(SFX_STOMP)
+        burst(b.x + 4, b.y + 4, 10, 3, 1.3)
+      } else {
+        hurt(BAT_LOSS, b.x + 4)
+      }
+    }
+  }
+}
+
+// ---- water drips ------------------------------------------------------------------
+
+fn update_drips() {
+  for i in 0..n_emits {
+    let e = &emits[i]
+    e.t += 1
+    if e.t >= e.period {
+      e.t = 0
+      for k in 0..MAX_DROPS {
+        let d = &drops[k]
+        if !d.alive {
+          d.alive = true
+          d.x = fix(e.x)
+          d.y = fix(e.y)
+          d.vy = 0.3
+          break
+        }
+      }
+    }
+  }
+  let l = px + 1
+  let r = px + 7
+  for k in 0..MAX_DROPS {
+    let d = &drops[k]
+    if !d.alive { continue }
+    d.vy = min(d.vy + 0.11, 2.6)
+    d.y += d.vy
+    if d.x >= l && d.x <= r && d.y + 3 >= py + 1 && d.y <= py + 7 && state == ST_PLAY {
+      d.alive = false
+      douse()
+      continue
+    }
+    let f = flags_at(int(d.x), int(d.y) + 3)
+    if f & (SOLID | WATER | ONEWAY) != 0 || d.y > fix(LVL_H * 8) {
+      d.alive = false
+      if on_screen(d.x, d.y) {
+        play(SFX_DRIP)
+        for s in 0..4 {
+          let p = new_part()
+          if p == nil { break }
+          p.x = d.x
+          p.y = d.y + 2
+          p.vx = rndf() * 1.2 - 0.6
+          p.vy = -0.6 - rndf() * 0.8
+          p.life = 12 + rnd(8)
+          p.max = p.life
+          p.kind = 1
+        }
+      }
+    }
+  }
+}
+
+fn on_screen(x: fix, y: fix) -> bool {
+  return x > cam_x - 8 && x < cam_x + 200 && y > cam_y - 8 && y < cam_y + 126
+}
+
+// ---- crumbling ledges ---------------------------------------------------------------
+
+fn step_on_crumble() {
+  let y = int(py) + 8
+  crumble_at(int(px) + 1, y)
+  crumble_at(int(px) + 6, y)
+}
+
+fn crumble_at(x: int, y: int) {
+  let mx = x >> 3
+  let my = y >> 3
+  if cell_flags(mx, my) & CRUMBLE == 0 { return }
+  for i in 0..MAX_CRUMBS {
+    let c = &crumbs[i]
+    if c.state != 0 && c.mx == mx && c.my == my { return }
+  }
+  for i in 0..MAX_CRUMBS {
+    let c = &crumbs[i]
+    if c.state == 0 {
+      c.mx = mx
+      c.my = my
+      c.t = 0
+      c.state = 1
+      play(SFX_CRUMBLE)
+      return
+    }
+  }
+}
+
+fn update_crumbs() {
+  for i in 0..MAX_CRUMBS {
+    let c = &crumbs[i]
+    if c.state == 0 { continue }
+    c.t += 1
+    if c.state == 1 {
+      // shaking: alternate two cracked tiles, then fall away
+      if c.t % 4 < 2 { tile_set(c.mx, c.my + row0, T_CRACK_A) } else { tile_set(c.mx, c.my + row0, T_CRACK_B) }
+      if c.t >= 26 {
+        tile_set(c.mx, c.my + row0, 0)
+        c.state = 2
+        c.t = 0
+        for k in 0..6 {
+          let p = new_part()
+          if p == nil { break }
+          p.x = fix(c.mx * 8 + rnd(8))
+          p.y = fix(c.my * 8 + rnd(4))
+          p.vx = rndf() * 0.6 - 0.3
+          p.vy = rndf() * 0.5
+          p.life = 30 + rnd(20)
+          p.max = p.life
+          p.kind = 4
+        }
+      }
+    } else if c.t >= 200 {
+      // back again, unless the player is standing in its place
+      let x = c.mx * 8
+      let y = c.my * 8
+      if abs(int(px) + 4 - (x + 4)) > 9 || abs(int(py) + 4 - (y + 4)) > 9 {
+        tile_set(c.mx, c.my + row0, T_CRUMBLE)
+        c.state = 0
+        burst(fix(x + 4), fix(y + 4), 4, 3, 0.5)
+      }
+    }
+  }
+}
+
+// ---- particles ----------------------------------------------------------------------
+
+fn new_part() -> ref Part {
+  for i in 0..MAX_PARTS {
+    if parts[i].life <= 0 { return &parts[i] }
+  }
+  return nil
+}
+
+// kind: 0 fire, 1 water, 2 smoke, 3 dust, 4 rock
+fn burst(x: fix, y: fix, n: int, kind: int, speed: fix) {
+  for k in 0..n {
+    let p = new_part()
+    if p == nil { return }
+    let a = rndf()
+    let v = (0.3 + rndf()) * speed
+    p.x = x
+    p.y = y
+    p.vx = cos(a) * v
+    p.vy = sin(a) * v - 0.4
+    p.life = 18 + rnd(22)
+    p.max = p.life
+    p.kind = kind
+  }
+}
+
+fn dust(x: fix, y: fix, n: int) {
+  for k in 0..n {
+    let p = new_part()
+    if p == nil { return }
+    p.x = x + rndf() * 4 - 2
+    p.y = y - 1
+    p.vx = rndf() * 1.0 - 0.5
+    p.vy = -0.2 - rndf() * 0.3
+    p.life = 10 + rnd(8)
+    p.max = p.life
+    p.kind = 3
+  }
+}
+
+fn splash(x: fix, y: fix) {
+  play(SFX_SPLASH)
+  for k in 0..14 {
+    let p = new_part()
+    if p == nil { return }
+    p.x = x + rndf() * 6 - 3
+    p.y = y
+    p.vx = rndf() * 1.6 - 0.8
+    p.vy = -1.2 - rndf() * 1.6
+    p.life = 20 + rnd(16)
+    p.max = p.life
+    p.kind = 1
+  }
+}
+
+fn update_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life <= 0 { continue }
+    p.life -= 1
+    p.x += p.vx
+    p.y += p.vy
+    if p.kind == 0 {
+      p.vy -= 0.02
+      p.vx = p.vx * 0.94
+    } else if p.kind == 2 {
+      p.vy = p.vy * 0.97
+      p.vx = p.vx * 0.95
+    } else {
+      p.vy += 0.12
+    }
+  }
+}
+
+// ---- camera -------------------------------------------------------------------------
+
+fn update_camera() {
+  look = lerp(look, fix(facing * 26), 0.04)
+  let tx = px + 4 + look - 96
+  cam_x = lerp(cam_x, tx, 0.14)
+  cam_x = clamp(cam_x, 0, LVL_W * 8 - SCREEN_W)
+  // vertical: follow when standing or sliding, or when the player nears an edge
+  let sy = py + 4 - cam_y
+  if grounded || sliding || sy < 34 || sy > 84 { cam_ty = py + 4 - 62 }
+  cam_y = lerp(cam_y, cam_ty, 0.10)
+  cam_y = clamp(cam_y, 0, LVL_H * 8 - VIEW_H)
+}
+
+// ==== draw ===========================================================================
+
+fn set_flash(r: int, g: int, b: int, amount: fix) {
+  flash_r = r
+  flash_g = g
+  flash_b = b
+  flash = amount
+}
+
+// Each frame's palette: the fade, the flash, and the cave's light, which follows the
+// ember: rock dims as the ember burns down and flickers when it is nearly out.
+fn apply_palette() {
+  let light = 1.0
+  if state == ST_PLAY || state == ST_DYING || state == ST_CLEAR {
+    light = 0.42 + 0.58 * fix(ember) / EMBER_MAX
+    if ember < EMBER_LOW { light = light - fix(rnd(3)) * 0.04 }
+    if state == ST_DYING { light = 0.35 }
+  }
+  for i in 0..16 {
+    let f = fade
+    if i < 5 || i == 10 || i == 11 || i == 13 { f = f * light }
+    let r = fix(base_pal[i * 3]) * f
+    let g = fix(base_pal[i * 3 + 1]) * f
+    let b = fix(base_pal[i * 3 + 2]) * f
+    if flash > 0.0 {
+      r = lerp(r, fix(flash_r), flash)
+      g = lerp(g, fix(flash_g), flash)
+      b = lerp(b, fix(flash_b), flash)
+    }
+    palette(i, int(r), int(g), int(b))
+  }
+}
+
+fn draw() {
+  apply_palette()
+  if state == ST_TITLE {
+    draw_title()
+  } else if state == ST_OVER || state == ST_WIN {
+    draw_end()
+  } else {
+    draw_world()
+    draw_hud()
+    if state == ST_CLEAR { draw_clear() }
+    if paused { draw_paused() }
+    if state == ST_PLAY && level_t < 115 { draw_banner() }
+  }
+}
+
+fn centre(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - len(s) * 6) / 2, y, c)
+}
+
+fn shadow_centre(s: str, y: int, c: int) {
+  let x = (SCREEN_W - len(s) * 6) / 2
+  print(s, x + 1, y + 1, 1)
+  print(s, x, y, c)
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_right(n: int, xr: int, y: int, c: int) {
+  print(n, xr - 6 * digits(n), y, c)
+}
+
+// ---- the cave ------------------------------------------------------------------------
+
+// Far-off rock: dark teeth from the ceiling and the floor, scrolling at half speed.
+fn draw_background(cx: int, cy: int) {
+  let off = (cx >> 1) % 16
+  let first = cx >> 5
+  let ytop = HUD_H - (cy >> 2)
+  let ybot = SCREEN_H + 14 - (cy >> 2)
+  for k in 0..14 {
+    let i = (first + k) & 31
+    let x = k * 16 - off - 8
+    let h = bg_h[i]
+    let d = bg_d[i]
+    fill(x + 2, ytop, 12, h, 1)
+    fill(x + 4, ytop + h, 8, h / 2, 1)
+    fill(x + 6, ytop + h + h / 2, 4, 6, 1)
+    fill(x + 3, ybot - d, 10, d + 20, 1)
+    fill(x + 5, ybot - d - d / 2, 6, d / 2, 1)
+    fill(x + 7, ybot - d - d / 2 - 5, 2, 5, 1)
+  }
+}
+
+fn draw_world() {
+  clear(0)
+  let cx = int(cam_x)
+  let cy = int(cam_y)
+  clip(0, HUD_H, SCREEN_W, VIEW_H)
+  draw_background(cx, cy)
+
+  let sx = 0
+  let sy = 0
+  if shake > 0 {
+    shake -= 1
+    let a = shake / 3 + 1
+    sx = rnd(a * 2 + 1) - a
+    sy = rnd(a * 2 + 1) - a
+  }
+  let wx = cx + sx
+  let wy = cy + sy - HUD_H
+  camera(wx, wy)
+
+  // the ember's glow on the cave wall behind everything
+  if state != ST_DYING || state_t < 20 {
+    let r = 7 + ember * 9 / EMBER_MAX + (state_t >> 3) % 2
+    glow(int(px) + 4, int(py) + 4, r)
+  }
+
+  tiles(cx >> 3, (cy >> 3) + row0, (cx >> 3) * 8, (cy >> 3) * 8, 25, 16)
+
+  draw_braziers()
+  draw_exit()
+  draw_cinders()
+  draw_drips()
+  draw_bats()
+  draw_player()
+  draw_parts()
+  camera()
+  clip()
+}
+
+// Warm light on the cave wall: a soft plum halo, a band of every other row, then the
+// lit centre. Drawn before the tiles, so it only shows on the open wall behind them.
+fn glow(x: int, y: int, r: int) {
+  disc(x, y, r + 6, 1)
+  let ro = r + 4
+  for dy in -ro..ro + 1 step 2 {
+    let w = int(sqrt(fix(ro * ro - dy * dy)))
+    line(x - w, y + dy, x + w, y + dy, 10)
+  }
+  disc(x, y, r, 10)
+}
+
+fn draw_braziers() {
+  for i in 0..n_braz {
+    let b = &braz[i]
+    if b.lit {
+      let f = S_FLAME + (state_t / 6 + i) % 2
+      sprite(f, b.x, b.y - 6)
+    }
+  }
+}
+
+fn draw_exit() {
+  let x = exit_x - 4
+  let y = exit_y - 16
+  // warm light spilling from the way out
+  glow(x + 8, y + 14, 12 + (state_t / 8) % 2)
+  sprite(S_HEARTH, x, y, 0, 2, 3)
+  let f = S_SMALLFLAME + (state_t / 5) % 2
+  sprite(f, x + 4, y + 12)
+}
+
+fn draw_cinders() {
+  for i in 0..n_cinders {
+    let c = &cinders[i]
+    if c.taken { continue }
+    let bob = int(sin(fix(state_t + i * 11) / 50) * 2)
+    sprite(S_CINDER + (state_t / 10 + i) % 2, c.x, c.y + bob)
+  }
+}
+
+fn draw_drips() {
+  // a drop swelling at the tip of each stalactite tells you one is coming
+  for i in 0..n_emits {
+    let e = &emits[i]
+    let left = e.period - e.t
+    if left < 36 {
+      let sz = (36 - left) / 12
+      fill(e.x - 1, e.y, 2, sz + 1, 15)
+    }
+  }
+  for k in 0..MAX_DROPS {
+    let d = &drops[k]
+    if d.alive { sprite(S_DROP, int(d.x) - 3, int(d.y) - 2) }
+  }
+}
+
+fn draw_bats() {
+  for i in 0..MAX_BATS {
+    let b = &bats[i]
+    if !b.alive { continue }
+    if b.kind == 1 && b.state == 0 {
+      sprite(S_BAT_HANG, b.x, b.y)
+    } else if b.kind == 1 && b.state == 1 {
+      sprite(S_BAT_HANG, b.x + (b.t / 2) % 2, b.y)
+    } else {
+      let f = S_BAT + (b.t / 6) % 2
+      sprite(f, b.x, b.y)
+    }
+  }
+}
+
+fn draw_player() {
+  let x = int(px)
+  let y = int(py)
+  let flip = 0
+  if facing < 0 { flip = 1 }
+  if state == ST_DYING {
+    if dead_by == 2 { return }
+    if state_t < 8 {
+      for c in 1..16 { remap(c, 5) }
+      sprite(S_IDLE, x, y, flip)
+      remap()
+    } else {
+      sprite(S_ASH, x, y, flip)
+    }
+    return
+  }
+  if inv > 0 && (inv / 3) % 2 == 0 { return }
+  let n = S_IDLE
+  if sliding {
+    n = S_SLIDE
+  } else if !grounded {
+    if vy < 0 { n = S_JUMP } else { n = S_FALL }
+  } else if abs(vx) > 0.25 {
+    n = S_RUN + int(run_anim) % 2
+  } else if land_t > 0 {
+    n = S_RUN + 1
+  } else if (state_t / 90) % 4 == 3 && (state_t % 90) < 8 {
+    n = S_BLINK
+  }
+  sprite(n, x, y, flip)
+
+  // the ember itself, held out in front; its colour tells how much is left
+  let hx = x + 6
+  if flip == 1 { hx = x }
+  let hy = y + 4
+  let c1 = 6
+  let c2 = 7
+  if ember < EMBER_MAX / 2 {
+    c1 = 7
+    c2 = 8
+  }
+  if ember < EMBER_LOW {
+    c1 = 8
+    c2 = 9
+    if (state_t / 4) % 2 == 0 { c1 = 9 }
+  }
+  fill(hx, hy, 2, 2, c2)
+  plot(hx + (state_t / 3) % 2, hy, c1)
+  if (state_t / 5) % 3 == 0 { plot(hx + (state_t / 7) % 2, hy - 1, c1) }
+  if rnd(EMBER_MAX + 300) < ember && rnd(4) == 0 {
+    let p = new_part()
+    if p != nil {
+      p.x = fix(hx + 1)
+      p.y = fix(hy - 1)
+      p.vx = rndf() * 0.4 - 0.2
+      p.vy = -0.3 - rndf() * 0.5
+      p.life = 12 + rnd(12)
+      p.max = p.life
+      p.kind = 0
+    }
+  }
+}
+
+fn part_colour(kind: int, life: int, mx: int) -> int {
+  let q = life * 4 / max(mx, 1)
+  if kind == 0 {
+    if q >= 3 { return 6 }
+    if q == 2 { return 7 }
+    if q == 1 { return 8 }
+    return 9
+  }
+  if kind == 1 {
+    if q >= 2 { return 15 }
+    return 14
+  }
+  if kind == 2 {
+    if q >= 2 { return 4 }
+    if q == 1 { return 3 }
+    return 2
+  }
+  if kind == 3 {
+    if q >= 2 { return 4 }
+    return 3
+  }
+  if q >= 2 { return 3 }
+  return 2
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life <= 0 { continue }
+    plot(p.x, p.y, part_colour(p.kind, p.life, p.max))
+  }
+}
+
+// ---- the heads-up strip ------------------------------------------------------------
+
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, HUD_H, 0)
+  line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, 1)
+  sprite(S_ICON, 1, 0)
+  // the ember meter
+  let w = int(ember_shown) * 56 / EMBER_MAX       // in int: 1260 * 56 would overflow a fix
+  w = clamp(w, 0, 56)
+  rect(10, 2, 60, 6, 2)
+  let c = 6
+  if ember < EMBER_MAX / 2 { c = 7 }
+  if ember < EMBER_LOW {
+    c = 8
+    if (state_t / 8) % 2 == 0 { c = 9 }
+  }
+  fill(12, 4, w, 2, c)
+  if w > 1 { plot(11 + w, 3 + (state_t / 4) % 2, 6) }
+  // lives
+  for i in 0..lives { sprite(S_LIFE, 76 + i * 7, 1) }
+  // cavern
+  print("CAVE", 102, 1, 3)
+  print(lvl + 1, 128, 1, 5)
+  // score
+  print_right(score, SCREEN_W - 2, 1, 5)
+}
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+
+fn draw_banner() {
+  let t = level_t
+  let k = 1.0
+  if t < 20 { k = ease_out(fix(t) / 20) }
+  if t > 95 { k = 1.0 - fix(t - 95) / 20 }
+  let h = int(fix(24) * k)
+  if h <= 0 { return }
+  let y = 26 - h / 2
+  fill(0, y, SCREEN_W, h, 0)
+  line(0, y, SCREEN_W - 1, y, 8)
+  line(0, y + h - 1, SCREEN_W - 1, y + h - 1, 8)
+  if h > 20 {
+    let x = print("CAVERN ", 72, y + 3, 7)
+    print(lvl + 1, x, y + 3, 6)
+    shadow_centre(level_names[lvl], y + 12, 5)
+  }
+}
+
+fn draw_paused() {
+  fill(60, 52, 72, 22, 0)
+  rect(60, 52, 72, 22, 7)
+  centre("PAUSED", 56, 5)
+  centre("START", 65, 3)
+}
+
+fn draw_clear() {
+  let k = min(fix(state_t) / 20, 1.0)
+  let h = int(fix(56) * ease_out(k))
+  let y = 64 - h / 2
+  fill(16, y, 160, h, 0)
+  rect(16, y, 160, h, 7)
+  if h < 50 { return }
+  shadow_centre("THE EMBER LIVES ON", y + 7, 6)
+  let x = print("EMBER BONUS ", 40, y + 21, 3)
+  print(bonus_shown, x, y + 21, 5)
+  x = print("SCORE ", 40, y + 31, 3)
+  print(score, x, y + 31, 5)
+  if bonus_shown >= bonus && (state_t / 15) % 2 == 0 { centre("PRESS A", y + 42, 7) }
+}
+
+// ---- title and endings ------------------------------------------------------------
+
+fn draw_big(from: int, to: int, x0: int, y0: int, size: int) {
+  for i in from..to {
+    fill(x0 + lit_x[i] * size + 1, y0 + lit_y[i] * size + 2, size, size, 1)
+  }
+  for i in from..to {
+    let ly = lit_y[i]
+    let c = 9
+    if ly < 2 { c = 6 } else if ly < 4 { c = 7 } else if ly < 6 { c = 8 }
+    // a lick of flame travels along the top of the letters
+    if ly == 0 && ((lit_x[i] + state_t / 3) % 12) < 3 { c = 5 }
+    fill(x0 + lit_x[i] * size, y0 + ly * size, size, size, c)
+  }
+}
+
+fn draw_title() {
+  clear(0)
+  draw_background(state_t / 2, 20)
+  draw_parts()
+  draw_big(0, lit_split, 37, 10, 4)
+  draw_big(lit_split, lit_n, 61, 44, 4)
+  // the keeper and the ember, running in place under the title
+  let n = S_RUN + (state_t / 8) % 2
+  sprite(n, 92, 82)
+  fill(98, 85, 2, 2, 7)
+  plot(98 + (state_t / 3) % 2, 85, 6)
+  line(40, 90, 151, 90, 2)
+  centre("RUN, JUMP, KEEP THE EMBER LIT", 95, 4)
+  let x = print("BEST ", 66, 105, 3)
+  print(best, x, 105, 6)
+  if far > 0 {
+    x = print("  CAVE ", x + 6 * digits(best), 105, 3)
+    print(far, x, 105, 6)
+  }
+  if (state_t / 20) % 2 == 0 { shadow_centre("PRESS A", 116, 5) }
+}
+
+fn draw_end() {
+  clear(0)
+  draw_background(state_t / 3, 20)
+  draw_parts()
+  if state == ST_WIN {
+    shadow_centre("THE HEARTH IS LIT", 18, 6)
+    sprite(S_HEARTH, 88, 30, 0, 2, 3)
+    sprite(S_SMALLFLAME + (state_t / 5) % 2, 92, 42)
+    centre("YOU CARRIED THE EMBER HOME", 60, 4)
+  } else {
+    shadow_centre("THE EMBER IS OUT", 24, 8)
+    sprite(S_ASH, 92, 40)
+    let x = print("YOU REACHED CAVE ", 42, 58, 3)
+    print(lvl + 1, x, 58, 5)
+  }
+  let x = print("SCORE ", 66, 74, 3)
+  print(score, x, 74, 5)
+  x = print("BEST  ", 66, 84, 3)
+  print(best, x, 84, 6)
+  if new_best && (state_t / 10) % 2 == 0 { centre("NEW BEST!", 94, 7) }
+  if state == ST_WIN {
+    x = print("TIME ", 66, 104, 3)
+    let s = play_t / 60
+    x = print(s / 60, x, 104, 5)
+    x = print(":", x, 104, 5)
+    if s % 60 < 10 { x = print("0", x, 104, 5) }
+    print(s % 60, x, 104, 5)
+  }
+  if state_t > 60 && (state_t / 20) % 2 == 0 { centre("PRESS A", 116, 5) }
+}
+== sprites ==
+; Palette: cave in night 0, plum 1, dusk 2, lavender 3, mist 4; fire in lantern 6,
+; flame 7, ember 8, wine 9; the ember's glow on the walls in bark 10 and clay 11;
+; water in deep teal 13, sky 14, ice 15. Light falls from the top-left.
+;
+; ---- tiles (0-15) ----
+; 1: rock, inside
+# 1
+22222222
+22122223
+22212222
+22222222
+22222122
+32222212
+22222222
+22122222
+; 2: rock with its top lit (floor)
+# 2
+34433443
+33333333
+23322332
+22222222
+22212222
+22222222
+21222212
+22222222
+; 3: rock with a ragged underside (ceiling)
+# 3
+22222222
+22122222
+22222212
+22222222
+12222122
+21212212
+11111111
+1..11.1.
+; 4: a thin rock shelf, lit on top and ragged below
+# 4
+34433443
+33333333
+23322332
+22222222
+22212222
+12222121
+11111111
+1..11.1.
+; 5: rock, inside, second pattern
+# 5
+22222222
+22222122
+21222212
+22222222
+22322222
+22222222
+22221222
+12222222
+; 6: thin ledge (jump up through it, DOWN+A drops through)
+# 6
+34444443
+23333332
+1.1221.1
+...11...
+........
+........
+........
+........
+; 7: crumbling block
+# 7
+34434443
+43333334
+33313333
+31331133
+33133333
+13333313
+31133133
+11111111
+; 8, 9: the crumbling block about to fall, cracked and shaken
+# 8
+34431443
+43313334
+31313133
+31131133
+33133313
+13313313
+31133133
+11111111
+# 9
+.3443144
+.4331333
+.3131313
+.3113113
+.3313331
+.1331331
+.3113313
+.1111111
+; 10: water surface
+# 10
+........
+........
+f..ff..f
+effeeffe
+eeeeeeee
+eedeeeee
+eeeeeede
+dddddddd
+; 11: deep water
+# 11
+dddddddd
+dddeddd1
+dddddddd
+deddddd1
+dddd1ddd
+ddddddde
+d1dddddd
+dddddddd
+; 12: a stalactite that drips
+# 12
+.122221.
+..1221..
+..1221..
+..1221..
+...12...
+...12...
+...1f...
+....f...
+; 13: a cold brazier
+# 13
+........
+........
+........
+14444441
+13222231
+.133331.
+..1331..
+.133331.
+; 14: a lit brazier (the flame is drawn above it)
+# 14
+........
+........
+........
+16877861
+13222231
+.133331.
+..1331..
+.133331.
+; 15: rock with a carved arrow: climb here
+# 15
+22222222
+22211222
+22144122
+21433412
+14322341
+22211222
+22211222
+22222222
+;
+; ---- the keeper (16-23), facing right; the ember in the hand is drawn by code ----
+; a hooded figure: mist hood lit from the top-left, one pale eye in the dark of the
+; hood, a lavender cloak shaded in dusk, plum outline
+; 16: standing
+# 16
+..1111..
+.154441.
+.1441111
+.144151.
+.133311.
+13333321
+.133221.
+.11..11.
+; 17, 18: running
+# 17
+..1111..
+.154441.
+.1441111
+.144151.
+.133311.
+13333321
+1133221.
+1....11.
+# 18
+..1111..
+.154441.
+.1441111
+.144151.
+.133311.
+13333321
+.133221.
+..111...
+; 19: jumping, legs tucked
+# 19
+..1111..
+.154441.
+.1441111
+.144151.
+.133311.
+13333321
+.133221.
+..1.11..
+; 20: falling, cloak lifting
+# 20
+..1111..
+.154441.
+.1441111
+.144151.
+1133311.
+13333321
+13322221
+.1....1.
+; 21: sliding down a wall
+# 21
+..1111..
+.154441.
+.1441111
+.144151.
+.133311.
+.1333321
+.13322.1
+.11..1..
+; 22: a little heap of ash
+# 22
+........
+........
+........
+...1....
+..1321..
+.132221.
+13222221
+.111111.
+; 23: standing, blinking
+# 23
+..1111..
+.154441.
+.1441111
+.144111.
+.133311.
+13333321
+.133221.
+.11..11.
+;
+; ---- bats (24-26) ----
+; 24: wings up
+# 24
+8......8
+98....89
+.981189.
+..9999..
+..9696..
+...99...
+........
+........
+; 25: wings down
+# 25
+........
+...11...
+..1991..
+.986968.
+98999989
+9.9..9.9
+........
+........
+; 26: hanging asleep
+# 26
+...11...
+..1991..
+.989989.
+.999999.
+.999999.
+..9999..
+...99...
+........
+; 27: a falling drop
+# 27
+........
+...f....
+...f....
+..fef...
+..eee...
+...e....
+........
+........
+; 28, 29: cinders, two frames
+# 28
+........
+...6....
+..676...
+.67876..
+..686...
+...7....
+........
+........
+# 29
+........
+...5....
+..667...
+.67776..
+..687...
+...6....
+........
+........
+; 30, 31: a brazier's flame, two frames
+# 30
+...6....
+...66...
+..6766..
+..67766.
+.677876.
+.678876.
+67888876
+.788887.
+# 31
+....6...
+...66...
+..6676..
+.66776..
+.678776.
+.678876.
+.7888876
+.788887.
+;
+; ---- the way out: a carved arch with fire inside (32-33, 48-49, 64-65) ----
+# 32 2x3
+.....111111.....
+...1144444311...
+..143333333321..
+.14331111113321.
+.1431......1321.
+14331......11321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+1431........1321
+14331......11321
+1433331111133321
+1444444444444441
+1333333333333331
+.11111111111111.
+; 34: the ember icon in the status bar
+# 34
+...6....
+...66...
+..6766..
+.67776..
+.678876.
+.678876.
+..7887..
+...77...
+; 35: a life (a spare spark)
+# 35
+..6.....
+.676....
+67876...
+.787....
+..7.....
+........
+........
+........
+; 36, 37: the flame inside the arch
+# 36
+...66...
+..6766..
+.677766.
+.678876.
+67888876
+67889876
+.788887.
+..7887..
+# 37
+..66....
+..67666.
+.6777766
+.678876.
+.6788876
+67889876
+.788887.
+..7887..
+== flags ==
+; bit 0 solid, 1 water, 3 crumbles, 4 thin ledge, 5 brazier, 6 drips
+1: 01
+2: 01
+3: 01
+4: 01
+5: 01
+6: 10
+7: 09
+8: 09
+9: 09
+10: 02
+11: 02
+12: 40
+13: 20
+14: 20
+15: 01
+== map ==
+; three caverns, 128 x 21 cells each, one under the other (drawn as ASCII and converted)
+; level 1
+@ 0 0
+0501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101
+0105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501
+0101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105
+0101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101
+0101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010503030303030303030303030303030303030303030303030305010101
+05010101010303030303050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101................................................03030101
+0105010303..........030303030101050101010105010103030301010101050101010105010101010501010101050101010105010101010501010101050101010105010101030303030303050101010105010101010501010101050101010105010101....................................................0301
+010303......................03030105030303030303......03030303030501010101030303030305010101010501010101050101010105010101010501010101030303............030301010101050103030303030303030501010101050101....................fc........fc....fc................05
+01..............................0303............................0105030303..........03030303030305010101010501010101050101010105010303......................030303030303................0303030301010501..................................................fb..01
+01..............................................................0303............................0303030303030303030303030303030303....................fc........................................01010105........0f0202020202020202020202020202020202020202020201
+05..................................................fc......................................................0c......................................060606......................................01010101........0f0501010101050101010105010101010501010101050101
+01......................fc........................02020202..................fc....fc..................................................................................fc........................05010101........010105010101010501010101050101010105010101010501
+01....................fc..fc......................01010501................fc........fc..........................................................................................................03030303........0f0101050101010105010101010501010101050101010105
+01................................................01010105..............................................................................060606......................060606......................................010101010501010101050101010105010101010501010101
+01....................................02020202....01010101......................................................................................................................fe..............................050101010105010101010501010101050101010105010101
+05....fd....0d........................01050101....05010101......................................................fc..................................0d..........................................................010501010101050101010105010101010501010101050101
+0102020202020202020202020202020202020201010501020201050101020202020202020202........0202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202010105010101010501010101050101010105010101010501
+01010501010101050101010105010101010501010101050101010105010101010501010101050a0a0a0a0501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105
+01010105010101010501010101050101010105010101010501010101050101010105010101010b0b0b0b0105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101
+01010101050101010105010101010501010101050101010105010101010501010101050101010b0b0b0b0101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101
+0501010101050101010105010101010501010101050101010105010101010501010101050101020202020101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101
+; level 2
+@ 0 21
+0501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101
+0105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501
+0101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105
+0101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101
+0101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101030303030303030303030303030303030303030303030303030303030101010501010101050101010105010101010501010101050101010105010101
+0501010101050101010105010101010501010101050101010105010101010501010101050101010105030303030303030303030303030303030303030303030101050101..0c....................................0c..............0101010105010103030303030303030303030303030303030501010101050101
+0105010101010501010101050101010105010101010501010101050101010105010101010501030303..............................ff............0101010501........................................................03030303030303......ff..........................0105010101010501
+0101050101010105010101010501010101050101010105010101010501010101050101010303..................................................0101010105..................fc....................................................................................0101050101010105
+0103030303030303030303030303030303030303030303030303030303030303030303030c..................................................fc0501010101........................................................................................................0101010501010101
+01..........0c........0c....................0c..........0c..........................020202020202020202020202..........020202020105010101........0f020202020202020202020207070707......070707070202020202........................................0301010105010101
+05..........................................................................060606..010101050101010105010101..........010501010101050101........0f0101050101010105010101......................0501010101............060606........................01010101050101
+01..................................................................................010101010501010101050101..........010105010101010501........010101010501010101050101......................0105010101..........................................03030301010501
+01..................................................................................050101010105010101010501..........030303030303030303........0f0101010105010101010501......................0101050101....fe..........fc..........................0c..03030305
+01..................................................................060606..........010501010101050101010105....................................010501010101050101010105......................0101010501......060606..........................................01
+01..................................................................................010105010101010501010101....................................010105010101010501010101......................0101010105......................................................01
+05..fd..0d..........................................................................010101050101010105010101........0d..........................010101050101010105010101......................0501010101..................................fc..............fb..01
+0102020202020202020207070202020204....0707....0707......0707..0402020202020202020202010101010501010101050101020202020202020202020202020202020202010101010501010101050101......................010501010102020202020202020202020202020202020202020202020202020201
+01010501010101050101....050101010a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010a0a0a0a0a0a0a0a0a0a0a010105010101010501010101050101010105010101010501010101050101010105
+010101050101010105010202010501010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050b0b0b0b0b0b0b0b0b0b0b010101050101010105010101010501010101050101010105010101010501010101
+010101010501010101050101010105010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010b0b0b0b0b0b0b0b0b0b0b010101010501010101050101010105010101010501010101050101010105010101
+0501010101050101010105010101010502020202020202020202020202020202010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010202020202020202020202050101010105010101010501010101050101010105010101010501010101050101
+; level 3
+@ 0 42
+0501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101
+0105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501030303030303010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101010105010101010501
+0101050101010105010101010501010101050101010105010101010501010101050101010105010101010501010101050101030303............030301050101010105010101010501010101050101010105010101010501010101050101010105010101030303030303030303030303030303030303030303030303010105
+0101010501010101050101010105010101010501010101050101010105010101010501010101030303030303030101010303....................ff03030303030303030303030303030303030303010101050101010105010101010501010101050101..0c............................................030101
+0101010105010101010501010101050101010105010101030303030303030303010105010101..0c..........030303....................................................0c..........010101010501010101050101010105010101010501............................ff....................0301
+0501010101050101010105010101010501010101030303..................010101050101........................................................0d..........................050101010105010101010501010101050101010105................fc..................................01
+0105010101010501010101050101010103030303........................010101010501..............fc....................................02020202020202..................010501010101050101010105010101010501010101....................................................01
+01010501010101030101010105010101................................050101010105....................................................01010105010101..................030303030303030303030303030303030105010101........0f020202020202..............................05
+010303030303030c0303030303030303................................010501010101........020202020202020202020202..........020202020201010101050101..........................0c..........0c..........0101050101........0f010105010101....fc........fc........fb....01
+01....................0c........................................010105010101........010105010101010501010101..........050101010105010101010501......060606......................................0101010501........0101010105010102020202020202020202020202020201
+05........................................fc............fc......030303030303........010101050101010105010101..........010501010101050101010105..................................................0101010105........0f01010101050101010105010101010501010101050101
+01....................................fe................fe..........................010101010501010101050101..........010105010101010501010101............fc....................................0501010101........0105010101010501010101050101010105010101010501
+01..................................................................................050101010105010101010501..........010101050101010105010101..060606................fc..........fc............0303030303........0f01050101010105010101010501010101050101010105
+01..................................................................................010501010101050101010105..........010101010501010101050101....................................................................0101010501010101050101010105010101010501010101
+01..................................................................................010105010101010501010101..........050101010105010101010501....................................................................0101010105010101010501010101050101010105010101
+05..fd..0d..........070707......0207070707....07070707....070702....................010101050101010105010101..........010501010101050101010105....................................................................0501010101050101010105010101010501010101050101
+01020202020202020202......02020203............................030202020202........02010101010501010101050101..........010105010101010501010101020202020202020202....0707....0707....0707....07070202020202020202020105010101010501010101050101010105010101010501
+01010501010101050101......0101010a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0501010101........01050101010105010101010501..........0101010501010101050101010105010101010501010a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0105010101010501010101050101010105010101010501010101050101010105
+010101050101010105010a0a0a0501010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b01050101010a0a0a0a010105010101010501010101050a0a0a0a0a0101010105010101010501010101050101010105010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0101050101010105010101010501010101050101010105010101010501010101
+010101010501010101050b0b0b0105010b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b01010501010b0b0b0b010101050101010105010101010b0b0b0b0b0501010101050101010105010101010501010101050b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0101010501010101050101010105010101010501010101050101010105010101
+0501010101050101010102020201010502020202020202020202020202020202010101050102020202010101010501010101050101010202020202010501010101050101010105010101010501010101020202020202020202020202020202020101010105010101010501010101050101010105010101010501010101050101
+== instruments ==
+; music
+; 0: lead — 25% pulse, quick attack, held, a little vibrato
+0: wave=1 attack=1 decay=8 sustain=8 release=6 vibrato=2 vibspeed=5
+; 1: bass — triangle, short decay so repeated notes stay distinct
+1: wave=3 attack=0 decay=10 sustain=6 release=4
+; 2: kick, 3: snare, 4: hat — noise
+2: wave=5 attack=0 decay=5 sustain=0 release=1 sweep=-48
+3: wave=5 attack=0 decay=9 sustain=0 release=2
+4: wave=5 attack=0 decay=2 sustain=0 release=1
+; 5: soft lead for the title — triangle, slow swell
+5: wave=3 attack=4 decay=10 sustain=7 release=10 vibrato=3 vibspeed=3
+; sound effects (all with release >= 1)
+; 6: jump — thin pulse swept up
+6: wave=0 attack=0 decay=10 sustain=0 release=2 sweep=20
+; 7: pick-up — square blip
+7: wave=2 attack=0 decay=6 sustain=0 release=2
+; 8: hurt — a falling saw
+8: wave=4 attack=0 decay=12 sustain=0 release=3 sweep=-10
+; 9: snuffed — long noise falling away
+9: wave=5 attack=0 decay=40 sustain=0 release=10 sweep=-6
+; 10: brazier / fanfare — triangle with a wide vibrato
+10: wave=3 attack=0 decay=4 sustain=8 release=4 vibrato=8 vibspeed=8
+; 11: hiss of water on the ember — high noise that swells and fades
+11: wave=5 attack=3 decay=24 sustain=0 release=6
+; 12: menu blip and the low-ember warning
+12: wave=1 attack=0 decay=3 sustain=0 release=1
+; 13: a drop landing — a plink swept up
+13: wave=3 attack=0 decay=4 sustain=0 release=1 sweep=30
+; 14: crumbling stone — noise swept down
+14: wave=5 attack=0 decay=14 sustain=0 release=3 sweep=-20
+== patterns ==
+; THE SONG "Deep Air": D minor, four order rows of 16 rows at speed 8 (2.1 s each).
+;   row 0  Dm  Bb    row 1  C  A     row 2  Dm  Bb    row 3  Gm  A (back to Dm)
+; Channels: 0 melody, 1 bass, 2 drums; channel 3 is left free for sound effects.
+; The title plays the same tune without drums (order rows 4-7).
+; 0: melody over Dm, Bb
+# 0 speed=8
+D-5 0 c
+...
+A-4 0 b
+D-5 0 c
+F-5 0 c
+...
+E-5 0 b
+D-5 0 b
+F-5 0 c
+...
+D-5 0 b
+...
+A#4 0 c
+...
+C-5 0 b
+D-5 0 b
+; 1: melody over C, A
+# 1 speed=8
+E-5 0 c
+...
+G-5 0 c
+E-5 0 b
+C-5 0 c
+...
+D-5 0 b
+E-5 0 b
+C#5 0 c
+...
+E-5 0 c
+...
+A-4 0 c
+...
+...
+off
+; 2: melody over Dm, Bb, higher
+# 2 speed=8
+A-5 0 c
+...
+G-5 0 b
+F-5 0 b
+E-5 0 b
+F-5 0 c
+D-5 0 c
+...
+D-5 0 c
+F-5 0 b
+A#5 0 c
+...
+A-5 0 c
+G-5 0 b
+F-5 0 c
+...
+; 3: melody over Gm, A — the C# pulls home to D
+# 3 speed=8
+G-5 0 c
+...
+A#5 0 c
+...
+A-5 0 b
+G-5 0 b
+F-5 0 b
+D-5 0 b
+E-5 0 c
+...
+C#5 0 c
+...
+E-5 0 c
+...
+A-4 0 b
+off
+; 4: bass under Dm, Bb
+# 4 speed=8
+D-2 1 d
+...
+D-3 1 a
+...
+D-2 1 d
+...
+A-2 1 a
+...
+A#2 1 d
+...
+F-2 1 a
+...
+A#2 1 d
+...
+F-3 1 a
+...
+; 5: bass under C, A
+# 5 speed=8
+C-3 1 d
+...
+G-2 1 a
+...
+C-3 1 d
+...
+G-2 1 a
+...
+A-2 1 d
+...
+E-2 1 a
+...
+A-2 1 d
+...
+C#3 1 a
+...
+; 6: bass under Gm, A
+# 6 speed=8
+G-2 1 d
+...
+D-3 1 a
+...
+G-2 1 d
+...
+A#2 1 a
+...
+A-2 1 d
+...
+E-3 1 a
+...
+A-2 1 d
+...
+C#3 1 a
+...
+; 7: drums — kick 0 8 10, snare 4 12, hats between
+# 7 speed=8
+C-3 2 f
+...
+C-7 4 4
+...
+C-6 3 b
+...
+C-7 4 4
+...
+C-3 2 f
+...
+C-3 2 b
+...
+C-6 3 b
+...
+C-7 4 4
+C-7 4 3
+; 8: drums with a fill into the top of the loop
+# 8 speed=8
+C-3 2 f
+...
+C-7 4 4
+...
+C-6 3 b
+...
+C-7 4 4
+...
+C-3 2 f
+...
+C-6 3 9
+...
+C-6 3 b
+C-6 3 9
+C-6 3 c
+C-6 3 e
+; 9: title melody voice, over Dm Bb (soft lead)
+# 9 speed=8
+D-5 5 a
+...
+A-4 5 8
+D-5 5 a
+F-5 5 a
+...
+E-5 5 8
+D-5 5 8
+F-5 5 a
+...
+D-5 5 8
+...
+A#4 5 a
+...
+C-5 5 8
+D-5 5 8
+; 10: title melody over C, A
+# 10 speed=8
+E-5 5 a
+...
+G-5 5 a
+E-5 5 8
+C-5 5 a
+...
+D-5 5 8
+E-5 5 8
+C#5 5 a
+...
+E-5 5 a
+...
+A-4 5 a
+...
+...
+off
+;
+; SOUND EFFECTS
+; 20: jump
+# 20 speed=8
+D-4 6 b
+; 21: cinder picked up — two quick rising notes
+# 21 speed=3
+B-5 7 b
+E-6 7 c
+; 22: a brazier catches — rising arpeggio
+# 22 speed=3
+D-5 a b
+F-5 a b
+A-5 a b
+D-6 a c
+F-6 a c
+A-6 a c
+; 23: hiss: water on the ember
+# 23 speed=24
+C-7 b c
+; 24: hurt by a bat
+# 24 speed=5
+G-3 8 e
+D#3 8 c
+; 25: a bat stomped
+# 25 speed=3
+G-3 2 f
+D-6 7 c
+A-6 7 a
+; 26: a ledge starts to crumble
+# 26 speed=6
+C-4 e c
+A-3 e 9
+; 27: snuffed out
+# 27 speed=30
+C-4 9 f
+; 28: cavern clear
+# 28 speed=5
+D-5 a c
+F-5 a c
+A-5 a c
+D-6 a c
+...
+A-5 a b
+D-6 a c
+; 29: menu blip
+# 29 speed=2
+A-5 c a
+; 30: low ember warning
+# 30 speed=4
+E-6 c 6
+; 31: wall jump
+# 31 speed=7
+G-4 6 c
+; 32: the hearth is lit (win)
+# 32 speed=6
+D-5 a c
+F-5 a c
+A-5 a c
+D-6 a d
+...
+C-6 a c
+A#5 a c
+C-6 a c
+D-6 a d
+...
+...
+off
+; 33: splash
+# 33 speed=22
+G-5 b f
+; 34: landing thump
+# 34 speed=3
+C-3 2 8
+; 35: a drop lands
+# 35 speed=4
+A-6 d 4
+== order ==
+; song 0 (play): rows 0-3. song 1 (title): rows 4-7, softer voice, no drums.
+00 04 07 --
+01 05 07 --
+02 04 07 --
+03 06 08 --
+09 04 -- --
+10 05 -- --
+09 04 -- --
+10 05 -- --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=4 end=7 loop=4
