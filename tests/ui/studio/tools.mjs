@@ -121,7 +121,7 @@ export default async (page) => {
   await shot('1-build-errors')
 
   // Run with errors: nothing runs, the status flashes, a toast offers to show the error.
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await page.frames(2)
   equal((await studioState(page)).runtime, 'off', 'a cart that does not build is not run')
   check((await page.text('.lt-toast[data-kind=error] .lt-toast__text')).includes('Build failed: 2 errors. The cart was not run.'), 'and Run says why')
@@ -142,7 +142,7 @@ export default async (page) => {
 
   // The toast's "Show" does the same for the first error.
   await page.click('.lt-tab[data-id=sprites]')
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await clearLog(page)
   await page.click('.lt-toast[data-kind=error]:last-child .lt-toast__action')
   await page.waitFor(`window.__toolLog.some((entry) => entry.startsWith('reveal code'))`)
@@ -166,7 +166,7 @@ export default async (page) => {
 
   // ── 3. a fault is reported with its line, and leads there ──────────────────────
   await page.eval(() => window.lantern.workspace.edit('code', 'Type', (cart) => void (cart.code = 'var zero = 0\nfn update() {\n  let x = 10 / zero\n}\nfn draw() {\n  clear(2)\n}')))
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'fault'`, 4000)
   s = await studioState(page)
   equal(s.lamp, 'Fault', 'the lamp says Fault')
@@ -178,7 +178,7 @@ export default async (page) => {
   await page.click('.studio-fault .lt-btn')
   await page.waitFor(`window.__toolLog.some((entry) => entry.startsWith('reveal code'))`)
   equal(JSON.parse((await log(page)).find((e) => e.startsWith('reveal code')).slice(12)).line, 3, 'the fault button reveals the line')
-  await page.click('[data-action=stop]')
+  await page.click('.studio-preview [data-action=stop]')
   check(await page.eval(() => document.querySelector('.studio-fault').hidden), 'the fault report goes away when the console is switched off')
   await page.key('z', { mods: [mod] })
 
@@ -227,9 +227,9 @@ export default async (page) => {
   // The rest keeps working: other tabs, the preview, the top bar.
   await page.click('.lt-tab[data-id=code]')
   equal((await studioState(page)).visibleTools, ['code'], 'the Code tab still opens')
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'running'`)
-  await page.click('[data-action=stop]')
+  await page.click('.studio-preview [data-action=stop]')
   await page.click('[data-action=details]')
   await dialogOpen(page, 'Cart details')
   await dialogButton(page, 'Cancel')

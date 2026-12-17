@@ -65,7 +65,7 @@ export default async (page) => {
   check(await page.eval(() => (window.lantern && document.querySelector('.studio-preview__canvas') === document.activeElement)), 'the screen still has focus while a button is held')
   await page.keyUp('z')
   await page.key('Escape')
-  check(await page.eval(() => document.activeElement?.dataset.action === 'run'), 'Escape on the screen gives the keyboard back')
+  check(await page.eval(() => document.activeElement?.matches('.studio-preview [data-action=run]') === true), 'Escape on the screen gives the keyboard back')
   // Reset starts it again and keeps it running; Stop turns the screen dark.
   await page.click('.studio-preview [data-action=reset]')
   await page.frames(10)

@@ -70,10 +70,10 @@ export default async (page) => {
     await page.goto('#library')
     await mounted(page, 'library')
     await openStudio(page, '#studio-hello-lantern')
-    await page.click('[data-action=run]')
+    await page.click('.studio-preview [data-action=run]')
     await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'running'`)
     await page.frames(40)
-    await page.eval(() => document.querySelector('[data-action=run]').blur())
+    await page.eval(() => document.querySelector('.studio-preview [data-action=run]').blur())
     const l = await layout(page)
     const at = `at ${width}×${height}`
     check(!l.pageScrolls, `${at} the page does not scroll`)
@@ -110,7 +110,7 @@ export default async (page) => {
       window.lantern.workspace.undo()
       window.lantern.workspace.markClean()
     })
-    await page.click('[data-action=stop]')
+    await page.click('.studio-preview [data-action=stop]')
   }
 
   // Keyboard focus is visible on the studio's own controls.
@@ -125,21 +125,37 @@ export default async (page) => {
   // The Code tool has a few stops of its own (toolbar, editor, divider, problems) before
   // Tab reaches the preview on the right.
   for (let i = 0; i < 20; i++) {
-    rings.push(await page.eval(() => {
+    const stop = await page.eval(() => {
+      /** A ring people can see: a solid-ish outline at least 2 px wide in a colour that is not transparent. */
+      const ringOn = (el) => {
+        const style = getComputedStyle(el)
+        const alpha = style.outlineColor.match(/rgba?\(([^)]+)\)/)?.[1].split(/[\s,/]+/).filter(Boolean)[3]
+        const r = el.getBoundingClientRect()
+        return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 && (alpha === undefined || parseFloat(alpha) > 0) && r.width > 0 && r.height > 0
+      }
+      const frame = document.querySelector('.code-editor')
       const el = document.activeElement
       // Past the last stop focus leaves the page for a moment: not a stop of ours.
-      if (el === document.body || el === null) return { what: '(end of page)', ring: true }
-      // The code editor's textarea sits under a highlighted mirror: its ring is drawn
-      // on the editor box around both (web/styles/tool-code.css).
-      const ringed = el.classList.contains('code-input') ? el.closest('.code-editor') : el
-      const style = getComputedStyle(ringed)
-      return { what: el.dataset.action ?? el.dataset.id ?? el.className, ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 }
-    }))
+      if (el === document.body || el === null) return { what: '(end of page)', ring: true, frameRing: frame ? ringOn(frame) : false }
+      // The code editor's textarea sits under a highlighted mirror and draws no ring
+      // itself: its ring is drawn on the editor's frame around both (web/styles/tool-code.css).
+      if (el.classList.contains('code-input')) {
+        const editor = el.closest('.code-editor')
+        return { what: 'code-input', ring: editor !== null && ringOn(editor), editor: true }
+      }
+      return { what: el.dataset.action ?? el.dataset.id ?? el.className, ring: ringOn(el), frameRing: frame ? ringOn(frame) : false }
+    })
+    rings.push(stop)
     if (i === 1) await page.screenshot('out/ui/studio/focus-title.png')
     if (i === 9) await page.screenshot('out/ui/studio/focus-run.png')
+    if (stop.editor) await page.screenshot('out/ui/studio/focus-code.png')
     await page.key('Tab')
   }
   check(rings.every((r) => r.ring), `every stop has a focus ring: ${JSON.stringify(rings)}`)
+  // The editor's frame stands in for its textarea only: it is reached by Tab, and its
+  // ring comes and goes with the textarea's focus instead of being drawn all the time.
+  check(rings.some((r) => r.editor), `Tab reaches the code editor: ${rings.map((r) => r.what).join(', ')}`)
+  check(rings.every((r) => r.editor || !r.frameRing), `the editor's frame shows a ring only while the editor has focus: ${JSON.stringify(rings)}`)
   const order = rings.map((r) => r.what)
   equal(order.slice(0, 6), ['back', 'details', 'redo', 'import', 'export', 'play'], 'Tab goes along the top bar (undo is disabled here, and skipped)')
   check(order.includes('run') && order.includes('mute'), `Tab reaches the preview's controls: ${order.join(', ')}`)
