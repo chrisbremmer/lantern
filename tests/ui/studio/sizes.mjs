@@ -122,10 +122,17 @@ export default async (page) => {
   await page.eval(() => document.querySelector('[data-action=details]').focus())
   await page.key('Tab', { mods: ['Shift'] })
   const rings = []
-  for (let i = 0; i < 12; i++) {
+  // The Code tool has a few stops of its own (toolbar, editor, divider, problems) before
+  // Tab reaches the preview on the right.
+  for (let i = 0; i < 20; i++) {
     rings.push(await page.eval(() => {
       const el = document.activeElement
-      const style = getComputedStyle(el)
+      // Past the last stop focus leaves the page for a moment: not a stop of ours.
+      if (el === document.body || el === null) return { what: '(end of page)', ring: true }
+      // The code editor's textarea sits under a highlighted mirror: its ring is drawn
+      // on the editor box around both (web/styles/tool-code.css).
+      const ringed = el.classList.contains('code-input') ? el.closest('.code-editor') : el
+      const style = getComputedStyle(ringed)
       return { what: el.dataset.action ?? el.dataset.id ?? el.className, ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 }
     }))
     if (i === 1) await page.screenshot('out/ui/studio/focus-title.png')

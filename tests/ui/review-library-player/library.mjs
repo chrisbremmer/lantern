@@ -52,8 +52,14 @@ export default async (page) => {
   // Keyboard focus animates too.
   await page.eval(() => document.querySelector('.library-cart a, .library-cart button').focus())
   const f0 = await posterHash(page, 0)
-  await page.wait(700)
-  expect(f0 !== (await posterHash(page, 0)), 'focusing a card animates its poster')
+  // Some games stand still for a moment in their demo (a turn-based one waits between
+  // moves), so look for a change over a couple of seconds rather than at one instant.
+  let moved = false
+  for (let i = 0; i < 10 && !moved; i++) {
+    await page.wait(250)
+    moved = f0 !== (await posterHash(page, 0))
+  }
+  expect(moved, 'focusing a card animates its poster')
   await shot(page, 'l-focus')
 
   // Scroll to the bottom: lazily built cards appear.

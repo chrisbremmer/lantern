@@ -36,7 +36,7 @@ export default async (page) => {
 
   // ── 2. Run: the preview draws, glows, and the meters move ──────────────────────
   equal((await litPixels(page)).colours, 1, 'the screen is one dark colour before Run')
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'running'`)
   await page.waitFor(`window.lantern && document.querySelector('.lt-screen').dataset.lit === 'true'`)
   await page.frames(40)
@@ -67,15 +67,15 @@ export default async (page) => {
   await page.key('Escape')
   check(await page.eval(() => document.activeElement?.dataset.action === 'run'), 'Escape on the screen gives the keyboard back')
   // Reset starts it again and keeps it running; Stop turns the screen dark.
-  await page.click('[data-action=reset]')
+  await page.click('.studio-preview [data-action=reset]')
   await page.frames(10)
   equal((await studioState(page)).runtime, 'running', 'Reset keeps the cart running')
-  await page.click('[data-action=stop]')
+  await page.click('.studio-preview [data-action=stop]')
   await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'off'`)
   await page.frames(3)
   equal((await litPixels(page)).colours, 1, 'Stop turns the screen dark')
   equal(await page.eval(() => document.querySelector('.lt-screen').dataset.lit), 'false', 'and the glow off')
-  equal(await page.eval(() => [document.querySelector('[data-action=stop]').disabled, document.querySelector('[data-action=reset]').disabled]), [true, true], 'Stop and Reset are disabled while off')
+  equal(await page.eval(() => [document.querySelector('.studio-preview [data-action=stop]').disabled, document.querySelector('.studio-preview [data-action=reset]').disabled]), [true, true], 'Stop and Reset are disabled while off')
   equal((await meters()).CPU, [0, '0%'], 'the CPU meter falls to nothing when the console is off')
 
   // mod+Enter runs too, and leaves the keyboard where it was.
@@ -108,7 +108,7 @@ export default async (page) => {
   await page.key('ArrowRight')
   equal((await studioState(page)).activeTab, 'sound', 'ArrowRight goes to the next tab')
   await page.click('.lt-tab[data-id=code]')
-  await page.click('[data-action=stop]')
+  await page.click('.studio-preview [data-action=stop]')
 
   // ── 4. Cart details: edit, see it everywhere, undo and redo ────────────────────
   await page.click('[data-action=details]')
@@ -224,13 +224,13 @@ export default async (page) => {
   check((await page.text('.lt-toast:last-child .lt-toast__text')).includes('Loaded “Paste Test”'), 'the import is confirmed')
   await page.waitFor(`document.querySelector('.studio-preview').dataset.build === 'ok'`)
   // It runs.
-  await page.click('[data-action=run]')
+  await page.click('.studio-preview [data-action=run]')
   await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'running'`)
   await page.frames(10)
   const moss = await page.eval(() => [...document.querySelector('.studio-preview__canvas').getContext('2d').getImageData(60, 50, 1, 1).data])
   equal(moss, [63, 166, 107, 255], 'the pasted cart draws its moss square in the preview')
   await shot('6-imported-running')
-  await page.click('[data-action=stop]')
+  await page.click('.studio-preview [data-action=stop]')
 
   // The exported text round-trips: importing it gives back exactly the cart that was exported.
   await page.click('[data-action=import]')

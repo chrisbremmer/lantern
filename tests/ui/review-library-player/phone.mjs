@@ -21,7 +21,10 @@ export default async (page) => {
   await shot(page, 'm-lib-bottom')
   await page.eval(() => { document.querySelector('main').scrollTop = 0 })
 
-  const play = await page.rect('.library-cart__play')
+  // Hello Lantern's card (the shelf has many games now; it is not necessarily first).
+  await page.eval(() => document.querySelector('.library-cart[data-slug="hello-lantern"] .library-cart__play').scrollIntoView({ block: 'center' }))
+  await page.wait(300)
+  const play = await page.rect('.library-cart[data-slug="hello-lantern"] .library-cart__play')
   await page.touch(play.x + play.width / 2, play.y + play.height / 2, 'tap')
   await page.waitFor(() => location.hash === '#play-hello-lantern', 3000)
   await page.wait(800)
