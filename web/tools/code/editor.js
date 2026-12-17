@@ -126,7 +126,7 @@ export class CodeEditor {
     this.#lines = h('div.code-lines', { 'aria-hidden': 'true' })
     this.#current = h('div.code-current', { 'aria-hidden': 'true' })
     this.#flash = h('div.code-flash', { 'aria-hidden': 'true', hidden: true })
-    this.#note = h('div.code-hover.code-note', { role: 'status', hidden: true })
+    this.#note = h('div.code-note', { role: 'status', hidden: true })
     this.#complete = h('div.code-complete', { id: `${id}-complete`, role: 'listbox', 'aria-label': 'Completions', hidden: true })
     this.#body = h('div.code-body', null, h('div.code-layer', { 'aria-hidden': 'true' }, this.#current, this.#flash, this.#lines), this.input, this.#note, this.#complete)
     this.#numbers = h('div.code-numbers')
@@ -952,7 +952,6 @@ export class CodeEditor {
     box.style.left = `${Math.max(0, x)}px`
     box.style.top = `${y}px`
     this.input.setAttribute('aria-controls', id)
-    this.input.setAttribute('aria-expanded', 'true')
     this.input.setAttribute('aria-activedescendant', `${id}-${c.index}`)
   }
 
@@ -961,7 +960,6 @@ export class CodeEditor {
     this.#completion = null
     this.#complete.hidden = true
     this.#complete.replaceChildren()
-    this.input.setAttribute('aria-expanded', 'false')
     this.input.removeAttribute('aria-activedescendant')
   }
 

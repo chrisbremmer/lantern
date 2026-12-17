@@ -53,11 +53,6 @@
   margin-right: var(--sp-1);
 }
 
-/* The kit's field puts an error line under the box; keep the row on one line. */
-.code-find .lt-field__error {
-  display: none;
-}
-
 .code-find__count {
   min-width: 9ch;
   padding: 0 var(--sp-1);
@@ -85,12 +80,6 @@
 
 .code-split {
   flex: 1 1 auto;
-  min-height: 0;
-}
-
-.code-split > .lt-split__pane {
-  display: flex;
-  flex-direction: column;
   min-height: 0;
 }
 
@@ -396,7 +385,8 @@
 
 /* ── Hover message ────────────────────────────────────────────────────────── */
 
-.code-hover {
+.code-hover,
+.code-note {
   position: absolute;
   z-index: var(--z-popover);
   max-width: min(480px, 90%);
@@ -411,17 +401,20 @@
   pointer-events: none;
 }
 
-.code-hover[data-severity='warning'] {
+.code-hover[data-severity='warning'],
+.code-note[data-severity='warning'] {
   border-color: var(--warn);
 }
 
-.code-hover[hidden] {
+.code-hover[hidden],
+.code-note[hidden] {
   display: none;
 }
 
 /* The message pinned under a line after a jump: it scrolls with the text. */
 .code-note {
   z-index: 3;
+  pointer-events: none; /* clicks go through to the text */
 }
 
 /* ── Completion ───────────────────────────────────────────────────────────── */
@@ -475,9 +468,13 @@
   display: flex;
   flex-direction: column;
   min-height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.code-problems > .lt-empty {
+.code-problems__empty {
+  display: grid;
   flex: 1;
 }
 

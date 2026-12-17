@@ -83,10 +83,14 @@ export function createFindBar(editor, { storage }) {
     const q = query.input.value
     const result = findAll(editor.text, q, options)
     matches = result.matches
-    query.setError(null)
+    // The reason goes in the count (and on the box) rather than in the kit's error line,
+    // which would make the bar a line taller while the pattern is being typed.
+    query.input.removeAttribute('aria-invalid')
+    count.title = ''
     if (result.error) {
       setCount('Bad pattern', 'error')
-      query.setError(result.error)
+      count.title = result.error
+      query.input.setAttribute('aria-invalid', 'true')
       current = -1
     } else if (!q) {
       setCount('')

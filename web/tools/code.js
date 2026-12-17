@@ -85,7 +85,7 @@ export function mount(el, ctx) {
   const find = createFindBar(editor, { storage: ui.storage('lantern.tool.code.find') })
 
   // ── Problems ──
-  const problemList = h('div.code-problems', { role: 'list', 'aria-label': 'Problems in the code' })
+  const problemList = h('ul.code-problems', { 'aria-label': 'Problems in the code' })
   const problemsPanel = ui.panel({ title: 'Problems', icon: 'warning', flush: true, scroll: true, grow: true, body: problemList, class: 'code-problems-panel' })
 
   // ── Toolbar ──
@@ -175,12 +175,12 @@ export function mount(el, ctx) {
     if (markers.length === 0) {
       ui.replaceChildren(
         problemList,
-        ui.emptyState({
+        h('li.code-problems__empty', null, ui.emptyState({
           icon: lastResult ? 'check' : 'info',
           title: lastResult ? (lastResult.ok ? 'No problems in the code' : 'No problems in the code itself') : 'Not checked yet',
           text: lastResult && !lastResult.ok ? 'The build failed elsewhere in the cart: see the status line under the preview.' : 'The code is checked as you type.',
           compact: true,
-        })
+        }))
       )
       problemsPanel.setTitle('Problems')
       return
@@ -189,11 +189,10 @@ export function mount(el, ctx) {
     ui.replaceChildren(
       problemList,
       markers.map((m) =>
-        h(
+        h('li', null, h(
           'button.code-problem',
           {
             type: 'button',
-            role: 'listitem',
             dataset: { severity: m.severity, line: m.line },
             onClick: () => {
               editor.revealPosition(m.line, m.col)
@@ -204,7 +203,7 @@ export function mount(el, ctx) {
           h('span.code-problem__where.lt-mono', null, `${m.line}:${m.col}`),
           h('span.code-problem__message', null, m.message),
           h('span.code-problem__code.lt-mono', null, m.code)
-        )
+        ))
       )
     )
   }
