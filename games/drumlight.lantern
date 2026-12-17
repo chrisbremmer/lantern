@@ -72,11 +72,17 @@ const GLYPHS = 25
 const G_DIGIT = 15
 
 const SLOT_LAST = 6           // slots 0-5: best score and best grade of each song
+const SLOT_TRIED = 7          // slots 7-9: how far (%) the furthest failed try got
+
+const CANDLE_X = 168
+const CANDLE_BASE = 104
 
 // ---------------------------------------------------------------- tables
 var song_names: str[3] = ["FIRST LIGHT", "MOTH PARADE", "THOUSAND WICKS"]
 var song_scroll: fix[3] = [1.25, 1.5, 1.85]
-var song_miss: int[3] = [5, 8, 10]
+var song_miss: int[3] = [5, 8, 8]
+var song_level: str[3] = ["GENTLE", "LIVELY", "FIERCE"]
+var level_col: int[3] = [6, 7, 8]
 var grade_names: str[6] = ["F", "D", "C", "B", "A", "S"]
 var grade_glyph: int[6] = [14, 13, 12, 11, 10, 9]
 var judge_names: str[4] = ["PERFECT", "GREAT", "GOOD", "MISS"]
@@ -123,6 +129,7 @@ var sel = 0
 var card_dx = 0
 var best: int[3]
 var best_grade: int[3]
+var tried: int[3]             // furthest failed try, % of the lights judged
 
 var song = 0
 var scroll = 1.5
@@ -149,6 +156,9 @@ var failed = false
 var grade = 0
 var acc = 0
 var new_best = false
+var stray = 0                 // presses with no light near, while lights were coming
+var retry = false             // the next song start is a quick retry (skip the intro)
+var tally_at = -1             // st when the results tally finished
 
 // ---------------------------------------------------------------- feedback
 var rpress: int[4]
@@ -160,6 +170,10 @@ var jkind = 0
 var jt = 99
 var jd = 0                    // how early (+) or late (-) the last judged press was
 var combo_pop = 0
+var rstray: int[4]            // the grey cross over a drum struck with no light near
+var drip = 0                  // the candle flame dips after a stray beat
+var cam_x = 0                 // the field's shake offset this frame
+var cam_y = 0
 
 struct Spark { x: fix, y: fix, vx: fix, vy: fix, grav: fix, life: int, c: int }
 var sparks: Spark[MAXSPARK]
@@ -181,6 +195,7 @@ fn init() {
   for s in 0..N_SONGS {
     best[s] = load(s * 2)
     best_grade[s] = load(s * 2 + 1)
+    tried[s] = load(SLOT_TRIED + s)
   }
   sel = clamp(load(SLOT_LAST), 0, N_SONGS - 1)
   enter(S_TITLE)
@@ -246,13 +261,14 @@ fn enter(s: int) {
 fn update_title() {
   if card_dx > 0 { card_dx -= (card_dx + 3) / 4 }
   if card_dx < 0 { card_dx -= (card_dx - 3) / 4 }
-  if pressed(BTN_LEFT) {
-    sel = (sel + N_SONGS - 1) % N_SONGS
+  // the list does not wrap, so LEFT from the first song never lands on the hardest
+  if pressed(BTN_LEFT) && sel > 0 {
+    sel -= 1
     card_dx = -24
     play(SFX_BLIP, 3)
   }
-  if pressed(BTN_RIGHT) {
-    sel = (sel + 1) % N_SONGS
+  if pressed(BTN_RIGHT) && sel < N_SONGS - 1 {
+    sel += 1
     card_dx = 24
     play(SFX_BLIP, 3)
   }
@@ -265,14 +281,24 @@ fn update_title() {
   }
 }
 
+// A (or START) goes back to the song list, B plays the same song again. A press
+// first finishes the score tally; after it, input waits half a second so that a
+// player hammering A still sees the result and NEW BEST.
 fn update_result() {
   if shown < score { shown = min(score, shown + max(score / 50, 7)) }
-  if st > 30 && (pressed(BTN_A) || pressed(BTN_START)) {
+  if shown >= score && tally_at < 0 { tally_at = st }
+  let again = pressed(BTN_B)
+  if st > 30 && (pressed(BTN_A) || pressed(BTN_START) || again) {
     if shown < score {
       shown = score
-    } else {
+    } else if tally_at >= 0 && st - tally_at >= 30 {
       play(SFX_BLIP, 3)
-      go(S_TITLE)
+      if again {
+        retry = true
+        go(S_PLAY)
+      } else {
+        go(S_TITLE)
+      }
     }
   }
 }
@@ -346,12 +372,15 @@ fn start_song() {
     rpress[k] = 0
     rhit[k] = 0
     rperfect[k] = 0
+    rstray[k] = 0
   }
   for k in 0..NLANT {
     lpop[k] = 0
     lout[k] = 0
   }
   jt = 99
+  stray = 0
+  drip = 0
   failed = false
   paused = false
   music()
@@ -359,6 +388,20 @@ fn start_song() {
   resume_k = -1
   start_clk = 0
   clk = -LEADIN
+  if retry {
+    // A quick retry skips the intro bar: a one-bar count-in straight into the order
+    // row of the first light, with the same machinery as resuming from a pause.
+    let k = 0
+    for r in 0..nrows {
+      if rs[r] <= first_t { k = r }
+    }
+    if k > 0 {
+      resume_k = k
+      start_clk = rs[k]
+      clk = start_clk - beat_len * 4
+    }
+  }
+  retry = false
 }
 
 fn start_music() {
@@ -432,11 +475,19 @@ fn lane_held(l: int) -> bool {
 }
 
 fn update_play() {
-  if pressed(BTN_START) {
-    if paused { resume() } else { pause() }
+  if paused {
+    if pressed(BTN_START) {
+      resume()
+    } else if pressed(BTN_B) {
+      play(SFX_BLIP, 3)
+      retry = true
+      go(S_PLAY)
+    }
     return
   }
-  if paused { return }
+  // START pauses at the end of this tick, so a drum pressed on the same tick still
+  // counts, and a miss on this tick that puts the candle out still ends the song.
+  let want_pause = pressed(BTN_START)
   clk += 1
   if music_on { resync() }
   if clk == start_clk && !music_on { start_music() }
@@ -466,8 +517,12 @@ fn update_play() {
     if lpop[k] > 0 { lpop[k] -= 1 }
     if lout[k] > 0 { lout[k] -= 1 }
   }
+  for l in 0..4 {
+    if rstray[l] > 0 { rstray[l] -= 1 }
+  }
   if jt < 99 { jt += 1 }
   if combo_pop > 0 { combo_pop -= 1 }
+  if drip > 0 { drip -= 1 }
 
   if life <= 0 {
     fail()
@@ -475,6 +530,8 @@ fn update_play() {
   }
   if clk > song_len + 30 && nfirst >= ncount && peek(MUSIC_SONG) == 255 {
     go(S_RESULT)
+  } else if want_pause {
+    pause()
   }
 }
 
@@ -493,8 +550,17 @@ fn hit_lane(l: int) {
     }
   }
   if found < 0 {
-    // a stray beat: costs a little flame once the song is under way
-    if clk > first_t - 30 { life -= 1 }
+    // A stray beat costs a drop of wax while lights are still coming (so mashing
+    // fails), but never in the intro, the count-in, or after the last light: drumming
+    // along to the outro is free and can never fail a cleared song.
+    while nfirst < ncount && nj[nfirst] != 0 { nfirst += 1 }
+    if clk > first_t - 30 && clk >= start_clk && nfirst < ncount {
+      life -= 1
+      stray += 1
+      rstray[l] = 14
+      drip = 16
+      add_spark(fix(CANDLE_X - 3 + rnd(6)), fix(CANDLE_BASE - life * 56 / 100 + 2), 0.0, 0.4, 0.06, 24, 5)
+    }
     return
   }
   jd = nt[found] - clk
@@ -591,10 +657,19 @@ fn finish_song() {
       save(song * 2 + 1, grade)
     }
     play(SFX_CLEAR, 3)
+  } else {
+    // a failed song saves no score, but the title remembers how far the best try got
+    let judged = cnt[0] + cnt[1] + cnt[2] + cnt[3]
+    let prog = clamp(judged * 100 / total, 1, 99)
+    if prog > tried[song] {
+      tried[song] = prog
+      save(SLOT_TRIED + song, prog)
+    }
   }
   lit = acc * NLANT / 100
   if failed { lit = 0 }
   shown = 0
+  tally_at = -1
 }
 
 // ================================================================ effects
@@ -835,19 +910,21 @@ fn draw_lantern_string(on_count: int) {
 fn draw_play() {
   draw_stars()
   draw_town()
-  let sx = 0
-  let sy = 0
+  cam_x = 0
+  cam_y = 0
   if shake > 0 {
     let a = shake / 4 + 1
-    sx = rnd(a * 2 + 1) - a
-    sy = rnd(a * 2 + 1) - a
+    cam_x = rnd(a * 2 + 1) - a
+    cam_y = rnd(a * 2 + 1) - a
   }
-  camera(sx, sy)
+  camera(cam_x, cam_y)
   draw_field()
-  draw_notes()
-  draw_receptors()
-  draw_sparks()
+  // the judgement sits behind the lights, and the lights in front of their drums, so
+  // nothing ever covers a light at the moment it lands
   draw_judge()
+  draw_receptors()
+  draw_notes()
+  draw_sparks()
   camera()
   draw_lantern_string(lit)
   draw_hud()
@@ -923,11 +1000,19 @@ fn draw_receptors() {
   for l in 0..4 {
     let x = FIELD_X + l * LANE_W + 4
     let y = HIT_Y - 8
-    if rhit[l] > 0 {
-      ring(x + 8, HIT_Y, 9 + (14 - rhit[l]), lane_body[l])
+    // hit rings stay inside their own lane, so they never hide the next lights
+    if rhit[l] > 0 || rperfect[l] > 0 {
+      clip(x - 4 - cam_x, FIELD_TOP - cam_y, LANE_W, 128 - FIELD_TOP)
+      if rhit[l] > 0 { ring(x + 8, HIT_Y, 9 + (14 - rhit[l]), lane_body[l]) }
+      if rperfect[l] > 0 { ring(x + 8, HIT_Y, 6 + (10 - rperfect[l]) * 2, 15) }
+      clip()
     }
-    if rperfect[l] > 0 {
-      ring(x + 8, HIT_Y, 6 + (10 - rperfect[l]) * 2, 15)
+    // a stray beat: a grey cross rises off the drum (it cost a drop of wax)
+    if rstray[l] > 0 {
+      let cx = x + 8
+      let cy = HIT_Y - 14 - (14 - rstray[l]) / 3
+      line(cx - 2, cy - 2, cx + 2, cy + 2, 3)
+      line(cx - 2, cy + 2, cx + 2, cy - 2, 3)
     }
     let down = rpress[l] > 0 || (lane_held(l) && state == S_PLAY && !paused)
     if down {
@@ -941,8 +1026,8 @@ fn draw_receptors() {
     sprite(rec_spr[l], x, y, lane_flip[l], 2, 2)
     remap()
   }
-  print("B", FIELD_X + 2 * LANE_W + 10, HIT_Y + 11, 2)
-  print("A", FIELD_X + 3 * LANE_W + 10, HIT_Y + 11, 2)
+  print("B", FIELD_X + 2 * LANE_W + 10, HIT_Y + 11, 3)
+  print("A", FIELD_X + 3 * LANE_W + 10, HIT_Y + 11, 3)
 }
 
 fn draw_judge() {
@@ -981,8 +1066,8 @@ fn draw_hud() {
 }
 
 fn draw_candle() {
-  let cx = 168
-  let base = 104
+  let cx = CANDLE_X
+  let base = CANDLE_BASE
   let h = max(life, 0) * 56 / 100
   let top = base - h
   // the holder
@@ -997,12 +1082,15 @@ fn draw_candle() {
   line(cx, top - 1, cx, top - 2, 1)
   // the flame: flickers, shrinks and reddens as the wax runs low
   let fr = 3 + (anim / 5) % 2
-  if life < 25 && (anim / 3) % 2 == 0 {
+  if (life < 25 && (anim / 3) % 2 == 0) || drip > 8 {
     remap(6, 8)
     remap(5, 7)
   }
-  disc(cx, top - 6, 6 + (anim / 7) % 2, 1)
-  sprite(fr, cx - 4, top - 11)
+  // a stray beat makes the flame gutter: it ducks and reddens for a moment
+  let dip = 0
+  if drip > 0 { dip = (drip + 3) / 6 }
+  disc(cx, top - 6, 6 + (anim / 7) % 2 - dip, 1)
+  sprite(fr, cx - 4, top - 11 + dip)
   remap()
 }
 
@@ -1015,10 +1103,12 @@ fn draw_overlay() {
     return
   }
   if paused {
-    fill(FIELD_X, 52, FIELD_W, 28, 0)
-    rect(FIELD_X, 52, FIELD_W, 28, 2)
-    centre("PAUSED", 57, 5)
-    centre("START: GO ON", 68, 3)
+    // high in the field, so the lights about to land stay in view
+    fill(FIELD_X, 18, FIELD_W, 38, 0)
+    rect(FIELD_X, 18, FIELD_W, 38, 2)
+    centre("PAUSED", 23, 5)
+    centre("START: GO ON", 35, 3)
+    centre("B: RESTART", 45, 3)
     return
   }
   if resume_k < 0 && clk < first_t - 40 {
@@ -1054,16 +1144,23 @@ fn draw_title() {
   clip(29, 63, 134, 36)
   let name = song_names[sel]
   print(name, (SCREEN_W - 6 * len(name)) / 2 + cx, 67, 6)
+  // difficulty: one to three lit lanterns and a word
+  let px = (SCREEN_W - 70) / 2 + cx
   for k in 0..3 {
     let s = 1
     if k <= sel { s = 2 }
-    sprite(s, 84 + k * 10 + cx, 77)
+    sprite(s, px + k * 10, 77)
   }
+  print(song_level[sel], px + 34, 78, level_col[sel])
   if best[sel] > 0 {
     let x = print("BEST ", (SCREEN_W - 6 * (8 + digits(best[sel]))) / 2 + cx, 89, 3)
     x = print(best[sel], x, 89, 5)
     x = print("  ", x, 89, 3)
     print(grade_names[best_grade[sel]], x, 89, 6)
+  } else if tried[sel] > 0 {
+    let x = print("CANDLE OUT AT ", (SCREEN_W - 6 * (15 + digits(tried[sel]))) / 2 + cx, 89, 3)
+    x = print(tried[sel], x, 89, 4)
+    print("%", x, 89, 4)
   } else {
     centre("NOT YET PLAYED", 89, 3)
   }
@@ -1072,10 +1169,13 @@ fn draw_title() {
   let rc = 3
   if card_dx < -4 { lc = 6 }
   if card_dx > 4 { rc = 6 }
+  if sel == 0 { lc = 1 }
+  if sel == N_SONGS - 1 { rc = 1 }
   print("<", 33, 76, lc)
   print(">", 154, 76, rc)
 
-  if (anim / 20) % 3 != 2 { centre_shadow("PRESS A", 108, 5) }
+  if (anim / 20) % 3 != 2 { centre_shadow("PRESS A", 106, 5) }
+  centre_shadow("DRUMS: D-PAD, OR B AND A", 118, 3)
 }
 
 // ================================================================ result
@@ -1106,23 +1206,30 @@ fn draw_result() {
   }
   let x0 = 76
   let xr = 184
-  print("SCORE", x0, 42, 3)
-  print_right(shown, xr, 42, 5)
-  print("PERFECT", x0, 54, 15)
-  print_right(cnt[0], xr, 54, 4)
-  print("GREAT", x0, 62, 6)
-  print_right(cnt[1], xr, 62, 4)
-  print("GOOD", x0, 70, 7)
-  print_right(cnt[2], xr, 70, 4)
-  print("MISS", x0, 78, 3)
-  print_right(cnt[3], xr, 78, 4)
-  print("MAX COMBO", x0, 90, 3)
-  print_right(max_combo, xr, 90, 4)
-  print("ACCURACY", x0, 98, 3)
-  print("%", xr - 6, 98, 4)
-  print_right(acc, xr - 6, 98, 4)
+  print("SCORE", x0, 40, 3)
+  print_right(shown, xr, 40, 5)
+  print("PERFECT", x0, 51, 15)
+  print_right(cnt[0], xr, 51, 4)
+  print("GREAT", x0, 59, 6)
+  print_right(cnt[1], xr, 59, 4)
+  print("GOOD", x0, 67, 7)
+  print_right(cnt[2], xr, 67, 4)
+  print("MISS", x0, 75, 3)
+  print_right(cnt[3], xr, 75, 4)
+  // presses with no light near: each one cost a drop of wax
+  let sc = 4
+  if stray > 0 { sc = 8 }
+  print("STRAY BEATS", x0, 83, 3)
+  print_right(stray, xr, 83, sc)
+  print("MAX COMBO", x0, 94, 3)
+  print_right(max_combo, xr, 94, 4)
+  print("ACCURACY", x0, 102, 3)
+  print("%", xr - 6, 102, 4)
+  print_right(acc, xr - 6, 102, 4)
   if new_best && shown >= score && (anim / 10) % 2 == 0 { print("NEW BEST!", 14, 98, 6) }
-  if st > 30 && (anim / 20) % 3 != 2 { centre_shadow("PRESS A", 114, 5) }
+  if tally_at >= 0 && st - tally_at >= 30 && (anim / 20) % 3 != 2 {
+    centre_shadow("A: SONGS    B: AGAIN", 115, 5)
+  }
 }
 == sprites ==
 ; small lanterns for the combo string: 1 unlit, 2 lit
