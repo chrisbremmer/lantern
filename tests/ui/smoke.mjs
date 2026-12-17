@@ -159,6 +159,7 @@ async function library(page) {
   check((await distinctColours(page, firstPoster)) > 2, `the first poster (${slugs[0]}) shows a picture`)
   await hostingRules(page, '#library')
   await page.screenshot(`${OUT}/01-library.png`)
+  equal((await page.eval(() => window.__gated)).filter((g) => g.what.endsWith('AudioContext')), [], 'the library makes no sound and creates no AudioContext')
   noErrors(page, '#library')
 }
 
@@ -183,11 +184,14 @@ async function everyGame(page) {
     check((await distinctColours(page, PLAYER_SCREEN)) > 1, `${game.slug}: the screen shows something`)
     await hostingRules(page, `#play-${game.slug}`)
     await page.screenshot(`${OUT}/02-play-${game.slug}.png`)
+    await onlyFromGestures(page, `#play-${game.slug}`)
     noErrors(page, `#play-${game.slug}`)
   }
 }
 
 async function playerKeys(page) {
+  const contexts = (await onlyFromGestures(page, 'the games')).filter((g) => g.what.endsWith('AudioContext'))
+  check(contexts.length >= 1, `powering on a game created an AudioContext from the click (${contexts.length})`)
   step('player: the keyboard reaches the game')
   await page.goto('#play-hello-lantern')
   await mounted(page, 'play')
@@ -320,6 +324,7 @@ async function editSound(page) {
   check(before[2 + 3 * 2] !== C5, 'that row did not hold C-5 before')
   check(/C-5/.test(await page.text('.sound-tracker .sound-trow[data-row="3"]')), 'the tracker shows the note')
   await page.screenshot(`${OUT}/07-studio-sound.png`)
+  await onlyFromGestures(page, 'sound')
   noErrors(page, 'sound')
 }
 
@@ -603,11 +608,49 @@ async function phone(page) {
   await page.frames(3)
   await hostingRules(page, 'phone #manual-start')
   await page.screenshot(`${OUT}/22-phone-manual.png`)
+  await onlyFromGestures(page, 'phone')
   noErrors(page, 'phone')
+}
+
+/**
+ * Installed before every document: note each AudioContext the page creates, and whether
+ * the person had just clicked or pressed a key (08-web.md §1: audio starts only from a
+ * gesture). Fullscreen and pointer lock requests are noted the same way.
+ */
+const GESTURE_WATCH = `
+  window.__gated = []
+  const note = (what) => window.__gated.push({ what, active: navigator.userActivation?.isActive ?? null, hash: location.hash })
+  for (const name of ['AudioContext', 'webkitAudioContext']) {
+    const Original = window[name]
+    if (typeof Original !== 'function') continue
+    window[name] = class extends Original {
+      constructor(...args) {
+        note(name)
+        super(...args)
+      }
+    }
+  }
+  for (const [proto, method] of [[Element.prototype, 'requestFullscreen'], [Element.prototype, 'requestPointerLock']]) {
+    const original = proto[method]
+    if (typeof original !== 'function') continue
+    proto[method] = function (...args) {
+      note(method)
+      return original.apply(this, args)
+    }
+  }
+`
+
+/** Every AudioContext, fullscreen or pointer-lock request so far came from a gesture. */
+async function onlyFromGestures(page, where) {
+  const gated = await page.eval(() => window.__gated ?? [])
+  const bad = gated.filter((g) => g.active === false)
+  equal(bad, [], `${where}: audio, fullscreen or pointer lock started without a click or key press`)
+  return gated
 }
 
 export default async (page) => {
   fs.mkdirSync(OUT, { recursive: true })
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: GESTURE_WATCH })
   await page.size(1280, 800)
   await library(page)
   await everyGame(page)
