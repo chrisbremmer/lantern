@@ -1,0 +1,2541 @@
+lantern cart v1
+title: Moth Patrol
+author: Lantern Launch Team
+desc: Guard the great lantern through one long night: you are the firefly, and everything with wings wants that light.
+genre: Shoot-'em-up
+poster: 900
+demo: 0:- 30:A 34:- 60:A 200:A+UP 230:A 300:A+DOWN 340:A 3600:-
+
+== code ==
+// MOTH PATROL
+// You are a firefly guarding the great lantern at the left edge of the night. Moths,
+// gnats, hawkmoths, beetles, spiders and spore pods come from the right; whatever gets
+// past you dims the lantern. Hold A to fire, B for a light-burst that clears bullets.
+// Survive the night's waves, then drive off the dragonfly, and dawn breaks.
+//
+// Coordinates of every actor are its centre. Pools: enemies, enemy bullets, shots,
+// sparks, pickups. The wave script is a table of rows (w_* arrays) read in order.
+
+// --- states ---------------------------------------------------------------
+const S_TITLE = 0
+const S_PLAY = 1
+const S_DYING = 2
+const S_OVER = 3
+const S_WIN = 4
+
+const SLOT_BEST = 0
+const SLOT_WON = 1
+
+// --- pools and limits -------------------------------------------------------
+const MAX_EN = 24
+const MAX_EB = 64
+const MAX_SH = 24
+const MAX_SP = 110
+const MAX_PU = 4
+const MAX_LIT = 420
+const MAX_STARS = 34
+
+const LIGHT_MAX = 100
+const HURT_COST = 15     // light lost when the firefly is struck
+const OIL_GAIN = 30
+const BURST_MAX = 5
+const POWER_MAX = 4
+const BOSS_HP = 330
+
+const TOP = 15
+const BOTTOM = 118
+const LANTERN_X = 15      // an enemy whose centre passes this has reached the lantern
+
+// --- enemy kinds ------------------------------------------------------------
+const K_MOTH = 0
+const K_GNAT = 1
+const K_HAWK = 2
+const K_BEETLE = 3
+const K_SPIDER = 4
+const K_POD = 5
+
+const PU_POWER = 0
+const PU_OIL = 1
+const PU_SPARK = 2
+
+// --- sound effects (pattern numbers) ----------------------------------------
+const SND_SHOT = 30
+const SND_HIT = 31
+const SND_POP = 32
+const SND_HURT = 33
+const SND_DIM = 34
+const SND_PICK = 35
+const SND_BURST = 36
+const SND_WARN = 37
+const SND_BOOM = 38
+const SND_START = 39
+const SND_DIVE = 40
+const SND_SPORE = 41
+const SND_BOSSHIT = 42
+
+const SONG_PLAY = 0
+const SONG_BOSS = 1
+const SONG_TITLE = 2
+
+// --- structures -------------------------------------------------------------
+struct Enemy { kind: int, x: fix, y: fix, vx: fix, vy: fix, by: fix, t: int, hp: int, flash: int, mode: int, drop: int, alive: bool }
+struct Bullet { x: fix, y: fix, vx: fix, vy: fix, alive: bool }
+struct Shot { x: fix, y: fix, vy: fix, alive: bool }
+struct Spark { x: fix, y: fix, vx: fix, vy: fix, life: int, c: int }
+struct Pickup { kind: int, x: fix, y: fix, t: int, alive: bool }
+struct Boss { x: fix, y: fix, vx: fix, hp: int, t: int, mode: int, mt: int, flash: int, ang: fix, phase: int, on: bool, dying: int }
+
+var enemies: Enemy[MAX_EN]
+var ebul: Bullet[MAX_EB]
+var shots: Shot[MAX_SH]
+var sparks: Spark[MAX_SP]
+var pickups: Pickup[MAX_PU]
+var spark_next = 0
+var boss: Boss
+
+// per-kind tables: hitbox half-width, half-height, hit points, score, spark colour
+var k_hw: int[6] = [6, 3, 6, 7, 3, 6]
+var k_hh: int[6] = [5, 3, 3, 6, 4, 6]
+var k_hp: int[6] = [1, 1, 2, 9, 3, 5]
+var k_pts: int[6] = [10, 10, 30, 80, 50, 60]
+var k_col: int[6] = [4, 8, 7, 8, 3, 12]
+var k_dim: int[6] = [10, 6, 14, 25, 10, 10]   // light lost when one reaches the lantern
+
+// --- the wave script ----------------------------------------------------------
+// kind, count, y, gap between spawns (frames), arg (spread / step / x), drop (-1 none),
+// next (frames from the wave's start until the next wave may start)
+const WAVES = 37
+const ACT2 = 13            // first wave of "midnight"
+const ACT3 = 25            // first wave of "the darkest hour"
+var w_kind: int[WAVES] = [0, 0, 0, 1, 1, 0, 2, 1, 1, 0, 2, 0, 0, 3, 1, 4, 0, 5, 2, 3, 1, 4, 0, 5, 2, 3, 1, 0, 4, 2, 5, 1, 3, 0, 2, 1, 5]
+var w_n: int[WAVES] = [3, 4, 4, 5, 5, 6, 2, 6, 6, 8, 3, 6, 6, 1, 8, 2, 8, 2, 4, 2, 10, 3, 10, 3, 5, 3, 10, 12, 4, 6, 4, 12, 2, 14, 8, 12, 3]
+var w_y: int[WAVES] = [64, 40, 88, 30, 98, 64, 0, 60, 60, 64, 0, 30, 96, 52, 24, 40, 64, 40, 0, 30, 100, 36, 64, 30, 0, 26, 40, 64, 30, 0, 24, 20, 40, 64, 0, 106, 40]
+var w_gap: int[WAVES] = [50, 34, 34, 9, 9, 22, 60, 9, 9, 18, 45, 20, 20, 1, 7, 70, 14, 80, 40, 120, 6, 60, 12, 70, 30, 90, 6, 10, 50, 25, 50, 6, 60, 9, 20, 5, 40]
+var w_arg: int[WAVES] = [4, 8, 8, 0, 0, 24, 0, 6, -6, 34, 0, 10, 10, 0, 5, 110, 40, 50, 0, 60, -5, 96, 40, 34, 0, 36, 4, 44, 80, 0, 26, 7, 50, 46, 0, -7, 30]
+var w_drop: int[WAVES] = [-1, -1, 0, -1, -1, -1, -1, -1, 1, -1, 2, -1, -1, 0, -1, -1, -1, 0, -1, 1, -1, -1, -1, 2, -1, 0, -1, -1, -1, 1, -1, -1, -1, 2, -1, -1, 1]
+var w_next: int[WAVES] = [230, 190, 200, 120, 180, 170, 200, 60, 200, 150, 220, 40, 240, 260, 160, 280, 180, 300, 200, 200, 200, 120, 260, 240, 200, 160, 120, 200, 100, 220, 200, 80, 200, 180, 200, 60, 300]
+
+// --- game state ---------------------------------------------------------------
+var state = S_TITLE
+var state_t = 0
+var paused = false
+var score = 0
+var best = 0
+var new_best = false
+var won_before = 0
+var light = LIGHT_MAX
+var bursts = 3
+var power = 1
+var kills = 0
+var bonus = 0
+
+var px = 40.0
+var py = 64.0
+var pvx = 0.0
+var pvy = 0.0
+var cooldown = 0
+var invuln = 0
+var bank = 0               // -1 moving up, 1 down: tilts the firefly's glow trail
+
+var wave_i = 0
+var w_left = 0
+var w_idx = 0
+var w_cd = 0
+var w_wait = 0
+var win_t = 0
+
+var burst_r = -1.0         // light-burst ring radius, < 0 when none
+var burst_x = 0.0
+var burst_y = 0.0
+
+var shake = 0
+var freeze = 0
+var whiten = 0             // frames of white flash
+var dim_flash = 0          // frames of lantern dimming flash
+var fade = 0.0             // 0 black .. 1 full, eases up after every state change
+var dawn = 0.0             // 0 night .. 1 dawn (the win screen)
+
+var banner: str = nil
+var banner_t = 0
+
+var moon_x = 46
+var scroll = 0.0           // world scroll in pixels (fix)
+
+var stars_x: fix[MAX_STARS]
+var stars_y: byte[MAX_STARS]
+var stars_d: byte[MAX_STARS]   // depth 0..2
+var hills: byte[64]
+
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_w: byte[MAX_LIT]       // which word the pixel belongs to (0 MOTH, 1 PATROL)
+var lit_n = 0
+
+var base: byte[48]
+var glow_rgb: int[3] = [48, 26, 38]
+var dawn_rgb: int[12] = [92, 58, 112, 168, 92, 128, 238, 150, 122, 255, 214, 170]
+
+// --- small helpers ----------------------------------------------------------------
+fn near(ax: fix, ay: fix, bx: fix, by: fix, rx: fix, ry: fix) -> bool {
+  return abs(ax - bx) < rx && abs(ay - by) < ry
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_padded(n: int, width: int, x: int, y: int, c: int) -> int {
+  for k in 0..width - digits(n) { x = print("0", x, y, c) }
+  return print(n, x, y, c)
+}
+
+fn print_center(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - 6 * len(s)) / 2, y, c)
+}
+
+// text with a one-pixel dark outline, centred
+fn print_outlined(s: str, y: int, c: int, o: int) {
+  let x = (SCREEN_W - 6 * len(s)) / 2
+  print(s, x - 1, y, o)
+  print(s, x + 1, y, o)
+  print(s, x, y - 1, o)
+  print(s, x, y + 1, o)
+  print(s, x, y, c)
+}
+
+// text with an outline, centred on cx
+fn print_at_center(s: str, cx: int, y: int, c: int, o: int) {
+  let x = cx - 3 * len(s)
+  print(s, x - 1, y, o)
+  print(s, x + 1, y, o)
+  print(s, x, y - 1, o)
+  print(s, x, y + 1, o)
+  print(s, x, y, c)
+}
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+
+fn go(s: int) {
+  state = s
+  state_t = 0
+  fade = 0.0
+}
+
+// --- init -------------------------------------------------------------------------
+fn init() {
+  for i in 0..48 { base[i] = peek(0x7100 + i) }
+  best = load(SLOT_BEST)
+  won_before = load(SLOT_WON)
+  capture("MOTH", 0)
+  capture("PATROL", 1)
+  for i in 0..MAX_STARS {
+    stars_x[i] = fix(rnd(192))
+    stars_y[i] = 12 + rnd(70)
+    stars_d[i] = rnd(3)
+  }
+  let h = 14
+  for i in 0..64 {
+    h = clamp(h + rnd(5) - 2, 6, 22)
+    if i > 56 { h = (h * 3 + 14) / 4 }           // ease back so the wrap is seamless
+    hills[i] = h
+  }
+  music(SONG_TITLE)
+}
+
+// Print a word, keep its lit pixels, clear: big lettering for the title.
+fn capture(word: str, which: int) {
+  clear(0)
+  print(word, 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_w[lit_n] = which
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+// --- starting a run -----------------------------------------------------------------
+fn new_game() {
+  score = 0
+  new_best = false
+  light = LIGHT_MAX
+  bursts = 3
+  power = 1
+  kills = 0
+  bonus = 0
+  px = 40.0
+  py = 64.0
+  pvx = 0.0
+  pvy = 0.0
+  cooldown = 0
+  invuln = 60
+  burst_r = -1.0
+  shake = 0
+  freeze = 0
+  whiten = 0
+  dim_flash = 0
+  win_t = 0
+  dawn = 0.0
+  for i in 0..MAX_EN { enemies[i].alive = false }
+  for i in 0..MAX_EB { ebul[i].alive = false }
+  for i in 0..MAX_SH { shots[i].alive = false }
+  for i in 0..MAX_SP { sparks[i].life = 0 }
+  for i in 0..MAX_PU { pickups[i].alive = false }
+  boss.on = false
+  boss.dying = 0
+  wave_i = 0
+  start_wave(0)
+  w_wait = 90                     // a breath before the first moths arrive
+  w_cd = 90
+  music(SONG_PLAY)
+}
+
+// --- pools ---------------------------------------------------------------------------
+// searches on from the last slot handed out, so a big burst stays cheap
+fn new_spark() -> ref Spark {
+  for k in 0..MAX_SP {
+    spark_next += 1
+    if spark_next >= MAX_SP { spark_next = 0 }
+    let s = &sparks[spark_next]
+    if s.life <= 0 { return s }
+  }
+  return nil
+}
+
+fn burst_sparks(x: fix, y: fix, n: int, power_: fix, c: int) {
+  for k in 0..n {
+    let s = new_spark()
+    if s == nil { return }
+    let a = rndf()
+    let v = power_ * (0.25 + rndf())
+    s.x = x
+    s.y = y
+    s.vx = cos(a) * v
+    s.vy = sin(a) * v
+    s.life = 12 + rnd(18)
+    s.c = c
+  }
+}
+
+fn fire_bullet(x: fix, y: fix, a: fix, speed: fix) {
+  for i in 0..MAX_EB {
+    let b = &ebul[i]
+    if !b.alive {
+      b.alive = true
+      b.x = x
+      b.y = y
+      b.vx = cos(a) * speed
+      b.vy = sin(a) * speed
+      return
+    }
+  }
+}
+
+fn aim(x: fix, y: fix) -> fix { return atan2(py - y, px - x) }
+
+// bullets get a little faster in each act of the night
+fn bullet_speed(v: fix) -> fix {
+  if wave_i >= ACT3 { return v * 1.2 }
+  if wave_i >= ACT2 { return v * 1.1 }
+  return v
+}
+
+fn new_shot(x: fix, y: fix, vy: fix) {
+  for i in 0..MAX_SH {
+    let s = &shots[i]
+    if !s.alive {
+      s.alive = true
+      s.x = x
+      s.y = y
+      s.vy = vy
+      return
+    }
+  }
+}
+
+fn spawn_enemy(kind: int, x: fix, y: fix) -> ref Enemy {
+  for i in 0..MAX_EN {
+    let e = &enemies[i]
+    if !e.alive {
+      e.alive = true
+      e.kind = kind
+      e.x = x
+      e.y = y
+      e.by = y
+      e.vx = 0.0
+      e.vy = 0.0
+      e.t = 0
+      e.hp = k_hp[kind]
+      if wave_i >= ACT3 { e.hp = (k_hp[kind] * 18 + 9) / 10 }
+      else if wave_i >= ACT2 { e.hp = (k_hp[kind] * 14 + 9) / 10 }
+      e.flash = 0
+      e.mode = 0
+      e.drop = -1
+      return e
+    }
+  }
+  return nil
+}
+
+fn drop_pickup(kind: int, x: fix, y: fix) {
+  for i in 0..MAX_PU {
+    let p = &pickups[i]
+    if !p.alive {
+      p.alive = true
+      p.kind = kind
+      p.x = x
+      p.y = y
+      p.t = 0
+      return
+    }
+  }
+}
+
+fn count_enemies() -> int {
+  let n = 0
+  for i in 0..MAX_EN { if enemies[i].alive { n += 1 } }
+  return n
+}
+
+// --- waves -------------------------------------------------------------------------
+fn start_wave(i: int) {
+  if i == ACT2 { banner = "MIDNIGHT"; banner_t = 150 }
+  if i == ACT3 { banner = "THE DARKEST HOUR"; banner_t = 150 }
+  w_left = w_n[i]
+  w_idx = 0
+  w_cd = 0
+  w_wait = w_next[i]
+}
+
+fn spawn_from_wave(w: int, k: int) {
+  let kind = w_kind[w]
+  let y = fix(w_y[w])
+  let arg = w_arg[w]
+  let x = 204.0
+  if kind == K_MOTH {
+    y = y + rnd(arg * 2 + 1) - arg
+  } else if kind == K_GNAT {
+    y = y + arg * k
+  } else if kind == K_HAWK {
+    if w_y[w] == 0 { y = fix(24 + rnd(84)) }
+  } else if kind == K_BEETLE {
+    y = y + arg * k
+  } else if kind == K_SPIDER {
+    x = fix(arg + k * 34)
+  } else if kind == K_POD {
+    y = y + arg * k
+  }
+  let e = spawn_enemy(kind, x, y)
+  if e == nil { return }
+  if kind == K_MOTH {
+    e.t = rnd(120)
+    e.vx = -0.55 - fix(wave_i) * 0.012
+  } else if kind == K_GNAT {
+    e.vx = -1.45 - fix(wave_i) * 0.01
+  } else if kind == K_SPIDER {
+    e.y = -6.0
+    e.by = y + rnd(24)
+  }
+  if k == w_n[w] - 1 { e.drop = w_drop[w] }
+}
+
+fn run_waves() {
+  if boss.on || wave_i >= WAVES { return }
+  if w_left > 0 {
+    w_cd -= 1
+    if w_cd <= 0 {
+      spawn_from_wave(wave_i, w_idx)
+      w_idx += 1
+      w_left -= 1
+      w_cd = w_gap[wave_i]
+    }
+  }
+  w_wait -= 1
+  if w_left == 0 && w_wait > 45 && count_enemies() == 0 { w_wait = 45 }
+  if w_wait <= 0 && w_left == 0 {
+    wave_i += 1
+    if wave_i >= WAVES {
+      start_boss()
+    } else {
+      start_wave(wave_i)
+    }
+  }
+}
+
+// --- the player ------------------------------------------------------------------------
+fn axis(v: fix, minus: int, plus: int) -> fix {
+  let push = 0.0
+  if held(minus) { push -= 0.42 }
+  if held(plus) { push += 0.42 }
+  if push == 0.0 {
+    v = v * 0.62
+    if abs(v) < 0.05 { v = 0.0 }
+  } else {
+    if sgn(push) != sgn(v) { v = v * 0.5 }     // turning round is quick
+    v += push
+  }
+  return clamp(v, -1.75, 1.75)
+}
+
+fn update_player() {
+  pvx = axis(pvx, BTN_LEFT, BTN_RIGHT)
+  pvy = axis(pvy, BTN_UP, BTN_DOWN)
+  px = clamp(px + pvx, 24, 182)
+  py = clamp(py + pvy, TOP, BOTTOM)
+  bank = sgn(pvy)
+  if invuln > 0 { invuln -= 1 }
+  if cooldown > 0 { cooldown -= 1 }
+  if held(BTN_A) && cooldown == 0 {
+    if power == 1 || power == 4 { new_shot(px + 7, py, 0.0) }
+    if power >= 2 {
+      new_shot(px + 5, py - 3, 0.0)
+      new_shot(px + 5, py + 3, 0.0)
+    }
+    if power >= 3 {
+      new_shot(px + 2, py - 2, -0.4)
+      new_shot(px + 2, py + 2, 0.4)
+    }
+    cooldown = 8
+    if power >= 4 { cooldown = 7 }
+    play(SND_SHOT)
+  }
+  if pressed(BTN_B) { light_burst() }
+  // the firefly's tail leaves a faint trail of light
+  if state_t % 3 == 0 {
+    let s = new_spark()
+    if s != nil {
+      s.x = px - 6
+      s.y = py + 1 + rnd(2)
+      s.vx = -0.6 - rndf() * 0.4
+      s.vy = fix(-bank) * 0.2
+      s.life = 8 + rnd(6)
+      s.c = 6
+    }
+  }
+}
+
+fn light_burst() {
+  if bursts <= 0 || burst_r >= 0.0 { return }
+  bursts -= 1
+  burst_r = 4.0
+  burst_x = px
+  burst_y = py
+  whiten = 7
+  shake = 12
+  freeze = 3
+  invuln = max(invuln, 50)
+  play(SND_BURST)
+  for i in 0..MAX_EB {
+    let b = &ebul[i]
+    if b.alive {
+      b.alive = false
+      burst_sparks(b.x, b.y, 2, 0.8, 5)
+    }
+  }
+  for i in 0..MAX_EN {
+    let e = &enemies[i]
+    if e.alive && e.x < 200 { hurt_enemy(e, 4) }
+  }
+  if boss.on && boss.mode > 0 && boss.dying == 0 { hurt_boss(14) }
+}
+
+fn player_hit() {
+  if invuln > 0 || burst_r >= 0.0 || state != S_PLAY { return }
+  light -= HURT_COST
+  invuln = 120
+  freeze = 8
+  shake = 14
+  whiten = 3
+  burst_sparks(px, py, 24, 2.0, 6)
+  play(SND_HURT)
+  // mercy: clear the bullets right around the firefly
+  for i in 0..MAX_EB {
+    let b = &ebul[i]
+    if b.alive && near(b.x, b.y, px, py, 28, 28) {
+      b.alive = false
+      burst_sparks(b.x, b.y, 2, 0.6, 8)
+    }
+  }
+  if light <= 0 { lantern_out() }
+}
+
+fn lantern_hit(e: ref Enemy) {
+  e.alive = false
+  burst_sparks(10, e.y, 12, 1.4, k_col[e.kind])
+  if state != S_PLAY { return }
+  light -= k_dim[e.kind]
+  dim_flash = 24
+  shake = 8
+  play(SND_DIM)
+  if light <= 0 { lantern_out() }
+}
+
+fn lantern_out() {
+  light = 0
+  go(S_DYING)
+  fade = 1.0
+  music()
+  play(SND_BOOM)
+  shake = 20
+}
+
+// --- enemies -------------------------------------------------------------------------
+fn hurt_enemy(e: ref Enemy, dmg: int) {
+  e.hp -= dmg
+  e.flash = 3
+  if e.hp <= 0 {
+    kill_enemy(e)
+  } else {
+    play(SND_HIT)
+  }
+}
+
+fn kill_enemy(e: ref Enemy) {
+  e.alive = false
+  score += k_pts[e.kind]
+  kills += 1
+  burst_sparks(e.x, e.y, 14, 1.6, k_col[e.kind])
+  burst_sparks(e.x, e.y, 5, 0.8, 5)
+  if e.kind == K_BEETLE || e.kind == K_POD {
+    shake = max(shake, 8)
+    freeze = max(freeze, 3)
+    burst_sparks(e.x, e.y, 14, 2.4, 7)
+  } else {
+    shake = max(shake, 3)
+  }
+  if e.drop >= 0 { drop_pickup(e.drop, e.x, e.y) }
+  play(SND_POP)
+}
+
+fn pod_pop(e: ref Enemy) {
+  e.alive = false
+  for k in 0..8 { fire_bullet(e.x, e.y, fix(k) / 8 + 0.0625, 0.95) }
+  burst_sparks(e.x, e.y, 16, 1.4, 12)
+  shake = max(shake, 5)
+  play(SND_SPORE)
+}
+
+fn update_enemy(e: ref Enemy) {
+  e.t += 1
+  if e.flash > 0 { e.flash -= 1 }
+  let kind = e.kind
+  if kind == K_MOTH {
+    e.x += e.vx
+    if e.x < 70 { e.by = lerp(e.by, 64.0, 0.03) }     // drawn to the lantern's light
+    e.y = e.by + sin(fix(e.t) / 90) * 13
+    // from midnight on, some moths spit a slow spark of dust
+    if wave_i >= ACT2 && e.t % 150 == 75 && e.x > 70 && e.x < 180 && rnd(3) == 0 {
+      fire_bullet(e.x - 4, e.y, aim(e.x, e.y), bullet_speed(0.95))
+    }
+  } else if kind == K_GNAT {
+    e.x += e.vx
+    e.vy = clamp(e.vy + fix(sgn(py - e.y)) * 0.035, -0.75, 0.75)
+    e.y += e.vy
+  } else if kind == K_HAWK {
+    if e.mode == 0 {
+      e.x += (148.0 - e.x) * 0.06
+      e.y += (e.by - e.y) * 0.06
+      if e.t == 52 {
+        e.mode = 1
+        let a = aim(e.x, e.y)
+        e.vx = cos(a) * 2.7
+        e.vy = sin(a) * 2.7
+        if wave_i >= ACT2 { fire_bullet(e.x - 4, e.y, a, bullet_speed(1.5)) }
+        play(SND_DIVE)
+      }
+    } else {
+      e.x += e.vx
+      e.y += e.vy
+      if e.y < -12 || e.y > 140 { e.alive = false }
+    }
+  } else if kind == K_BEETLE {
+    e.x -= 0.32
+    e.y = e.by + sin(fix(e.t) / 160) * 4
+    if e.t % 72 == 30 && e.x < 182 && e.x > 40 {
+      let a = aim(e.x, e.y)
+      let v = bullet_speed(1.25)
+      fire_bullet(e.x - 6, e.y, a, v)
+      if wave_i >= ACT2 {
+        fire_bullet(e.x - 6, e.y, a - 0.05, v)
+        fire_bullet(e.x - 6, e.y, a + 0.05, v)
+      }
+      if wave_i >= ACT3 {
+        fire_bullet(e.x - 6, e.y, a - 0.1, v)
+        fire_bullet(e.x - 6, e.y, a + 0.1, v)
+      }
+    }
+  } else if kind == K_SPIDER {
+    if e.mode == 0 {
+      e.y += (e.by + 4 - e.y) * 0.05
+      if e.y >= e.by { e.mode = 1; e.t = 0 }
+    } else if e.mode == 1 {
+      e.x -= 0.18
+      e.y = e.by + sin(fix(e.t) / 120) * 5
+      if e.t % 70 == 35 {
+        let a = aim(e.x, e.y + 3)
+        fire_bullet(e.x, e.y + 3, a, bullet_speed(1.35))
+        if wave_i >= ACT3 {
+          fire_bullet(e.x, e.y + 3, a - 0.07, bullet_speed(1.35))
+          fire_bullet(e.x, e.y + 3, a + 0.07, bullet_speed(1.35))
+        }
+      }
+      if e.t > 290 { e.mode = 2 }
+    } else {
+      e.y -= 1.1
+      if e.y < -10 { e.alive = false }
+    }
+  } else if kind == K_POD {
+    if e.mode == 0 {
+      e.x -= 0.42
+      e.y = e.by + sin(fix(e.t) / 100) * 6
+      if e.t > 250 || e.x < 70 { e.mode = 1; e.t = 0 }
+    } else if e.t >= 40 {
+      pod_pop(e)
+      return
+    }
+  }
+  if e.x < LANTERN_X { lantern_hit(e) }
+}
+
+fn update_enemies() {
+  for i in 0..MAX_EN {
+    let e = &enemies[i]
+    if !e.alive { continue }
+    update_enemy(e)
+    if !e.alive { continue }
+    // player contact
+    let hw = k_hw[e.kind]
+    let hh = k_hh[e.kind]
+    if near(e.x, e.y, px, py, hw + 1, hh + 1) { player_hit() }
+  }
+}
+
+// --- the boss: the dragonfly ----------------------------------------------------------
+fn start_boss() {
+  boss.on = true
+  boss.x = 236.0
+  boss.y = 64.0
+  boss.vx = 0.0
+  boss.hp = BOSS_HP
+  boss.t = 0
+  boss.mode = 0
+  boss.mt = 0
+  boss.flash = 0
+  boss.ang = 0.0
+  boss.phase = 1
+  boss.dying = 0
+  banner = "THE DRAGONFLY"
+  banner_t = 150
+  music(SONG_BOSS)
+  play(SND_WARN)
+}
+
+fn hurt_boss(dmg: int) {
+  boss.hp -= dmg
+  boss.flash = 2
+  if boss.t % 4 == 0 { play(SND_BOSSHIT) }
+  let ph = 1
+  if boss.hp <= BOSS_HP * 2 / 3 { ph = 2 }
+  if boss.hp <= BOSS_HP / 3 { ph = 3 }
+  if ph != boss.phase && boss.hp > 0 {
+    boss.phase = ph
+    boss.mode = 1
+    boss.mt = 0
+    boss.flash = 12
+    shake = 16
+    freeze = 8
+    whiten = 4
+    clear_bullets()
+    burst_sparks(boss.x, boss.y, 30, 2.2, 12)
+    play(SND_BOOM)
+    if power < POWER_MAX { drop_pickup(PU_POWER, boss.x - 20, boss.y) } else { drop_pickup(PU_OIL, boss.x - 20, boss.y) }
+  }
+  if boss.hp <= 0 {
+    boss.hp = 0
+    boss.dying = 160
+    clear_bullets()
+    for i in 0..MAX_EN {
+      let e = &enemies[i]
+      if e.alive { kill_enemy(e) }
+    }
+    score += 5000
+    freeze = 14
+    shake = 20
+    whiten = 6
+    music()
+    play(SND_BOOM)
+  }
+}
+
+fn clear_bullets() {
+  for i in 0..MAX_EB {
+    let b = &ebul[i]
+    if b.alive {
+      b.alive = false
+      burst_sparks(b.x, b.y, 2, 0.6, 5)
+    }
+  }
+}
+
+fn update_boss() {
+  if !boss.on { return }
+  boss.t += 1
+  boss.mt += 1
+  if boss.flash > 0 { boss.flash -= 1 }
+  if boss.dying > 0 {
+    boss.dying -= 1
+    boss.y += 0.12
+    if boss.dying % 7 == 0 {
+      let ex = boss.x - 14 + rnd(30)
+      let ey = boss.y - 6 + rnd(12)
+      burst_sparks(ex, ey, 10, 1.8, 7 + rnd(2))
+      shake = max(shake, 6)
+    }
+    if boss.dying % 21 == 0 { play(SND_POP) }
+    if boss.dying == 0 {
+      boss.on = false
+      burst_sparks(boss.x, boss.y, 50, 3.0, 6)
+      burst_sparks(boss.x, boss.y, 30, 1.5, 12)
+      whiten = 12
+      shake = 24
+      freeze = 10
+      play(SND_BOOM)
+      win_t = 130
+    }
+    return
+  }
+  let mode = boss.mode
+  if mode == 0 {
+    // entering
+    boss.x += (148.0 - boss.x) * 0.035
+    boss.y = 64 + sin(fix(boss.t) / 200) * 10
+    if boss.t > 110 { boss.mode = 1; boss.mt = 0 }
+  } else if mode == 1 {
+    let period = 230
+    if boss.phase == 3 { period = 150 }
+    let ty = 64 + sin(fix(boss.t) / period) * 38
+    boss.y += (ty - boss.y) * 0.08
+    boss.x += (148.0 - boss.x) * 0.05
+    if boss.phase == 1 {
+      if boss.mt % 48 == 0 {
+        let a = aim(boss.x - 12, boss.y)
+        for k in -2..3 { fire_bullet(boss.x - 12, boss.y, a + fix(k) * 0.045, 1.3) }
+      }
+      if boss.mt % 48 == 24 { fire_bullet(boss.x - 12, boss.y, aim(boss.x - 12, boss.y), 1.7) }
+    } else if boss.phase == 2 {
+      if boss.mt % 32 == 0 { fire_bullet(boss.x - 12, boss.y, aim(boss.x - 12, boss.y), 1.6) }
+      if boss.mt >= 160 { boss.mode = 2; boss.mt = 0; play(SND_WARN) }
+    } else {
+      if boss.mt % 6 == 0 {
+        boss.ang += 0.071
+        fire_bullet(boss.x - 8, boss.y, boss.ang, 1.1)
+        fire_bullet(boss.x - 8, boss.y, boss.ang + 0.3333, 1.1)
+        fire_bullet(boss.x - 8, boss.y, boss.ang + 0.6667, 1.1)
+      }
+      if boss.mt % 170 == 85 {
+        for k in 0..3 {
+          let g = spawn_enemy(K_GNAT, 200 + k * 10, 24 + k * 40)
+          if g != nil { g.vx = -1.5 }
+        }
+      }
+      if boss.mt >= 340 { boss.mode = 2; boss.mt = 0; play(SND_WARN) }
+    }
+  } else if mode == 2 {
+    // telegraph: shiver, line up with the firefly
+    boss.y += (py - boss.y) * 0.07
+    if boss.mt >= 36 { boss.mode = 3; boss.mt = 0; boss.vx = -1.0; play(SND_DIVE) }
+  } else if mode == 3 {
+    // dash across the screen, dropping bullets above and below
+    boss.vx = max(boss.vx - 0.35, -4.2)
+    boss.x += boss.vx
+    if boss.mt % 5 == 0 {
+      fire_bullet(boss.x + 6, boss.y, 0.25, 1.1)
+      fire_bullet(boss.x + 6, boss.y, 0.75, 1.1)
+    }
+    if boss.x < 34 { boss.mode = 4; boss.mt = 0 }
+  } else {
+    // fly back to the right
+    boss.x += (150.0 - boss.x) * 0.045
+    if boss.x > 140 { boss.mode = 1; boss.mt = 0 }
+  }
+  if near(boss.x, boss.y, px, py, 15, 6) { player_hit() }
+}
+
+// --- shots, bullets, pickups, sparks -----------------------------------------------------
+fn update_shots() {
+  for i in 0..MAX_SH {
+    let s = &shots[i]
+    if !s.alive { continue }
+    s.x += 4.0
+    s.y += s.vy
+    if s.x > 198 || s.y < 8 || s.y > 130 { s.alive = false; continue }
+    for j in 0..MAX_EN {
+      let e = &enemies[j]
+      if e.alive && near(s.x, s.y, e.x, e.y, k_hw[e.kind] + 3, k_hh[e.kind] + 2) {
+        s.alive = false
+        burst_sparks(s.x, s.y, 2, 0.7, 6)
+        hurt_enemy(e, 1)
+        break
+      }
+    }
+    if s.alive && boss.on && boss.mode > 0 && boss.dying == 0 {
+      if near(s.x, s.y, boss.x, boss.y, 16, 7) {
+        s.alive = false
+        burst_sparks(s.x, s.y, 2, 0.7, 6)
+        hurt_boss(1)
+      }
+    }
+  }
+}
+
+fn update_bullets() {
+  for i in 0..MAX_EB {
+    let b = &ebul[i]
+    if !b.alive { continue }
+    b.x += b.vx
+    b.y += b.vy
+    if b.x < -4 || b.x > 196 || b.y < 6 || b.y > 132 { b.alive = false; continue }
+    if near(b.x, b.y, px, py, 3, 3) {
+      b.alive = false
+      player_hit()
+    }
+  }
+}
+
+fn update_pickups() {
+  for i in 0..MAX_PU {
+    let p = &pickups[i]
+    if !p.alive { continue }
+    p.t += 1
+    p.x -= 0.35
+    p.y += sin(fix(p.t) / 60) * 0.3
+    if p.x < 4 { p.alive = false; continue }
+    if near(p.x, p.y, px, py, 9, 9) {
+      p.alive = false
+      if p.kind == PU_POWER {
+        if power < POWER_MAX { power += 1 } else { score += 500 }
+      } else if p.kind == PU_OIL {
+        if light < LIGHT_MAX { light = min(light + OIL_GAIN, LIGHT_MAX) } else { score += 500 }
+      } else {
+        if bursts < BURST_MAX { bursts += 1 } else { score += 500 }
+      }
+      burst_sparks(p.x, p.y, 12, 1.2, 15)
+      play(SND_PICK)
+    }
+  }
+}
+
+fn update_sparks() {
+  for i in 0..MAX_SP {
+    let s = &sparks[i]
+    if s.life <= 0 { continue }
+    s.life -= 1
+    s.x += s.vx
+    s.y += s.vy
+    s.vx = s.vx * 0.92
+    s.vy = s.vy * 0.92
+  }
+}
+
+fn update_world() {
+  scroll += 0.5
+  if scroll >= 2048.0 { scroll -= 2048.0 }
+  for i in 0..MAX_STARS {
+    stars_x[i] -= fix(stars_d[i] + 1) * 0.05
+    if stars_x[i] < 0 { stars_x[i] += 192 }
+  }
+  update_sparks()
+}
+
+// --- update -------------------------------------------------------------------------
+fn update() {
+  state_t += 1
+  if fade < 1.0 { fade = min(fade + 0.07, 1.0) }
+  if whiten > 0 { whiten -= 1 }
+  if dim_flash > 0 { dim_flash -= 1 }
+  if banner_t > 0 { banner_t -= 1 }
+  if state == S_TITLE {
+    update_world()
+    if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+      moon_x = 160
+      srand(frame())
+      play(SND_START)
+      new_game()
+      go(S_PLAY)
+      banner = "GUARD THE LANTERN"
+      banner_t = 110
+    }
+  } else if state == S_PLAY {
+    if pressed(BTN_START) {
+      paused = !paused
+      play(SND_PICK)
+    }
+    if paused { return }
+    if freeze > 0 { freeze -= 1; return }
+    update_world()
+    update_player()
+    run_waves()
+    update_enemies()
+    update_boss()
+    update_shots()
+    update_bullets()
+    update_pickups()
+    if burst_r >= 0.0 {
+      burst_r += 7.0
+      if burst_r > 230.0 { burst_r = -1.0 }
+    }
+    if win_t > 0 {
+      win_t -= 1
+      if win_t == 0 { finish(true) }
+    }
+  } else if state == S_DYING {
+    update_sparks()
+    for i in 0..MAX_SH {
+      let s = &shots[i]
+      if s.alive { s.x += 4.0; if s.x > 198 { s.alive = false } }
+    }
+    for i in 0..MAX_EN {
+      let e = &enemies[i]
+      if e.alive { e.x += 0.2 }
+    }
+    if state_t % 9 == 0 && state_t < 60 { burst_sparks(px, py, 4, 1.0, 6) }
+    if state_t >= 130 { finish(false) }
+  } else if state == S_OVER || state == S_WIN {
+    update_world()
+    if state == S_WIN && dawn < 1.0 { dawn = min(dawn + 0.01, 1.0) }
+    if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) {
+      play(SND_START)
+      music(SONG_TITLE)
+      moon_x = 46
+      dawn = 0.0
+      go(S_TITLE)
+    }
+  }
+}
+
+fn finish(won: bool) {
+  bonus = 0
+  if won {
+    bonus = light * 50 + bursts * 300
+    score += bonus
+    if won_before == 0 {
+      won_before = 1
+      save(SLOT_WON, 1)
+    }
+  }
+  if score > best {
+    best = score
+    new_best = true
+    save(SLOT_BEST, best)
+  }
+  music()
+  if won {
+    music(SONG_TITLE)
+    go(S_WIN)
+  } else {
+    go(S_OVER)
+  }
+}
+
+// --- drawing: palette ----------------------------------------------------------------------
+fn is_scenery(i: int) -> bool { return i == 1 || i == 2 || i == 13 || i == 14 }
+
+fn apply_palette() {
+  let dimf = 1.0
+  if state == S_PLAY || state == S_DYING {
+    dimf = 0.4 + fix(light) * 0.006
+    if dim_flash > 0 { dimf = dimf * (0.55 + fix(24 - dim_flash) * 0.018) }
+  }
+  if state == S_DYING { dimf = dimf * max(0.0, 1.0 - fix(state_t) / 100) }
+  let wt = 0.0
+  if whiten > 0 { wt = fix(whiten) * 0.11 }
+  for i in 0..16 {
+    let r = fix(base[i * 3])
+    let g = fix(base[i * 3 + 1])
+    let b = fix(base[i * 3 + 2])
+    if i == 14 {
+      r = fix(glow_rgb[0])
+      g = fix(glow_rgb[1])
+      b = fix(glow_rgb[2])
+    }
+    if is_scenery(i) {
+      r = r * dimf
+      g = g * dimf
+      b = b * dimf
+    }
+    if dawn > 0.0 && i < 4 {
+      let t = ease_out(dawn)
+      r = lerp(r, fix(dawn_rgb[i * 3]), t)
+      g = lerp(g, fix(dawn_rgb[i * 3 + 1]), t)
+      b = lerp(b, fix(dawn_rgb[i * 3 + 2]), t)
+    }
+    if wt > 0.0 {
+      r = lerp(r, 255.0, wt)
+      g = lerp(g, 255.0, wt)
+      b = lerp(b, 255.0, wt)
+    }
+    palette(i, int(r * fade), int(g * fade), int(b * fade))
+  }
+}
+
+// --- drawing: the world ---------------------------------------------------------------------
+fn draw_sky() {
+  clear(0)
+  // a dithered band of plum toward the horizon
+  for y in 58..80 step 2 {
+    let gap = (80 - y) / 4 + 2
+    let x = (y / 2 % 2) * gap
+    while x < 192 {
+      plot(x, y, 1)
+      x += gap * 2
+    }
+  }
+  fill(0, 80, 192, 48, 1)
+  for i in 0..MAX_STARS {
+    let c = 3
+    if (frame() / 8 + i * 5) % 23 == 0 { c = 5 } else if stars_d[i] == 2 { c = 4 }
+    plot(stars_x[i], stars_y[i], c)
+  }
+  // the moon
+  disc(moon_x, 28, 6, 2)
+  disc(moon_x + 2, 26, 5, 3)
+  disc(moon_x - 2, 30, 1, 2)
+  plot(moon_x + 3, 30, 2)
+}
+
+fn draw_hills() {
+  let sx = int(scroll * 0.25)
+  let off = sx % 4
+  let first = sx / 4
+  for k in 0..50 {
+    let h = hills[(first + k) % 64]
+    fill(k * 4 - off, 100 - h, 4, h + 4, 2)
+  }
+}
+
+fn draw_trees() {
+  let sx = int(scroll * 0.5) % 256
+  tiles(sx >> 3, 0, -(sx & 7), 94, 25, 2)
+  fill(0, 110, 192, 18, 1)
+}
+
+fn draw_reeds() {
+  let sx = int(scroll) % 256
+  tiles(sx >> 3, 3, -(sx & 7), 112, 25, 2)
+}
+
+fn draw_lantern_glow() {
+  if light <= 0 { return }
+  let flick = (frame() / 5 % 3) - 1
+  let r = 10 + light * 20 / 100 + flick
+  disc(4, 64, r - 3, 14)
+  dotted_ring(4, 64, r - 1, 2)
+  dotted_ring(4, 64, r + 1, 3)
+}
+
+// a ring of every other pixel (or every third): a soft edge for the glow
+fn dotted_ring(cx: int, cy: int, r: int, gap: int) {
+  let n = r * 6 / gap
+  for k in 0..n {
+    let a = fix(k) / n
+    plot(cx + cos(a) * r, cy + sin(a) * r, 14)
+  }
+}
+
+fn draw_lantern() {
+  // hanging chain
+  for y in 10..48 step 3 { plot(8, y, 11) }
+  let spr = 48
+  if light <= 0 { spr = 50 }
+  sprite(spr, 0, 48, 0, 2, 4)
+  if light > 0 {
+    let c = 6
+    if frame() / 6 % 4 == 0 { c = 7 }
+    fill(5, 60, 6, 6, c)
+    fill(6, 58, 4, 9, c)
+    fill(7, 61, 2, 3, 5)
+  }
+}
+
+// --- drawing: actors -------------------------------------------------------------------------
+fn flash_on() {
+  for c in 1..16 { remap(c, 5) }
+}
+
+fn draw_enemy(e: ref Enemy) {
+  if e.flash > 0 { flash_on() }
+  let x = e.x
+  let y = e.y
+  let kind = e.kind
+  let anim = (frame() + e.t) / 5 % 2
+  if kind == K_MOTH {
+    sprite(16 + anim * 2, x - 8, y - 8, 0, 2, 2)
+  } else if kind == K_GNAT {
+    sprite(5 + (frame() / 2 + e.t) % 2, x - 4, y - 4)
+  } else if kind == K_HAWK {
+    if e.mode == 0 && e.t > 30 && e.t % 4 < 2 { flash_on() }   // about to dive
+    sprite(20 + anim * 2, x - 8, y - 8, 0, 2, 2)
+  } else if kind == K_BEETLE {
+    sprite(24 + anim * 2, x - 8, y - 8, 0, 2, 2)
+  } else if kind == K_SPIDER {
+    line(x, 11, x, y - 3, 3)
+    sprite(13, x - 4, y - 4)
+  } else if kind == K_POD {
+    if e.mode == 1 && e.t % 6 < 3 { flash_on() }
+    let f = 28
+    if e.mode == 1 || (e.t / 20) % 2 == 1 { f = 30 }
+    sprite(f, x - 8, y - 8, 0, 2, 2)
+    if e.mode == 1 { ring(x, y, 9 + e.t / 6, 8) }
+  }
+  remap()
+}
+
+fn draw_boss() {
+  if !boss.on { return }
+  let x = boss.x
+  let y = boss.y
+  if boss.mode == 2 { x += rnd(3) - 1 }
+  if boss.flash > 0 || (boss.mode == 2 && boss.mt % 6 < 3) { flash_on() }
+  let f = 52
+  if (boss.t / 3) % 2 == 1 { f = 58 }
+  sprite(f, x - 24, y - 12, 0, 6, 3)
+  remap()
+}
+
+fn draw_player() {
+  if state == S_DYING && state_t > 40 { return }
+  if invuln > 0 && invuln % 6 < 3 && state == S_PLAY { return }
+  let f = 1
+  if frame() / 3 % 2 == 1 { f = 3 }
+  sprite(f, px - 8, py - 4, 0, 2, 1)
+  // the tail glows
+  if frame() / 4 % 3 != 0 { plot(px - 7, py + 1, 5) }
+}
+
+fn draw_shots() {
+  for i in 0..MAX_SH {
+    let s = &shots[i]
+    if s.alive {
+      line(s.x - 5, s.y, s.x, s.y, 6)
+      plot(s.x + 1, s.y, 5)
+    }
+  }
+}
+
+fn draw_bullets() {
+  let pulse = frame() / 4 % 2
+  for i in 0..MAX_EB {
+    let b = &ebul[i]
+    if b.alive {
+      disc(b.x, b.y, 2, 8)
+      fill(b.x - 1 + pulse, b.y - 1 + pulse, 2 - pulse, 2 - pulse, 5)
+    }
+  }
+}
+
+fn draw_pickups() {
+  for i in 0..MAX_PU {
+    let p = &pickups[i]
+    if p.alive {
+      let bob = sin(fix(p.t) / 30) * 1.5
+      if p.t % 20 < 10 { ring(p.x, p.y + bob, 7, 15) }
+      sprite(7 + p.kind, p.x - 4, p.y - 4 + bob)
+    }
+  }
+}
+
+fn draw_sparks() {
+  for i in 0..MAX_SP {
+    let s = &sparks[i]
+    if s.life > 0 {
+      let c = s.c
+      if s.life < 6 { c = 2 } else if s.life < 11 && c != 15 && c != 12 { c = 9 }
+      if s.life > 18 {
+        fill(s.x, s.y, 2, 2, c)
+      } else {
+        plot(s.x, s.y, c)
+      }
+    }
+  }
+}
+
+fn draw_burst() {
+  if burst_r < 0.0 { return }
+  let r = int(burst_r)
+  ring(burst_x, burst_y, r, 5)
+  if r > 6 { ring(burst_x, burst_y, r - 4, 6) }
+  if r > 14 { ring(burst_x, burst_y, r - 12, 7) }
+}
+
+fn draw_hud() {
+  fill(0, 0, 192, 11, 0)
+  line(0, 11, 191, 11, 2)
+  let spr = 10
+  if light < 30 && frame() / 8 % 2 == 0 { spr = 11 }
+  sprite(spr, 1, 2)
+  let bc = 6
+  if dim_flash > 0 && dim_flash % 6 < 3 { bc = 8 }
+  fill(10, 4, 34, 4, 1)
+  let w = light * 34 / LIGHT_MAX
+  if w > 0 { fill(10, 4, w, 4, bc); fill(10, 4, w, 1, 5) }
+  for i in 0..bursts { sprite(12, 47 + i * 7, 2) }
+  // power pips
+  for i in 0..POWER_MAX {
+    let c = 2
+    if i < power { c = 7 }
+    fill(86 + i * 3, 4, 2, 4, c)
+  }
+  if boss.on && boss.mode > 0 {
+    fill(102, 4, 48, 4, 1)
+    let w = boss.hp * 48 / BOSS_HP
+    if w > 0 { fill(102, 4, w, 4, 8) }
+    rect(101, 3, 50, 6, 3)
+  }
+  print_padded(score, 6, 155, 2, 6)
+}
+
+fn draw_banner() {
+  if banner_t <= 0 || banner == nil { return }
+  let t = 0.0
+  if banner_t > 130 { t = fix(150 - banner_t) / 20 }
+  else if banner_t < 20 { t = fix(banner_t) / 20 }
+  else { t = 1.0 }
+  if banner_t > 130 || banner_t < 20 {
+    let y = int(lerp(-10.0, 44.0, ease_out(t)))
+    print_outlined(banner, y, 6, 1)
+  } else {
+    print_outlined(banner, 44, 6, 1)
+  }
+}
+
+fn draw_scene() {
+  if shake > 0 {
+    shake -= 1
+    let a = shake / 4 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+  draw_sky()
+  draw_lantern_glow()
+  draw_hills()
+  draw_trees()
+  draw_lantern()
+  draw_pickups()
+  for i in 0..MAX_EN {
+    let e = &enemies[i]
+    if e.alive { draw_enemy(e) }
+  }
+  draw_boss()
+  draw_shots()
+  draw_player()
+  draw_reeds()
+  draw_sparks()
+  draw_bullets()
+  draw_burst()
+  camera()
+}
+
+// --- drawing: screens --------------------------------------------------------------------------
+fn draw_title() {
+  draw_sky()
+  draw_lantern_glow()
+  draw_hills()
+  draw_trees()
+  draw_lantern()
+  draw_reeds()
+  // moths circling the lantern
+  for k in 0..4 {
+    let a = fix(state_t) / (150 + k * 37) + fix(k) * 0.25
+    let mx = 20 + cos(a) * (22 + k * 5)
+    let my = 64 + sin(a * 2) * (16 + k * 3)
+    sprite(16 + (state_t / 5 + k) % 2 * 2, mx - 8, my - 8, 0, 2, 2)
+  }
+  // the title, in big lettering
+  let wob = 0
+  for pass in 0..2 {
+    for i in 0..lit_n {
+      let w = lit_w[i]
+      let size = 4
+      let x0 = 74
+      let y0 = 16
+      if w == 1 { size = 3; x0 = 66; y0 = 52 }
+      let x = x0 + lit_x[i] * size
+      wob = int(sin(fix(state_t + lit_x[i] * 3) / 90) * 1.5)
+      let y = y0 + lit_y[i] * size + wob
+      if pass == 0 {
+        fill(x + 1, y + 2, size, size, 9)
+      } else {
+        let c = 5
+        if lit_y[i] > 2 { c = 6 }
+        if lit_y[i] > 4 { c = 7 }
+        if w == 1 { c = 4; if lit_y[i] > 3 { c = 3 } }
+        fill(x, y, size, size, c)
+      }
+    }
+  }
+  // the firefly, circling the word
+  let fa = fix(state_t) / 200
+  let fx = 120 + cos(fa) * 56
+  let fy = 50 + sin(fa) * 34
+  sprite(1 + (state_t / 3 % 2) * 2, fx - 8, fy - 4, 0, 2, 1)
+  print_center("HOLD A FIRE  B LIGHT-BURST", 90, 4)
+  let x = print("BEST ", 64, 101, 3)
+  print_padded(best, 6, x, 101, 6)
+  if state_t / 20 % 2 == 0 { print_outlined("PRESS A", 114, 5, 9) }
+  if won_before > 0 { sprite(12, 140, 101) }
+}
+
+fn draw_over() {
+  draw_scene()
+  fill(20, 30, 152, 70, 0)
+  rect(20, 30, 152, 70, 2)
+  print_outlined("THE LANTERN WENT OUT", 38, 8, 1)
+  let x = print("SCORE ", 60, 56, 3)
+  print_padded(score, 6, x, 56, 6)
+  x = print("BEST  ", 60, 68, 3)
+  print_padded(best, 6, x, 68, 6)
+  if new_best && state_t / 15 % 2 == 0 { print_center("NEW BEST!", 80, 15) }
+  if state_t > 50 && state_t / 20 % 2 == 0 { print_center("PRESS A", 88, 5) }
+}
+
+fn draw_win() {
+  draw_sky()
+  draw_hills()
+  draw_trees()
+  draw_lantern()
+  draw_reeds()
+  // the firefly rests beside the lantern
+  sprite(1 + (state_t / 6 % 2) * 2, 24, 60, 0, 2, 1)
+  // the sun comes up behind the hills
+  let sy = 106 - int(ease_out(dawn) * 18)
+  disc(120, sy, 10, 7)
+  disc(120, sy, 7, 6)
+  draw_hills()
+  draw_trees()
+  draw_reeds()
+  fill(44, 14, 140, 62, 1)
+  rect(44, 14, 140, 62, 6)
+  print_at_center("DAWN BREAKS", 114, 20, 6, 9)
+  print_at_center("THE LANTERN HOLDS", 114, 31, 5, 1)
+  let x = print("LIGHT BONUS ", 54, 44, 4)
+  print_padded(bonus, 6, x, 44, 6)
+  x = print("SCORE       ", 54, 54, 4)
+  print_padded(score, 6, x, 54, 6)
+  if new_best && state_t / 15 % 2 == 0 { print_at_center("NEW BEST!", 114, 64, 15, 1) }
+  if state_t > 50 && state_t / 20 % 2 == 0 { print_at_center("PRESS A", 114, 84, 5, 1) }
+}
+
+fn draw() {
+  apply_palette()
+  if state == S_TITLE {
+    draw_title()
+  } else if state == S_PLAY || state == S_DYING {
+    draw_scene()
+    draw_hud()
+    draw_banner()
+    if paused {
+      fill(66, 56, 60, 16, 0)
+      rect(66, 56, 60, 16, 2)
+      print_center("PAUSED", 60, 5)
+    }
+  } else if state == S_OVER {
+    draw_over()
+  } else {
+    draw_win()
+  }
+}
+== sprites ==
+; Palette in use: night 0, plum 1 (outlines), dusk 2, lavender 3, mist 4, paper 5,
+; lantern 6, flame 7, ember 8, wine 9, bark 10, clay 11, moss 12, teal 13, ice 15
+; (pick-ups only). Colour 14 is repainted at run time as the lantern's warm glow.
+;
+; 1, 3: the firefly, wings up and wings down (16 x 8, facing right, glowing tail)
+# 1 2x1
+......11111.....
+.....1444441..3.
+..11114343411.3.
+.16666114411b81.
+16556611bba8851.
+1655566bbaa881..
+.17766111111....
+..1111.1..1.....
+# 3 2x1
+..............3.
+..111111111..3..
+.1344444331.1...
+.16666111111b81.
+16556611bba8851.
+1655566bbaa881..
+.17766111111....
+...1.1..1..1....
+; 5, 6: gnat, two wing frames (8 x 8, facing left)
+# 5
+..1..1..
+.141141.
+..1441..
+.198891.
+15899891
+.199991.
+..1111..
+........
+# 6
+........
+........
+..1111..
+.198891.
+15899891
+.199991.
+.144441.
+..1..1..
+; 7, 8, 9: pick-ups inside an ice bubble: power, oil, spark
+# 7
+..1ff1..
+.1f55f1.
+1f5155f1
+f566615f
+f566615f
+1f5155f1
+.1f55f1.
+..1ff1..
+# 8
+..1ff1..
+.1f66f1.
+1f6776f1
+f677776f
+f677776f
+1f6776f1
+.1f66f1.
+..1ff1..
+# 9
+..1ff1..
+.1f15f1.
+1f1551f1
+f555555f
+f155551f
+1f5115f1
+.1f11f1.
+..1ff1..
+; 10, 11: HUD lantern, lit and out; 12: HUD light-burst
+# 10
+...11...
+..1aa1..
+.1a66a1.
+.165561.
+.165561.
+.1a66a1.
+..1aa1..
+........
+# 11
+...11...
+..1221..
+.122221.
+.123321.
+.122221.
+.122221.
+..1221..
+........
+# 12
+...5....
+...5....
+.5.6.5..
+..666...
+55676550
+..666...
+.5.6.5..
+...5....
+; 13: spider (hangs on a thread drawn in code)
+# 13
+3..11..3
+.3.44.3.
+33144133
+..1441..
+.314413.
+3.1881.3
+.3.11.3.
+3......3
+; 16, 18: moth, wings open and wings raised (16 x 16, facing left)
+; 20, 22: hawkmoth, a dart that dives (16 x 8, facing left)
+; 24, 26: beetle, armoured, legs walking the air (16 x 16, facing left)
+# 24 2x2
+................
+....1...1...1...
+.....1..1..1....
+.....11111111...
+...118788899911.
+..17888889999991
+..17888889999991
+11788888999999a1
+15188888999999a1
+11788888999999a1
+..17888889999991
+..19888899999991
+...119999999911.
+.....11111111...
+.....1..1..1....
+....1...1...1...
+# 26 2x2
+................
+................
+...1...1...1....
+.....11111111...
+...118788899911.
+..17888889999991
+..17888889999991
+11788888999999a1
+15188888999999a1
+11788888999999a1
+..17888889999991
+..19888899999991
+...119999999911.
+.....11111111...
+...1...1...1....
+................
+; 28, 30: spore pod, resting and swelling (16 x 16)
+# 28 2x2
+................
+................
+.......11.......
+.....11cc11.....
+....1cccccc1....
+...1cc4cccdc1...
+...1ccccccdc1...
+..1cc4ccccddc1..
+..1ccccc4cddc1..
+...1ccccdddd1...
+...1cc4cdddd1...
+....1ccdddd1....
+.....11dd11.....
+.......11.......
+................
+................
+# 30 2x2
+................
+......1111......
+....11cccc11....
+...1cc4cccdc1...
+..1cccccccddc1..
+..1c4ccc4cdddc1.
+.1cccccccccddc1.
+.1cc4cccccdddd1.
+.1ccccc4ccdddd1.
+.1cccccccdddd1..
+..1cc4ccdddddc1.
+..1ccccdddddd1..
+...1ccddddd1....
+....11dddd11....
+......1111......
+................
+; 48: the great lantern, lit (16 x 32); 50: the lantern, gone out
+# 48 2x4
+......1bb1......
+.....1b..b1.....
+......1bb1......
+.....111111.....
+....1bbbbbb1....
+...1bbbbbbbb1...
+..1abbbbbbbba1..
+.11111111111111.
+.1a1666666661a1.
+.1a1666666661a1.
+.1a1666666661a1.
+.1a1666556661a1.
+.1a1665555661a1.
+.1a1665555661a1.
+.1a1666556661a1.
+.1a1666666661a1.
+.1a1666666661a1.
+.1a1766666671a1.
+.1a1776666771a1.
+.1a1777777771a1.
+.11111111111111.
+..1abbbbbbbba1..
+...1aaaaaaaa1...
+....11111111....
+......1aa1......
+.......11.......
+................
+................
+................
+................
+................
+................
+# 50 2x4
+......1bb1......
+.....1b..b1.....
+......1bb1......
+.....111111.....
+....1aaaaaa1....
+...1aaaaaaaa1...
+..1aaaaaaaaaa1..
+.11111111111111.
+.1a1222222221a1.
+.1a1232222221a1.
+.1a1223222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.1a1222222221a1.
+.11111111111111.
+..1aaaaaaaaaa1..
+...1aaaaaaaa1...
+....11111111....
+......1aa1......
+.......11.......
+................
+................
+................
+................
+................
+................
+; 52, 56: the dragonfly, wings spread and wings swept (32 x 16, facing left)
+; 128-133: the tree line (tiles, map rows 0-1)
+# 128
+11111111
+11111111
+11111111
+11111111
+11111111
+11111111
+11111111
+11111111
+# 129
+........
+...11...
+..1111..
+.111111.
+.111111.
+11111111
+11111111
+11111111
+# 130
+...1....
+...1....
+..111...
+..111...
+.11111..
+.11111..
+1111111.
+11111111
+# 131
+........
+........
+........
+.11...1.
+1111.111
+11111111
+11111111
+11111111
+# 132
+........
+.....111
+...11111
+..111111
+.1111111
+.1111111
+11111111
+11111111
+# 133
+........
+111.....
+11111...
+111111..
+1111111.
+1111111.
+11111111
+11111111
+; 144-150: reeds and cattails (tiles, map rows 3-4)
+# 144
+...a....
+..aba...
+..aba...
+..aba...
+..aaa...
+...d....
+...d....
+...d....
+# 145
+........
+........
+.d......
+.d....d.
+.d...d..
+.dd..d..
+..d.dd..
+..d.d...
+# 146
+........
+........
+........
+......d.
+.....d..
+d....d..
+d...dd..
+dd..d...
+# 147
+.d.d.dd.
+.dd.dd.d
+d.dddd.d
+dd.ddddd
+dddddddd
+dddddddd
+0ddd0ddd
+00000000
+# 148
+d..d.d..
+dd.dd.d.
+.dddddd.
+dddddddd
+dddddddd
+dddddddd
+dd0ddd0d
+00000000
+# 149
+...d....
+d..d..d.
+.d.dd.d.
+.dddddd.
+dddddddd
+dddddddd
+d0ddd0dd
+00000000
+
+; 16, 18: moth, wings open and raised (generated)
+# 16 2x2
+.......1111.....
+......134441....
+.....13454411...
+....1344554331..
+3...14444334441.
+.3..14444344431.
+...114443444331.
+..15babababa31..
+..1bbabababa31..
+...114443444331.
+.3..14444344431.
+3...14444334441.
+....1344554331..
+.....13454411...
+......134441....
+.......1111.....
+# 18 2x2
+................
+................
+.......11111....
+......1333441...
+3.....13453331..
+.3...1444344441.
+...114444444431.
+..15babababa31..
+..1bbabababa31..
+...114444444431.
+.3...1444344441.
+3.....13453331..
+......1333441...
+.......11111....
+................
+................
+; 20, 22: hawkmoth (generated)
+# 20 2x2
+.........1111...
+........1aabb1..
+.......1abbba1..
+......1abbba111.
+.....1abbbb77871
+.....1abbba8881.
+..111babbab8871.
+.17abbabbabbab1.
+.17abbabbabbab1.
+..111babbab8871.
+.....1abbba8881.
+.....1abbbb77871
+......1abbba111.
+.......1abbba1..
+........1aabb1..
+.........1111...
+# 22 2x2
+................
+............1...
+.........111a1..
+.......11aabbb1.
+......1aabbbba1.
+.....1abbbb7781.
+..111babbab8881.
+.17abbabbabbab1.
+.17abbabbabbab1.
+..111babbab8881.
+.....1abbbb7781.
+......1aabbbba1.
+.......11aabbb1.
+.........111a1..
+............1...
+................
+; 52, 58: the dragonfly, two wing frames (generated, 48 x 24)
+# 52 6x3
+................119431..........................
+...............1499941....11111.................
+.............114449991.111499431................
+............14444339911444499941................
+...........14444334414444433991.................
+....11.....1444334443444334491..................
+..11ff11..1444334443443334441...................
+.1ffffff1.144334443433334441....................
+.1f55fff11ccc44443433434441.....................
+1ff5fffffcccccc43334434411......................
+1ffffffffdccdccddccc441111111111111111111111111.
+1ddffffffdccdccdccccdcccdcccdcccdcccdcccdcccdcd1
+1ddffffffdccdccdccccdcccdcccdcccdcccdcccdcccdcd1
+1ffffffffdccdccddccc441111111111111111111111111.
+1ffffffffdddddd43334434411......................
+.1dddddd11ddd44443433434441.....................
+.1dddddd1.144334443433334441....................
+..11dd11..1444334443443334441...................
+....11.....1444334443444334491..................
+...........14444334414444433991.................
+............14444339911444499941................
+.............114449991.111499431................
+...............1499941....11111.................
+................119431..........................
+# 58 6x3
+................................................
+................................................
+...................111111.......................
+................1114499431...11111..............
+..............114444499941111499941.............
+....11.......14344433399444444999331............
+..11ff11....14344333444434444339941.............
+.1ffffff1.114343333444434333344991..............
+.1f55fff11ccc43344444433334344411...............
+1ff5fffffcccccc4344333444434411.................
+1ffffffffdccdccddccc344444411111111111111111111.
+1ddffffffdccdccdccccdcccdcccdcccdcccdcccdcccdcd1
+1ddffffffdccdccdccccdcccdcccdcccdcccdcccdcccdcd1
+1ffffffffdccdccddccc344444411111111111111111111.
+1ffffffffdddddd4344333444434411.................
+.1dddddd11ddd43344444433334344411...............
+.1dddddd1.114343333444434333344991..............
+..11dd11....14344333444434444339941.............
+....11.......14344433399444444999331............
+..............114444499941111499941.............
+................1114499431...11111..............
+...................111111.......................
+................................................
+................................................
+== map ==
+@ 0 0
+81..828485..8381....8282..838485..81..82..8383..848581....82..8381..828485..8381....8282..838485..81..82..8383..848581....82..83
+80808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080
+@ 0 3
+..90..91....92..9091....92....90..9192....90....91..9290....91....90..91....92..9091....92....90..9192....90....91..9290....91..
+94959394959394959394959394959394959394959394959394959394959394959495939495939495939495939495939495939495939495939495939495939495
+== instruments ==
+; 0: lead, 25% pulse with a little vibrato
+0: wave=1 attack=1 decay=8 sustain=8 release=5 vibrato=3 vibspeed=5
+; 1: bass, triangle
+1: wave=3 attack=0 decay=10 sustain=7 release=3
+; 2: kick, 3: snare, 4: hat
+2: wave=5 attack=0 decay=5 sustain=0 release=1 sweep=-48
+3: wave=5 attack=0 decay=9 sustain=0 release=2
+4: wave=5 attack=0 decay=2 sustain=0 release=1
+; 5: boss lead, square
+5: wave=2 attack=0 decay=6 sustain=7 release=4 vibrato=4 vibspeed=6
+; 6: title arpeggio, soft triangle
+6: wave=3 attack=2 decay=12 sustain=4 release=8
+; 7-15: sound effects (every one has release >= 1)
+7: wave=0 attack=0 decay=4 sustain=0 release=1 sweep=-30
+8: wave=5 attack=0 decay=14 sustain=0 release=4 sweep=-4
+9: wave=4 attack=0 decay=14 sustain=0 release=3 sweep=-12
+10: wave=2 attack=0 decay=6 sustain=0 release=2
+11: wave=5 attack=0 decay=45 sustain=0 release=12 sweep=-5
+12: wave=4 attack=2 decay=4 sustain=10 release=4 vibrato=12 vibspeed=10
+13: wave=1 attack=0 decay=16 sustain=0 release=3 sweep=-22
+14: wave=3 attack=0 decay=20 sustain=0 release=8 sweep=-8
+15: wave=3 attack=0 decay=30 sustain=0 release=10 sweep=30
+== patterns ==
+; lead over Dm Bb
+# 0 speed=7
+D-5 0 b
+...
+A-4 0 b
+D-5 0 b
+F-5 0 b
+...
+E-5 0 b
+D-5 0 b
+F-5 0 b
+...
+D-5 0 b
+...
+A#4 0 b
+...
+C-5 0 b
+D-5 0 b
+; lead over C Am
+# 1 speed=7
+E-5 0 b
+...
+G-5 0 b
+...
+C-5 0 b
+...
+E-5 0 b
+G-5 0 b
+A-5 0 b
+...
+E-5 0 b
+...
+C-5 0 b
+...
+E-5 0 b
+...
+; lead over Dm Bb, rising
+# 2 speed=7
+D-5 0 b
+...
+A-4 0 b
+D-5 0 b
+F-5 0 b
+...
+A-5 0 b
+...
+G-5 0 b
+F-5 0 b
+D-5 0 b
+...
+A#4 0 b
+...
+D-5 0 b
+F-5 0 b
+; lead over Gm A, back to D
+# 3 speed=7
+G-5 0 b
+...
+A#5 0 b
+...
+G-5 0 b
+F-5 0 b
+D-5 0 b
+...
+E-5 0 b
+...
+C#5 0 b
+...
+A-4 0 b
+...
+off
+...
+; bass Dm Bb
+# 4 speed=7
+D-2 1 d
+...
+D-3 1 d
+...
+D-2 1 d
+...
+A-2 1 d
+...
+A#2 1 d
+...
+F-2 1 d
+...
+A#2 1 d
+...
+F-2 1 d
+...
+; bass C Am
+# 5 speed=7
+C-2 1 d
+...
+C-3 1 d
+...
+C-2 1 d
+...
+G-2 1 d
+...
+A-2 1 d
+...
+E-2 1 d
+...
+A-2 1 d
+...
+E-2 1 d
+...
+; bass Gm A
+# 6 speed=7
+G-2 1 d
+...
+D-2 1 d
+...
+G-2 1 d
+...
+D-2 1 d
+...
+A-2 1 d
+...
+E-2 1 d
+...
+A-2 1 d
+...
+C#3 1 d
+...
+; drums
+# 7 speed=7
+C-3 2 f
+C-7 4 4
+C-7 4 4
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-7 4 4
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-7 4 4
+C-7 4 7
+; drums with a fill
+# 8 speed=7
+C-3 2 f
+C-7 4 4
+C-7 4 4
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-6 3 c
+C-6 3 c
+C-6 3 c
+C-6 3 c
+; boss lead Dm
+# 10 speed=5
+D-5 5 a
+...
+D-5 5 a
+F-5 5 a
+...
+D-5 5 a
+A-5 5 a
+...
+G-5 5 a
+F-5 5 a
+E-5 5 a
+...
+D-5 5 a
+...
+E-5 5 a
+F-5 5 a
+; boss lead C
+# 11 speed=5
+E-5 5 a
+...
+E-5 5 a
+G-5 5 a
+...
+E-5 5 a
+C-6 5 a
+...
+A#5 5 a
+A-5 5 a
+G-5 5 a
+...
+E-5 5 a
+...
+F-5 5 a
+G-5 5 a
+; boss lead Bb
+# 12 speed=5
+F-5 5 a
+...
+F-5 5 a
+A#5 5 a
+...
+F-5 5 a
+D-6 5 a
+...
+C-6 5 a
+A#5 5 a
+G-5 5 a
+...
+F-5 5 a
+...
+D-5 5 a
+F-5 5 a
+; boss lead A
+# 13 speed=5
+A-5 5 a
+...
+G-5 5 a
+...
+E-5 5 a
+...
+C#5 5 a
+...
+E-5 5 a
+...
+A-5 5 a
+...
+A-4 5 a
+...
+off
+...
+; boss bass D
+# 14 speed=5
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+D-2 1 e
+D-3 1 e
+; boss bass C
+# 15 speed=5
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+C-2 1 e
+C-3 1 e
+; boss bass Bb
+# 16 speed=5
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+A#2 1 e
+F-2 1 e
+; boss bass A
+# 17 speed=5
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+A-2 1 e
+E-2 1 e
+; boss drums
+# 18 speed=5
+C-3 2 f
+C-7 4 4
+C-7 4 7
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-7 4 7
+C-6 3 c
+; title arpeggio Dm Bb
+# 19 speed=10
+D-4 6 9
+F-4 6 9
+A-4 6 9
+F-4 6 9
+D-4 6 9
+F-4 6 9
+A-4 6 9
+F-4 6 9
+A#3 6 9
+D-4 6 9
+F-4 6 9
+D-4 6 9
+A#3 6 9
+D-4 6 9
+F-4 6 9
+D-4 6 9
+; title arpeggio F C
+# 20 speed=10
+F-3 6 9
+A-3 6 9
+C-4 6 9
+A-3 6 9
+F-3 6 9
+A-3 6 9
+C-4 6 9
+A-3 6 9
+C-4 6 9
+E-4 6 9
+G-4 6 9
+E-4 6 9
+C-4 6 9
+E-4 6 9
+G-4 6 9
+E-4 6 9
+; title melody
+# 21 speed=10
+A-5 0 7
+...
+...
+...
+F-5 0 7
+...
+...
+...
+F-5 0 7
+...
+D-5 0 7
+...
+...
+...
+off
+...
+; title melody answer
+# 22 speed=10
+C-6 0 7
+...
+A-5 0 7
+...
+...
+...
+F-5 0 7
+...
+E-5 0 7
+...
+...
+...
+G-5 0 7
+...
+...
+...
+; title bass
+# 23 speed=10
+D-2 1 a
+...
+...
+...
+...
+...
+...
+...
+A#2 1 a
+...
+...
+...
+...
+...
+...
+...
+; title bass
+# 24 speed=10
+F-2 1 a
+...
+...
+...
+...
+...
+...
+...
+C-2 1 a
+...
+...
+...
+...
+...
+...
+...
+; title arpeggio Gm A
+# 25 speed=10
+G-3 6 9
+A#3 6 9
+D-4 6 9
+A#3 6 9
+G-3 6 9
+A#3 6 9
+D-4 6 9
+A#3 6 9
+A-3 6 9
+C#4 6 9
+E-4 6 9
+C#4 6 9
+A-3 6 9
+C#4 6 9
+E-4 6 9
+C#4 6 9
+; title bass Gm A
+# 26 speed=10
+G-2 1 a
+...
+...
+...
+...
+...
+...
+...
+A-2 1 a
+...
+...
+...
+...
+...
+...
+...
+; title melody, turning home
+# 27 speed=10
+D-6 0 7
+...
+A#5 0 7
+...
+...
+...
+G-5 0 7
+...
+E-5 0 7
+...
+...
+...
+C#5 0 7
+...
+off
+...
+; sfx: shot
+# 30 speed=1
+A-6 7 3
+...
+...
+; sfx: hit
+# 31 speed=2
+E-5 a 6
+C-5 a 6
+; sfx: pop
+# 32 speed=2
+C-5 8 c
+...
+G-4 8 9
+...
+; sfx: firefly hurt
+# 33 speed=4
+G-4 9 f
+D#4 9 f
+C-4 9 c
+; sfx: the lantern dims
+# 34 speed=8
+A-3 e f
+F-3 e d
+D-3 e b
+; sfx: pick-up
+# 35 speed=3
+B-5 a c
+E-6 a c
+B-6 a a
+; sfx: light-burst
+# 36 speed=3
+C-4 f f
+G-4 f f
+C-5 f e
+G-5 f d
+C-6 f c
+; sfx: warning
+# 37 speed=10
+A-4 c e
+E-4 c e
+A-4 c e
+E-4 c e
+; sfx: boom
+# 38 speed=30
+C-3 b f
+...
+; sfx: start
+# 39 speed=3
+D-5 a c
+F-5 a c
+A-5 a c
+D-6 a c
+; sfx: dive
+# 40 speed=2
+G-5 d b
+...
+...
+...
+; sfx: spore pod bursts
+# 41 speed=3
+C-6 8 c
+G-5 8 c
+C-5 8 8
+; sfx: boss hit
+# 42 speed=1
+C-7 8 5
+...
+== order ==
+; song 0: night patrol (rows 0-3)
+00 04 07 --
+01 05 07 --
+02 04 07 --
+03 06 08 --
+; song 1: the dragonfly (rows 4-7)
+10 14 18 --
+11 15 18 --
+12 16 18 --
+13 17 18 --
+; song 2: title (rows 8-11)
+21 19 23 --
+22 20 24 --
+21 19 23 --
+27 25 26 --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=4 end=7 loop=4
+2: start=8 end=11 loop=8
