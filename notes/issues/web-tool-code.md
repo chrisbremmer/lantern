@@ -57,7 +57,29 @@
   red in turn and comparing the screenshots glyph by glyph (largest shift now 0.28 px,
   most screens 0.00 px).
 
+## Keyboard walk
+
+- The toolbar is one Tab stop; the arrow keys, Home and End move inside it (the kit's
+  `toolbar` sets the role only, so `rovingFocus` in web/tools/code.js does this).
+- Arriving in the editor with Tab, Tab moves on until another key is pressed, so a
+  keyboard user walking the page is not trapped. Arriving by a click or a tool command,
+  Tab indents; Escape then Tab always leaves.
+- The focus ring of the editor is drawn on its frame (`.code-editor:has(.code-input:focus-visible)`),
+  not on the textarea: the textarea is as large as the whole program and scrolls inside
+  the frame, so an outline on it would be off screen.
+
 ## Seen elsewhere while testing (not filed by me)
+
+- `tests/ui/studio/sizes.mjs` (studio's file) now fails with the real Code tool mounted:
+  its focus walk takes 12 Tab stops from the bar and expects to reach the preview's
+  Run and mute buttons, and it expects every stop to have an outline on the element
+  itself. With the Code tool the stops after the Code tab are: the toolbar (one stop),
+  the editor (ring on its frame, see above), the problems divider and the problems
+  list (the kit's split divider and scroll area), then the studio divider; Run is the
+  13th stop. Run `node scripts/browser.js run tests/ui/studio/sizes.mjs` to see it.
+- `tests/ui/studio/journey.mjs` fails at `page.click('[data-action=run]')`: the Debug
+  tool (web/tools/debug.js line 309) also puts `data-action="run"` on its own Run
+  button, which is first in the page and hidden while the Code tab is shown.
 
 - `node --test "tests/unit/web/runtime/*.test.js"`: "one tick per animation frame at
   60 Hz, and the canvas shows what the headless host shows" failed on 2026-12-17 while

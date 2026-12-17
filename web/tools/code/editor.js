@@ -35,6 +35,7 @@ const OVERSCAN = 12
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ESCAPES[c])
 
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Meta', 'Alt'])
 const NAVIGATION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
 
 /**
@@ -99,6 +100,8 @@ export class CodeEditor {
   #caretFrame = 0
   #revealCaret = false
   #tabEscapes = false
+  #pointerFocus = false
+  #quietFocus = false
   #destroyed = false
   /** `chosen`: the user asked for the list or moved in it, so Enter takes an item rather than a line break.
    * @type {{ start: number, word: string, items: import('./complete.js').Completion[], index: number, chosen: boolean } | null} */
@@ -137,7 +140,7 @@ export class CodeEditor {
     const help = h(
       'p.lt-sr',
       { id: `${id}-help` },
-      'Tab indents, Shift+Tab outdents. To move focus out of the editor press Escape, then Tab. Errors are listed under the editor.'
+      'Tab indents, Shift+Tab outdents. To move focus out of the editor press Escape, then Tab; arriving with Tab, Tab moves on until you press another key. Errors are listed under the editor.'
     )
     this.el = h('div.code-editor', null, this.#scroller, this.#hover, help)
 
@@ -145,9 +148,16 @@ export class CodeEditor {
     this.#listen(this.input, 'beforeinput', (e) => this.#onBeforeInput(/** @type {InputEvent} */ (e)))
     this.#listen(this.input, 'keydown', (e) => this.#onKeyDown(/** @type {KeyboardEvent} */ (e)))
     this.#listen(this.input, 'pointerdown', () => {
+      if (document.activeElement !== this.input) this.#pointerFocus = true
       this.#hideNote()
       this.#closeCompletion()
       this.#opts.onBreakMerge?.()
+    })
+    // Someone walking the page with Tab is not trapped: until they press another key,
+    // Tab moves on. Arriving by a click, or by a command of the tool, Tab indents.
+    this.#listen(this.input, 'focus', () => {
+      this.#tabEscapes = !this.#pointerFocus && !this.#quietFocus
+      this.#pointerFocus = false
     })
     this.#listen(this.input, 'blur', () => {
       this.#closeCompletion()
@@ -322,10 +332,10 @@ export class CodeEditor {
   #onKeyDown(event) {
     if (event.isComposing || event.defaultPrevented) return
     const { key } = event
-    if (!['Shift', 'Control', 'Meta', 'Alt'].includes(key)) this.#hideNote()
+    if (!MODIFIER_KEYS.has(key)) this.#hideNote()
     const mod = event.metaKey || event.ctrlKey
     const tabEscapes = this.#tabEscapes
-    this.#tabEscapes = false
+    if (!MODIFIER_KEYS.has(key)) this.#tabEscapes = false
 
     if (this.#completion) {
       if (key === 'ArrowDown' || key === 'ArrowUp') {
@@ -409,7 +419,9 @@ export class CodeEditor {
 
   /** Give the editor the keyboard without scrolling. */
   focus() {
+    this.#quietFocus = true
     this.input.focus({ preventScroll: true })
+    this.#quietFocus = false
   }
 
   /** @returns {{ start: number, end: number }} */

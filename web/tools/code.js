@@ -134,6 +134,7 @@ export function mount(el, ctx) {
 
   // ── Keys (only while focus is inside the tool) ──
   const offs = [
+    rovingFocus(bar),
     ui.keys.bind(root, 'mod+f', () => find.show()),
     ui.keys.bind(root, 'mod+g', () => void goToLine()),
     ui.keys.bind(root, 'mod+/', () => editor.toggleComment()),
@@ -316,5 +317,39 @@ export function mount(el, ctx) {
       find.destroy()
       editor.destroy()
     },
+  }
+}
+
+/**
+ * Make a toolbar one Tab stop: the arrow keys, Home and End move between its buttons
+ * (the WAI-ARIA toolbar pattern; the kit's toolbar sets the role only).
+ * @param {HTMLElement} bar
+ * @returns {() => void} removes the listeners
+ */
+function rovingFocus(bar) {
+  const items = () => /** @type {HTMLButtonElement[]} */ ([...bar.querySelectorAll('button')].filter((b) => !b.disabled))
+  const settle = (current) => {
+    for (const b of items()) b.tabIndex = b === current ? 0 : -1
+  }
+  settle(items()[0])
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    const list = items()
+    const at = list.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement))
+    if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const target = list[(next + list.length) % list.length]
+    settle(target)
+    target.focus()
+  }
+  const onFocus = (/** @type {FocusEvent} */ e) => {
+    if (e.target instanceof HTMLButtonElement) settle(e.target)
+  }
+  bar.addEventListener('keydown', onKey)
+  bar.addEventListener('focusin', onFocus)
+  return () => {
+    bar.removeEventListener('keydown', onKey)
+    bar.removeEventListener('focusin', onFocus)
   }
 }

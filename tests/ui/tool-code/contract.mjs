@@ -126,6 +126,45 @@ export default async (page) => {
   })
   equal(after, { same: true, attached: false }, 'after unmount the old editor hears nothing from the workspace')
 
+  // ── Keyboard: the toolbar is one Tab stop, and Tab walks past the editor ──
+  await page.eval(() => window.lantern.workspace.load(window.helloText))
+  await openStudio(page, '#studio')
+  await codeReady(page)
+  const focusName = () =>
+    page.eval(() => {
+      const el = document.activeElement
+      return el?.classList.contains('code-input') ? 'editor' : (el?.getAttribute('aria-label') ?? el?.textContent.trim() ?? '')
+    })
+  await page.eval(() => document.querySelector('.studio-tool[data-tool=code] .code-bar button').focus())
+  await page.key('Tab', { mods: ['Shift'] })
+  await page.key('Tab')
+  const walk = [await focusName()]
+  await page.key('ArrowRight')
+  walk.push(await focusName())
+  await page.key('End')
+  walk.push(await focusName())
+  await page.key('Tab')
+  walk.push(await focusName())
+  const before = await page.eval(() => window.lantern.workspace.cart.code)
+  await page.key('Tab')
+  walk.push(await focusName())
+  equal(walk.slice(0, 4), ['Find', 'Go to line', 'Indent', 'editor'], 'Tab enters the toolbar once and the arrow keys move inside it')
+  check(walk[4] !== 'editor', `Tab arriving by keyboard moves on past the editor (went to ${walk[4]})`)
+  equal(await page.eval(() => window.lantern.workspace.cart.code), before, 'and indents nothing')
+  await page.key('Tab', { mods: ['Shift'] })
+  equal(await focusName(), 'editor', 'Shift+Tab comes back to the editor')
+  await page.key('ArrowDown')
+  await page.key('Tab')
+  equal([await focusName(), (await page.eval(() => window.lantern.workspace.cart.code)).split('\n')[1]], ['editor', '  //'], 'once working in the editor, Tab indents')
+  await page.eval(() => window.lantern.workspace.undo())
+  await page.click('.code-input')
+  await page.key('Tab')
+  equal(await focusName(), 'editor', 'arriving by a click, Tab indents too')
+  await page.eval(() => window.lantern.workspace.undo())
+  await page.key('Escape')
+  await page.key('Tab')
+  check((await focusName()) !== 'editor', 'Escape, then Tab, leaves')
+
   // ── Narrow: the preview dragged to its widest, then the smallest studio window ──
   const measure = () =>
     page.eval(() => {
