@@ -3,8 +3,8 @@ title: Moth Patrol
 author: Lantern Launch Team
 desc: Guard the great lantern through one long night: you are the firefly, and everything with wings wants that light.
 genre: Shoot-'em-up
-poster: 900
-demo: 0:- 30:A 34:- 60:A 200:A+UP 230:A 300:A+DOWN 340:A 3600:-
+poster: 3030
+demo: 0:- 40:A 41:RIGHT+A 44:A 145:DOWN+A 150:A 152:UP+A 158:A 195:UP+A 204:A 208:DOWN+A 211:A 213:DOWN+A 215:A 217:DOWN+A 223:A 245:DOWN+A 250:A 252:UP+A 257:A 261:UP+A 265:DOWN+A 269:A 280:UP+A 288:A 303:UP+A 307:A 311:UP+A 314:A 316:UP+A 317:A 318:UP+A 319:A 320:UP+A 321:A 322:UP+A 323:A 325:UP+A 326:A 328:UP+A 329:A 332:UP+A 333:A 347:DOWN+A 350:A 353:DOWN+A 355:A 357:DOWN+A 359:A 361:DOWN+A 363:A 364:DOWN+A 365:A 367:DOWN+A 369:A 372:DOWN+A 374:A 378:DOWN+A 379:A 396:UP+A 399:DOWN+A 410:A 414:UP+A 415:A 435:DOWN+A 443:A 446:UP+A 448:A 461:DOWN+A 464:A 466:DOWN+A 467:A 468:DOWN+A 470:A 472:DOWN+A 473:A 474:DOWN+A 476:A 479:DOWN+A 482:A 487:DOWN+A 488:A 489:DOWN+A 490:A 507:UP+A 511:A 512:UP+A 529:A 537:DOWN+A 549:A 563:DOWN+A 567:A 571:DOWN+A 575:A 579:DOWN+A 582:A 587:DOWN+A 589:A 607:UP+A 646:A 648:DOWN+A 653:A 666:DOWN+A 669:A 675:DOWN+A 676:A 680:DOWN+A 681:A 689:DOWN+A 693:A 707:RIGHT+DOWN+A 732:RIGHT+A 741:LEFT+UP+A 744:LEFT+A 750:LEFT+DOWN+A 751:LEFT+A 756:LEFT+UP+A 758:LEFT+A 765:LEFT+UP+A 767:LEFT+A 769:LEFT+DOWN+A 770:LEFT+A 774:A 775:UP+A 776:A 786:UP+A 805:A 825:DOWN+A 834:A 838:DOWN+A 840:A 843:DOWN+A 845:A 862:UP+A 881:A 885:UP+A 888:A 895:UP+A 896:A 909:UP+A 914:A 916:DOWN+A 933:A 935:UP+A 941:A 946:UP+A 948:A 954:UP+A 955:A 960:DOWN+A 968:A 1044:DOWN+A 1060:A 1088:UP+A 1106:A 1110:DOWN+A 1111:A 1132:DOWN+A 1133:A 1140:UP+A 1141:A 1146:DOWN+A 1154:A 1156:UP+A 1159:A 1165:DOWN+A 1169:A 1171:UP+A 1176:A 1179:DOWN+A 1181:UP+A 1187:A 1188:UP+A 1193:A 1195:DOWN+A 1198:A 1217:DOWN+A 1219:UP+A 1225:A 1226:DOWN+A 1228:UP+A 1233:A 1235:DOWN+A 1240:A 1242:UP+A 1248:A 1250:DOWN+A 1264:A 1268:UP+A 1269:A 1306:UP+A 1314:A 1319:UP+A 1322:A 1325:UP+A 1328:A 1331:UP+A 1333:A 1335:UP+A 1337:A 1340:UP+A 1342:A 1348:UP+A 1349:A 1350:RIGHT+DOWN+A 1361:RIGHT+A 1367:RIGHT+UP+A 1368:RIGHT+A 1382:LEFT+DOWN+A 1412:LEFT+A 1414:A 1431:UP+A 1456:A 1459:DOWN+A 1463:A 1466:DOWN+A 1481:A 1486:UP+A 1488:A 1494:UP+A 1495:A 1498:UP+A 1527:A 1531:DOWN+A 1534:A 1543:DOWN+A 1554:A 1572:DOWN+A 1576:A 1609:UP+A 1619:RIGHT+DOWN+A 1626:RIGHT+A 1631:RIGHT+UP+A 1632:RIGHT+A 1648:RIGHT+DOWN+A 1650:RIGHT+A 1651:LEFT+UP+A 1677:LEFT+A 1679:LEFT+DOWN+A 1684:DOWN+A 1685:A 1687:DOWN+A 1688:A 1689:DOWN+A 1690:A 1691:DOWN+A 1692:A 1694:DOWN+A 1696:A 1699:DOWN+A 1701:A 1714:DOWN+A 1717:A 1721:UP+A 1724:A 1730:UP+A 1737:A 1741:DOWN+A 1785:A 1788:UP+A 1794:A 1797:DOWN+A 1800:A 1805:UP+A 1809:A 1811:UP+A 1812:A 1813:DOWN+A 1816:A 1825:DOWN+A 1834:A 1837:UP+A 1841:A 1844:UP+A 1847:A 1849:UP+A 1868:A 1873:DOWN+A 1874:A 1899:UP+A 1904:A 1954:UP+A 1955:A 1961:UP+A 1962:A 1968:UP+A 1969:A 1976:UP+A 1977:A 1981:DOWN+A 1993:A 2015:UP+A 2034:A 2036:DOWN+A 2041:A 2050:DOWN+A 2051:A 2052:DOWN+A 2053:A 2069:DOWN+A 2073:A 2082:DOWN+A 2085:A 2090:UP+A 2100:A 2103:DOWN+A 2105:A 2113:UP+A 2115:A 2121:UP+A 2125:A 2126:RIGHT+DOWN+A 2141:RIGHT+A 2143:RIGHT+UP+A 2146:RIGHT+A 2153:RIGHT+UP+A 2154:RIGHT+A 2155:LEFT+DOWN+A 2158:LEFT+UP+A 2159:LEFT+DOWN+A 2160:RIGHT+UP+A 2164:LEFT+DOWN+A 2166:LEFT+A 2167:RIGHT+UP+A 2168:RIGHT+A 2170:LEFT+UP+A 2173:RIGHT+DOWN+A 2176:LEFT+UP+A 2179:RIGHT+DOWN+A 2181:LEFT+DOWN+A 2191:LEFT+A 2198:LEFT+UP+A 2199:LEFT+A 2200:LEFT+UP+A 2208:UP+A 2221:A 2224:DOWN+A 2229:A 2237:DOWN+A 2239:A 2245:DOWN+A 2247:A 2256:DOWN+A 2258:A 2267:DOWN+A 2268:A 2273:DOWN+A 2285:A 2309:UP+A 2318:A 2323:UP+A 2325:A 2331:UP+A 2335:A 2340:UP+A 2343:A 2360:UP+A 2370:A 2377:UP+A 2378:A 2383:DOWN+A 2412:A 2437:DOWN+A 2439:A 2441:DOWN+A 2450:A 2462:DOWN+A 2465:A 2467:DOWN+A 2469:A 2471:DOWN+A 2472:A 2473:DOWN+A 2476:A 2480:DOWN+A 2483:A 2486:DOWN+A 2488:A 2492:DOWN+A 2493:A 2496:DOWN+A 2497:A 2508:UP+A 2548:A 2552:DOWN+A 2554:A 2574:UP+A 2576:A 2581:UP+A 2582:A 2583:UP+A 2584:A 2585:DOWN+A 2618:A 2630:DOWN+A 2632:A 2646:UP+A 2667:DOWN+A 2675:A 2682:UP+A 2683:A 2698:UP+A 2706:A 2707:UP+A 2714:A 2732:RIGHT+DOWN+A 2760:RIGHT+A 2765:LEFT+UP+A 2770:LEFT+A 2781:LEFT+UP+A 2787:LEFT+DOWN+A 2797:LEFT+A 2798:A 2816:UP+A 2855:A 2884:DOWN+A 2888:A 2891:UP+A 2893:A 2903:UP+A 2904:A 2909:UP+A 2910:A 2916:UP+A 2917:DOWN+A 2921:UP+A 2922:DOWN+A 2924:UP+A 2927:DOWN+A 2930:UP+A 2933:DOWN+A 2935:UP+A 2938:DOWN+A 2941:UP+A 2948:A 2952:DOWN+A 2953:A 2957:DOWN+A 2999:A 3002:UP+A 3006:A 3013:UP+A 3014:A 3038:DOWN+A 3042:A 3048:UP+A 3062:A 3064:DOWN+A 3068:A 3074:UP+A 3076:A 3080:DOWN+A 3083:A 3086:UP+A 3088:DOWN+A 3098:A 3116:UP+A 3121:DOWN+A 3122:UP+A 3123:DOWN+A 3126:UP+A 3157:A 3159:DOWN+A 3164:A 3173:DOWN+A 3175:A 3179:DOWN+A 3180:UP+A 3184:DOWN+A 3186:UP+A 3190:DOWN+A 3192:UP+A 3206:RIGHT+DOWN+A 3242:DOWN+A 3247:LEFT+UP+A 3275:LEFT+A 3277:LEFT+DOWN+A 3283:A 3288:DOWN+A 3290:A 3295:DOWN+A 3297:A 3302:DOWN+A 3321:A 3323:UP+A 3326:A 3336:DOWN+A 3339:UP+A 3369:A 3381:DOWN+A 3406:A 3412:DOWN+A 3419:A 3421:DOWN+A 3423:A 3429:DOWN+A 3433:A 3436:DOWN+A 3438:A 3440:DOWN+A 3442:A 3446:DOWN+A 3447:A 3449:DOWN+A 3450:A 3453:UP+A 3511:A 3513:DOWN+A 3518:A 3519:DOWN+A 3520:A 3539:DOWN+A 3541:A 3546:DOWN+A 3548:A 3553:DOWN+A 3554:A 3556:DOWN+A 3557:A 3561:DOWN+A 3581:A 3583:UP+A 3585:A 3590:UP+A 3591:A 3613:DOWN+A 3615:A 3620:DOWN+A 3622:A 3628:DOWN+A 3641:UP+A 3670:A 3695:DOWN+A
 
 == code ==
 // MOTH PATROL
@@ -96,7 +96,7 @@ var boss: Boss
 // per-kind tables: hitbox half-width, half-height, hit points, score, spark colour
 var k_hw: int[6] = [6, 3, 6, 7, 3, 6]
 var k_hh: int[6] = [5, 3, 3, 6, 4, 6]
-var k_hp: int[6] = [1, 1, 2, 9, 3, 5]
+var k_hp: int[6] = [2, 1, 3, 12, 4, 6]
 var k_pts: int[6] = [10, 10, 30, 80, 50, 60]
 var k_col: int[6] = [4, 8, 7, 8, 3, 12]
 var k_dim: int[6] = [10, 6, 14, 25, 10, 10]   // light lost when one reaches the lantern
@@ -127,6 +127,9 @@ var light = LIGHT_MAX
 var bursts = 3
 var power = 1
 var kills = 0
+var chain = 0             // kills in a row without a break
+var chain_t = 0           // frames left before the chain breaks
+var best_mult = 1
 var bonus = 0
 
 var px = 40.0
@@ -272,6 +275,9 @@ fn new_game() {
   bursts = 3
   power = 1
   kills = 0
+  chain = 0
+  chain_t = 0
+  best_mult = 1
   bonus = 0
   px = 40.0
   py = 64.0
@@ -412,12 +418,20 @@ fn start_wave(i: int) {
   if i == ACT2 { banner = "MIDNIGHT"; banner_t = 150 }
   if i == ACT3 { banner = "THE DARKEST HOUR"; banner_t = 150 }
   w_left = w_n[i]
+  if i >= ACT3 { w_left = w_n[i] * 4 / 3 } else if i >= ACT2 { w_left = w_n[i] * 5 / 4 }
   w_idx = 0
   w_cd = 0
   w_wait = w_next[i]
+  if i >= ACT2 { w_wait = w_next[i] * 3 / 4 }      // later waves overlap more
 }
 
-fn spawn_from_wave(w: int, k: int) {
+// keep a spawn height inside the play area, wrapping round
+fn wrap_y(v: int) -> int {
+  let span = BOTTOM - TOP - 12
+  return TOP + 6 + ((v - TOP - 6) % span + span) % span
+}
+
+fn spawn_from_wave(w: int, k: int, last: bool) {
   let kind = w_kind[w]
   let y = fix(w_y[w])
   let arg = w_arg[w]
@@ -425,15 +439,15 @@ fn spawn_from_wave(w: int, k: int) {
   if kind == K_MOTH {
     y = y + rnd(arg * 2 + 1) - arg
   } else if kind == K_GNAT {
-    y = y + arg * k
+    y = fix(wrap_y(w_y[w] + arg * k))
   } else if kind == K_HAWK {
     if w_y[w] == 0 { y = fix(24 + rnd(84)) }
   } else if kind == K_BEETLE {
-    y = y + arg * k
+    y = fix(wrap_y(w_y[w] + arg * k))
   } else if kind == K_SPIDER {
-    x = fix(arg + k * 34)
+    x = fix(arg + (k * 34) % 100)
   } else if kind == K_POD {
-    y = y + arg * k
+    y = fix(wrap_y(w_y[w] + arg * k))
   }
   let e = spawn_enemy(kind, x, y)
   if e == nil { return }
@@ -446,7 +460,7 @@ fn spawn_from_wave(w: int, k: int) {
     e.y = -6.0
     e.by = y + rnd(24)
   }
-  if k == w_n[w] - 1 { e.drop = w_drop[w] }
+  if last { e.drop = w_drop[w] }
 }
 
 fn run_waves() {
@@ -454,14 +468,14 @@ fn run_waves() {
   if w_left > 0 {
     w_cd -= 1
     if w_cd <= 0 {
-      spawn_from_wave(wave_i, w_idx)
+      spawn_from_wave(wave_i, w_idx, w_left == 1)
       w_idx += 1
       w_left -= 1
       w_cd = w_gap[wave_i]
     }
   }
   w_wait -= 1
-  if w_left == 0 && w_wait > 45 && count_enemies() == 0 { w_wait = 45 }
+  if w_left == 0 && w_wait > 24 && count_enemies() == 0 { w_wait = 24 }
   if w_wait <= 0 && w_left == 0 {
     wave_i += 1
     if wave_i >= WAVES {
@@ -496,8 +510,9 @@ fn update_player() {
   if invuln > 0 { invuln -= 1 }
   if cooldown > 0 { cooldown -= 1 }
   if held(BTN_A) && cooldown == 0 {
-    if power == 1 || power == 4 { new_shot(px + 7, py, 0.0) }
-    if power >= 2 {
+    // 1: one stream; 2: two; 3: one ahead and two fanning out; 4: two ahead, two fanning
+    if power == 1 || power == 3 { new_shot(px + 7, py, 0.0) }
+    if power == 2 || power == 4 {
       new_shot(px + 5, py - 3, 0.0)
       new_shot(px + 5, py + 3, 0.0)
     }
@@ -506,7 +521,6 @@ fn update_player() {
       new_shot(px + 2, py + 2, 0.4)
     }
     cooldown = 8
-    if power >= 4 { cooldown = 7 }
     play(SND_SHOT)
   }
   if pressed(BTN_B) { light_burst() }
@@ -552,6 +566,7 @@ fn light_burst() {
 fn player_hit() {
   if invuln > 0 || burst_r >= 0.0 || state != S_PLAY { return }
   light -= HURT_COST
+  break_chain()
   invuln = 120
   freeze = 8
   shake = 14
@@ -574,6 +589,7 @@ fn lantern_hit(e: ref Enemy) {
   burst_sparks(10, e.y, 12, 1.4, k_col[e.kind])
   if state != S_PLAY { return }
   light -= k_dim[e.kind]
+  break_chain()
   dim_flash = 24
   shake = 8
   play(SND_DIM)
@@ -602,7 +618,10 @@ fn hurt_enemy(e: ref Enemy, dmg: int) {
 
 fn kill_enemy(e: ref Enemy) {
   e.alive = false
-  score += k_pts[e.kind]
+  chain += 1
+  chain_t = 120
+  best_mult = max(best_mult, mult())
+  score += k_pts[e.kind] * mult()
   kills += 1
   burst_sparks(e.x, e.y, 14, 1.6, k_col[e.kind])
   burst_sparks(e.x, e.y, 5, 0.8, 5)
@@ -615,6 +634,14 @@ fn kill_enemy(e: ref Enemy) {
   }
   if e.drop >= 0 { drop_pickup(e.drop, e.x, e.y) }
   play(SND_POP)
+}
+
+// the score multiplier: x1, then x2 after 8 kills in a row, x3 after 16, x4 after 24
+fn mult() -> int { return 1 + min(chain / 8, 3) }
+
+fn break_chain() {
+  chain = 0
+  chain_t = 0
 }
 
 fn pod_pop(e: ref Enemy) {
@@ -983,6 +1010,10 @@ fn update() {
     if paused { return }
     if freeze > 0 { freeze -= 1; return }
     update_world()
+    if chain_t > 0 {
+      chain_t -= 1
+      if chain_t == 0 { chain = 0 }
+    }
     update_player()
     run_waves()
     update_enemies()
@@ -1226,7 +1257,7 @@ fn draw_shots() {
   for i in 0..MAX_SH {
     let s = &shots[i]
     if s.alive {
-      line(s.x - 5, s.y, s.x, s.y, 6)
+      line(s.x - 3, s.y, s.x, s.y, 6)
       plot(s.x + 1, s.y, 5)
     }
   }
@@ -1302,6 +1333,13 @@ fn draw_hud() {
     rect(101, 3, 50, 6, 3)
   }
   print_padded(score, 6, 155, 2, 6)
+  let m = mult()
+  if m > 1 {
+    let c = 7
+    if chain_t < 40 && chain_t % 8 < 4 { c = 9 }      // about to break
+    let x = print("x", 141, 2, c)
+    print(m, x, 2, c)
+  }
 }
 
 fn draw_banner() {
