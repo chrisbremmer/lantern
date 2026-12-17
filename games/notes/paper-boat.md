@@ -32,6 +32,21 @@ floats away, the HUD slides in, "MILL STREAM") → light reaches 0 → dying (sm
 night fades, 150 frames) → game over panel (result, best, "NEW BEST!") → A, or 15 s →
 title (the candle relights).
 
+## The first thirty seconds, and other teaching
+
+- The first stretch (MILL STREAM) is wide and slow, with no whirlpools, logs or islands.
+  Rocks sit just off the safe line and petal trails run along it, so following the
+  pink shows the way without a word.
+- The first gust comes about 17 s in, with a 1.5 s warning: wind streaks, the flame
+  leaning, a whoosh, and a yellow "B" bubble beside the boat until you hold B.
+- The first time a whirlpool's pull catches you, an "A" bubble shows until you dart.
+- From the second run on, a dashed yellow BEST line crosses the river where your
+  record ended, so you can see it coming; passing it rings a fanfare.
+- Feedback: hits freeze the frame for 6 ticks, shake, flash and splash; the boat
+  blinks while it cannot be hurt; the HUD meter keeps a pink ghost of what was just
+  lost; a petal swells the glow; the whole night darkens as the light falls, and a
+  heartbeat plays when it is low.
+
 ## How the river works
 
 - The river is rows of 2 px in a 128-row ring (`bl`, `br` bank edges, `il`, `ir`
@@ -88,6 +103,14 @@ Speed is `1.0 + 0.0016 × metres` px a frame, up to 2.9 (at about 1190 m). The b
 | `rocks[]`, `whirls[]`, `logs[]`, `petal_pool[]`, `reeds[]`, `decos[]` | pools (screen coordinates) |
 | `bridge_on`, `bridge_y`, `mile_px` | the bridge on screen, its y, world row of the next one |
 | `bright`, `fade`, `flash` | palette: night brightness (follows `light`), screen fade, hit flash |
+
+## Set pieces
+
+- Stone bridges hung with paper lanterns every 200 m (with stone lanterns on both
+  banks), each followed by the new stretch's name.
+- Islands that split the river (a petal trail shows which side is safe).
+- The moon's reflection, which stays put on the screen while the river flows under
+  it, on the title and from MOON WATER (1200 m) on.
 
 ## Why there is no tile map
 
