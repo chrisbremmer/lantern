@@ -257,10 +257,48 @@ test('an empty pattern in an order row leaves that channel silent but the song p
   for (let t = 0; t < 10; t++) {
     apu.tick()
     rows.push(status(ram, 1).row)
+    // "emptied if the entry is 0xFF or the pattern's length is 0": the slot never holds
+    // the empty pattern, so its row 0 (which has a note in it) is never applied
+    assert.equal(status(ram, 0).pattern, 0xff, `tick ${t}`)
+    assert.equal(status(ram, 0).active, false, `tick ${t}`)
+    assert.equal(apu.voices[0].note, 0, `tick ${t}`)
   }
-  assert.equal(status(ram, 0).pattern, 0xff)
-  assert.equal(status(ram, 0).active, false)
   assert.deepEqual(rows, [0, 0, 0, 0, 1, 1, 1, 0, 0, 0]) // duration 8 comes from channel 1
+})
+
+// 03-audio.md §3: "After the duration: if the current row is the song's `end`, go to
+// `loop` (or stop if `loop` is `0xFF`); otherwise go to the next row." Read literally,
+// only the end row itself loops: a song that starts or loops past its end row walks
+// on upwards until it meets a row with no patterns (or the end of the order list).
+test('only the end row loops: a song that starts or loops past its end walks on to the next rows', () => {
+  const { apu, ram } = chip()
+  instrument(ram, 0, {})
+  pattern(ram, 0, 1, [[NOTE.A4, 0, 15], null])
+  for (const row of [2, 5, 6, 7]) order(ram, row, [0, null, null, null])
+  // rows 3, 4 and 8 are empty
+  const walk = (n) => {
+    apu.music(n)
+    const seen = []
+    for (let t = 0; t < 12 && ram[MUSIC_SONG] !== 0xff; t++) {
+      seen.push(ram[MUSIC_ROW])
+      apu.tick()
+    }
+    assert.equal(ram[MUSIC_SONG], 0xff, 'the song has stopped')
+    return seen
+  }
+  song(ram, 0, 5, 2, 2) // starts past its end
+  assert.deepEqual(walk(0), [5, 5, 6, 6, 7, 7])
+  song(ram, 1, 2, 2, 6) // loops to a row past its end
+  assert.deepEqual(walk(1), [2, 2, 6, 6, 7, 7])
+  song(ram, 2, 5, 6, 5) // the ordinary case for comparison: 5, 6, 5, 6, … for ever
+  apu.music(2)
+  const seen = []
+  for (let t = 0; t < 10; t++) {
+    seen.push(ram[MUSIC_ROW])
+    apu.tick()
+  }
+  assert.deepEqual(seen, [5, 5, 6, 6, 5, 5, 6, 6, 5, 5])
+  assert.equal(ram[MUSIC_SONG], 2)
 })
 
 test('calling music(song) again restarts the song from its start row', () => {

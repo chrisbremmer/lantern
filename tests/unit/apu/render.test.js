@@ -3,7 +3,7 @@
 // loudness, continuity across calls, and the absence of clicks and DC.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chip, instrument, pattern, order, song, ticks, OFF, NOTE } from './kit.js'
+import { chip, instrument, pattern, order, song, ticks, hz, OFF, NOTE } from './kit.js'
 import * as apuModule from '../../../src/machine/apu.js'
 
 const RATE = 44100
@@ -433,4 +433,132 @@ test('whatever is in RAM, render() gives finite samples within -1…1 at any rat
     }
   }
   assert.ok(loudest > 0.1, 'the generated data made sound')
+})
+
+// ---- added at reconciliation: synthesiser behaviour that no test pinned down --------
+// (found by breaking src/machine/apu.js one line at a time in a private copy and
+// seeing which changes no test noticed)
+
+/** Positions, in samples, where the signal crosses zero going up. */
+function crossingTimes(samples) {
+  const out = []
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1]
+    const b = samples[i]
+    if (a < 0 && b >= 0) out.push(i - 1 + -a / (b - a))
+  }
+  return out
+}
+
+/** Amplitude of the partial at `freq` Hz (Hann-windowed single-bin transform). */
+function partial(samples, freq) {
+  let re = 0
+  let im = 0
+  const n = samples.length
+  for (let i = 0; i < n; i++) {
+    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1))
+    re += samples[i] * w * Math.cos((2 * Math.PI * freq * i) / RATE)
+    im -= samples[i] * w * Math.sin((2 * Math.PI * freq * i) / RATE)
+  }
+  return (2 * Math.hypot(re, im)) / (n * 0.5)
+}
+
+test('a new note jumps straight to its pitch, even when the old note is still sounding', () => {
+  const { apu, ram } = chip()
+  instrument(ram, 0, { wave: 3 })
+  pattern(ram, 0, 4, [[NOTE.A4, 0, 15], [NOTE.A5, 0, 15], null])
+  apu.play(0, 0)
+  run(apu, 4)
+  apu.tick() // the A-5 row
+  const buf = new Float32Array(PER_TICK)
+  apu.render(buf, RATE)
+  const times = crossingTimes(buf)
+  assert.ok(times.length >= 12)
+  // every cycle of this buffer, from the first, is 1/880 s long: no slide up from 440 Hz
+  for (let i = 1; i < times.length; i++) {
+    assert.ok(Math.abs(times[i] - times[i - 1] - RATE / 880) < 0.5, `cycle ${i} lasts ${times[i] - times[i - 1]} samples`)
+  }
+})
+
+test('within a held note the pitch glides from the previous tick\'s frequency to the new one', () => {
+  const { apu, ram } = chip()
+  instrument(ram, 0, { wave: 3, sweep: 64 }) // up a major third every tick
+  pattern(ram, 0, 255, [[NOTE.A4, 0, 15], null], 32)
+  apu.play(0, 0)
+  run(apu, 3)
+  apu.tick() // tick 3: pitch 720 + 192, was 720 + 128
+  const buf = new Float32Array(PER_TICK)
+  apu.render(buf, RATE)
+  const times = crossingTimes(buf)
+  const first = times[1] - times[0]
+  const last = times[times.length - 1] - times[times.length - 2]
+  const before = RATE / hz(720 + 128)
+  const now = RATE / hz(720 + 192)
+  assert.ok(first > now * 1.15 && first <= before + 0.5, `first cycle ${first} samples; ${before} before, ${now} now`)
+  assert.ok(Math.abs(last - now) < 1.5, `last cycle ${last} samples, wanted ${now}`)
+  for (let i = 2; i < times.length; i++) {
+    assert.ok(times[i] - times[i - 1] <= times[i - 1] - times[i - 2] + 0.01, 'cycles only get shorter')
+  }
+})
+
+// 03-audio.md §5: "triangle and saw: the usual −1 … 1 shapes". The usual saw rises
+// through the cycle and drops back.
+test('the saw rises through the cycle and drops back; the triangle spends half its time rising', () => {
+  const rising = (wave) => {
+    const { apu } = held(wave, NOTE.C3)
+    run(apu, 2)
+    const samples = run(apu, 30)
+    let up = 0
+    for (let i = 1; i < samples.length; i++) if (samples[i] > samples[i - 1]) up++
+    return up / (samples.length - 1)
+  }
+  assert.ok(rising(4) > 0.97, `saw rises ${rising(4)} of the time`)
+  assert.ok(Math.abs(rising(3) - 0.5) < 0.01, `triangle rises ${rising(3)} of the time`)
+})
+
+test('pulse and saw edges are band-limited: far less aliasing on high notes than the plain shapes', () => {
+  const C8 = 85
+  for (const wave of [0, 1, 2, 4]) {
+    for (const note of [C8, NOTE.B8]) {
+      const { apu } = held(wave, note)
+      run(apu, 2)
+      const chipOut = run(apu, 30)
+      const f0 = apu.voices[0].freq
+      // the same note drawn naively: hard edges wherever the phase happens to fall
+      const duty = [0.125, 0.25, 0.5][wave]
+      const plain = new Float32Array(chipOut.length)
+      let phase = 0
+      for (let i = 0; i < plain.length; i++) {
+        plain[i] = 0.25 * (wave === 4 ? 2 * phase - 1 : phase < duty ? 1 : -1)
+        phase += f0 / RATE
+        if (phase >= 1) phase -= 1
+      }
+      // harmonics above half the sample rate fold back to these frequencies
+      let chipEnergy = 0
+      let plainEnergy = 0
+      for (let k = 2; k <= 40; k++) {
+        if (k * f0 < RATE / 2) continue
+        let folded = (k * f0) % RATE
+        if (folded > RATE / 2) folded = RATE - folded
+        chipEnergy += partial(chipOut, folded) ** 2
+        plainEnergy += partial(plain, folded) ** 2
+      }
+      const gain = 10 * Math.log10(chipEnergy / plainEnergy)
+      assert.ok(gain < -8, `wave ${wave} note ${note}: aliasing only ${gain.toFixed(1)} dB below the plain shape`)
+      const loss = partial(chipOut, f0) / partial(plain, f0)
+      assert.ok(loss > 0.85 && loss < 1.01, `wave ${wave} note ${note}: fundamental at ${loss.toFixed(3)} of the plain shape`)
+    }
+  }
+})
+
+test('a voice swept far above the sample rate never exceeds its own share of the mix', () => {
+  for (const wave of [0, 1, 2, 3, 4, 5]) {
+    const { apu, ram } = chip()
+    instrument(ram, 0, { wave, sweep: 127 })
+    pattern(ram, 0, 255, [[NOTE.B8, 0, 15], null], 32)
+    apu.play(0, 0)
+    const samples = run(apu, 400) // the frequency passes the sample rate after about 20 ticks
+    assert.ok(apu.voices[0].freq > 1e9)
+    assert.ok(peak(samples) <= 0.25 + 1e-6, `wave ${wave} peaks at ${peak(samples)}`)
+  }
 })

@@ -99,6 +99,27 @@ test('instant attack and decay land on the sustain level at once', () => {
   assert.equal(status(ram, 1).active, true)
 })
 
+// "if age < A: env = floor(255 × age / A); else if age < A + D: …; else: env = S255":
+// with no decay the envelope never reaches 255, it goes from the attack ramp to sustain.
+test('an attack with no decay steps from the ramp straight to the sustain level', () => {
+  const { apu, ram } = chip()
+  instrument(ram, 0, { attack: 3, decay: 0, sustain: 5 })
+  instrument(ram, 1, { attack: 1, decay: 0, sustain: 0 })
+  instrument(ram, 2, { attack: 4, decay: 2, sustain: 15 })
+  for (let i = 0; i < 3; i++) {
+    pattern(ram, i, 8, [[NOTE.A4, i, 15], null]) // 16 ticks, so nothing ends in the 8 looked at
+    apu.play(i, i)
+  }
+  const seen = [[], [], []]
+  for (let t = 0; t < 8; t++) {
+    apu.tick()
+    for (let ch = 0; ch < 3; ch++) seen[ch].push(status(ram, ch).level)
+  }
+  assert.deepEqual(seen[0], [0, 85, 170, 85, 85, 85, 85, 85])
+  assert.deepEqual(seen[1], [0, 0, 0, 0, 0, 0, 0, 0])
+  assert.deepEqual(seen[2], [0, 63, 127, 191, 255, 255, 255, 255])
+})
+
 test('note-off in the middle of the attack releases from the envelope value at that age', () => {
   const { apu, ram } = chip()
   instrument(ram, 0, { attack: 10, release: 4 })
