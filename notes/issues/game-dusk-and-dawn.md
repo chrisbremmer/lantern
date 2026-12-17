@@ -32,3 +32,10 @@ node, per empty square scanned and per mobility count instead, and the size of a
 frame's slice (`WORK_PER_FRAME`) was calibrated with `lantern profile`. A readable
 cycle counter (for example a `CYCLES` register at a reserved address in `0x7100–0x71FF`)
 would let time-sliced work adapt by itself.
+
+## After the playtest
+
+No new bugs in the compiler, machine or tools came up while fixing the playtest items
+(BLAZE's root noise, the cursor ghost, clamped saves, the quit and undo record rules,
+the draw jingle, the new music and the title lettering). Every bug in
+`notes/playtest/dusk-and-dawn.md` was in the cart itself.
