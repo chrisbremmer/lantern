@@ -1,0 +1,2992 @@
+lantern cart v1
+title: Hollow Golf
+author: Lantern Launch Team
+desc: Nine holes of moonlit mini golf: bank off angled stone, ride the slopes, and drop the ball by the lantern.
+genre: Sports
+poster: 400
+demo: 0:- 40:A 41:- 140:A 141:- 160:A 200:-
+
+== code ==
+// HOLLOW GOLF - nine holes of mini golf in a moonlit hollow.
+//
+// LEFT/RIGHT aim (tap for a fine step, hold to sweep), hold A to charge the putt and
+// release to strike, B cancels a charge, START pauses.
+//
+// The course is the tile map: one 24 x 15 cell screen per hole, five holes across.
+// A tile's flag byte says what it is: bits 0-2 its shape (1 a wall, 2-5 an angled
+// wall solid in one corner), bit 3 sand, bit 4 water, bits 5-7 a slope direction.
+// The ball is a circle of radius BALL_R. Each frame it moves in sub-steps of at most a
+// pixel; after every sub-step it is pushed out of the deepest surface it overlaps (a
+// wall face, a wall corner, the 45-degree edge of an angled wall, a toadstool, the
+// gate or the whirligig) and its velocity is reflected about that surface's normal.
+// Corners where two walls meet flat are treated as faces, so long walls are smooth.
+//
+// The hole tables below "generated" come from ASCII drawings (see the map section).
+
+const HW = 24
+const HH = 15
+const COURSE_Y = 8
+const NUM_HOLES = 9
+const MAX_STROKES = 8
+const PICKUP_SCORE = 9
+
+const SHAPE_BLOCK = 1
+const F_SAND = 8
+const F_WATER = 16
+const SIDE_T = 1
+const SIDE_R = 2
+const SIDE_B = 4
+const SIDE_L = 8
+var side_mask: int[6] = [0, 15, 9, 3, 12, 6]   // which edges of each shape are solid
+
+// tiles that animate, and where their frames are on the sheet
+const T_WATER = 10
+const T_SLOPE = 11
+const T_BANK = 18
+const F_SLOPES = 64
+const F_WATERS = 80
+const F_BANKS = 84
+const SPR_BALL = 32
+const SPR_TEE = 35
+const SPR_LANTERN = 36
+const SPR_HINT = 37
+const SPR_TOAD = 38
+
+// ball physics, per frame, in pixels
+const BALL_R = 2.5
+const SPEED_MIN = 0.15
+const SPEED_MAX = 4.8
+const DRAG = 0.993
+const ROLL = 0.021
+const SAND_DRAG = 0.90
+const SAND_ROLL = 0.07
+const SLOPE_PUSH = 0.055
+const WALL_BOUNCE = 0.72
+const WALL_SLIDE = 0.97
+const STOP_SPEED = 0.05
+const CUP_R = 3.2
+const CUP_PULL_R = 6.5
+const CUP_PULL = 0.03
+const CUP_FAST = 1.9
+const BUMP_R = 5.0
+const SQRT_HALF = 0.70711
+const TAU = 6.28318
+
+// aiming and charging
+const AIM_TAP = 0.00195       // 1/512 turn
+const AIM_START = 0.0012
+const AIM_ACCEL = 0.0003
+const AIM_FAST = 0.009
+const AIM_DELAY = 10
+const CHARGE_RATE = 0.022
+
+// screens and phases
+const ST_TITLE = 0
+const ST_PLAY = 1
+const ST_CARD = 2
+const ST_FINAL = 3
+const PH_INTRO = 0
+const PH_AIM = 1
+const PH_CHARGE = 2
+const PH_ROLL = 3
+const PH_SPLASH = 4
+const PH_SINK = 5
+const PH_DONE = 6
+
+// contact kinds
+const K_WALL = 1
+const K_BUMP = 2
+const K_GATE = 3
+const K_SPIN = 4
+
+// sound effects (patterns)
+const P_PUTT = 16
+const P_WALL = 17
+const P_WALL_SOFT = 18
+const P_CUP = 19
+const P_BUMP = 20
+const P_SPLASH = 21
+const P_AIM = 22
+const P_SAND = 23
+const P_LIP = 24
+const P_GOOD = 25
+const P_PAR = 26
+const P_BAD = 27
+const P_ACE = 28
+const P_MENU = 29
+const P_FULL = 30
+const P_START = 31
+const P_GATE = 32
+const P_BACK = 33
+
+// save slots
+const SAVE_BEST = 0          // best round total, 0 = none yet
+const SAVE_HOLE = 1          // 1..9: best score on each hole
+const SAVE_ROUNDS = 10
+const SAVE_ACES = 11
+
+// ---- generated from out/games/hollow-golf/holes.txt by build.mjs ----
+var hole_par: int[NUM_HOLES] = [2, 2, 3, 3, 3, 3, 3, 3, 4]
+var hole_names: str[NUM_HOLES] = ["FIRST LIGHT", "THE ELBOW", "DOUBLE BACK", "TOADSTOOLS", "HILLSIDE", "MOON POND", "NIGHT GATE", "WHIRLIGIG", "HOLLOW HEART"]
+var tee_px: int[NUM_HOLES] = [52, 44, 28, 36, 92, 28, 28, 28, 28]
+var tee_py: int[NUM_HOLES] = [68, 92, 100, 68, 100, 68, 68, 68, 100]
+var cup_px: int[NUM_HOLES] = [140, 156, 36, 140, 92, 164, 156, 164, 84]
+var cup_py: int[NUM_HOLES] = [68, 36, 36, 68, 36, 68, 68, 68, 44]
+const NB = 10
+var bump_hole: int[NB] = [3, 3, 3, 3, 3, 3, 3, 3, 8, 8]
+var bump_x: int[NB] = [60, 116, 100, 148, 100, 148, 60, 116, 84, 124]
+var bump_y: int[NB] = [44, 44, 60, 60, 76, 76, 92, 92, 92, 100]
+const NG = 2
+var gate_hole: int[NG] = [6, 8]
+var gate_x0: int[NG] = [94, 112]
+var gate_y0: int[NG] = [32, 74]
+var gate_x1: int[NG] = [94, 144]
+var gate_y1: int[NG] = [56, 74]
+var gate_w: int[NG] = [4, 32]
+var gate_h: int[NG] = [24, 4]
+var gate_period: int[NG] = [200, 240]
+const NS = 1
+var spin_hole: int[NS] = [7]
+var spin_x: int[NS] = [96]
+var spin_y: int[NS] = [52]
+var spin_len: int[NS] = [24]
+var spin_period: int[NS] = [240]
+// ---- end of generated tables ----
+
+// ---------------------------------------------------------------- state
+var state = ST_TITLE
+var state_t = 0
+var next_state = -1
+var pending_hole = 0
+var anim_t = 0
+var paused = false
+var pause_sel = 0
+
+var hole = 0
+var hole_mx = 0
+var hole_my = 0
+var hole_t = 0
+var phase = PH_INTRO
+var phase_t = 0
+var strokes = 0
+var hole_score = 0
+var scores: int[NUM_HOLES]
+var result_word = 0
+var result_diff = 0
+
+var best_total = 0
+var best_hole: int[NUM_HOLES]
+var rounds = 0
+var aces = 0
+var new_best = false
+var round_total = 0
+var round_par = 0
+
+// ball
+var ball_x = 0.0
+var ball_y = 0.0
+var ball_vx = 0.0
+var ball_vy = 0.0
+var shot_x = 0.0
+var shot_y = 0.0
+var cup_x = 0.0
+var cup_y = 0.0
+var aim = 0.0
+var aim_hold = 0
+var power = 0.0
+var power_dir = 1
+var slow_t = 0
+var putt_t = 0
+var in_sand = false
+var hit_cool = 0
+var lip_cool = 0
+var sink_x = 0.0
+var sink_y = 0.0
+var trail_x: fix[4]
+var trail_y: fix[4]
+var trail_i = 0
+
+// moving things
+var bump_lit: int[NB]
+var gate_x: fix[NG]
+var gate_y: fix[NG]
+var gate_vx: fix[NG]
+var gate_vy: fix[NG]
+var spin_a: fix[NS]
+
+// the deepest contact found by gather()
+var c_pen = 0.0
+var c_nx = 0.0
+var c_ny = 0.0
+var c_svx = 0.0
+var c_svy = 0.0
+var c_kind = 0
+var c_id = 0
+
+// feel
+var shake = 0
+var flash = 0
+var freeze = 0
+var flare = 0
+var fade = 0
+var fade_target = 16
+
+struct Spark { x: fix, y: fix, vx: fix, vy: fix, life: int, col: int }
+const MAX_SPARKS = 64
+var sparks: Spark[MAX_SPARKS]
+var spark_next = 0
+
+struct Fly { x: fix, y: fix, ph: int }
+const MAX_FLIES = 7
+var flies: Fly[MAX_FLIES]
+
+// big lettering: every word is printed once in init and its lit pixels kept
+const MAX_LIT = 2200
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+const NUM_WORDS = 23
+var words: str[NUM_WORDS] = ["HOLLOW", "GOLF", "HOLE IN ONE!", "ALBATROSS!", "EAGLE!",
+  "BIRDIE!", "PAR", "BOGEY", "DOUBLE BOGEY", "OVER PAR", "PICKED UP", "ROUND DONE", "HOLE",
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "UNDER PAR!"]
+const W_HOLLOW = 0
+const W_GOLF = 1
+const W_ACE = 2
+const W_ALBATROSS = 3
+const W_EAGLE = 4
+const W_BIRDIE = 5
+const W_PAR = 6
+const W_BOGEY = 7
+const W_DOUBLE = 8
+const W_OVER = 9
+const W_PICKED = 10
+const W_ROUND = 11
+const W_HOLE = 12
+const W_DIGIT = 13
+const W_UNDER = 22
+var word_at: int[NUM_WORDS]
+var word_n: int[NUM_WORDS]
+// colour ramps for big words, 8 rows each: moon, lantern, ember, moss
+var ramps: int[32] = [5, 5, 5, 4, 4, 4, 3, 3,
+  5, 6, 6, 6, 7, 7, 7, 8,
+  7, 8, 8, 8, 8, 9, 9, 9,
+  15, 15, 15, 14, 14, 14, 14, 13]
+
+// Lantern-16, with the greens pulled toward moonlight
+var pal: int[48] = [13, 11, 26, 43, 33, 64, 74, 58, 107, 123, 106, 160,
+  201, 195, 217, 255, 248, 231, 255, 216, 102, 255, 158, 61,
+  232, 85, 58, 156, 47, 74, 90, 58, 46, 196, 170, 120,
+  46, 120, 88, 30, 88, 74, 59, 143, 217, 143, 224, 232]
+
+// ---------------------------------------------------------------- init
+fn init() {
+  best_total = load(SAVE_BEST)
+  rounds = load(SAVE_ROUNDS)
+  aces = load(SAVE_ACES)
+  for h in 0..NUM_HOLES { best_hole[h] = load(SAVE_HOLE + h) }
+  capture_words()
+  for i in 0..MAX_FLIES {
+    flies[i].x = fix(12 + rnd(168))
+    flies[i].y = fix(14 + rnd(100))
+    flies[i].ph = rnd(240)
+  }
+  fade = 0
+  fade_target = 16
+  music(1)
+}
+
+fn capture_words() {
+  for w in 0..NUM_WORDS {
+    clear(0)
+    print(words[w], 0, 0, 1)
+    word_at[w] = lit_n
+    let wide = len(words[w]) * 6
+    for y in 0..8 {
+      for x in 0..wide {
+        if point(x, y) != 0 && lit_n < MAX_LIT {
+          lit_x[lit_n] = x
+          lit_y[lit_n] = y
+          lit_n += 1
+        }
+      }
+    }
+    word_n[w] = lit_n - word_at[w]
+  }
+  clear(0)
+}
+
+// ---------------------------------------------------------------- screens
+fn go(s: int) {
+  next_state = s
+  fade_target = 0
+}
+
+fn enter(s: int) {
+  state = s
+  state_t = 0
+  paused = false
+  if s == ST_TITLE { music(1) }
+  if s == ST_PLAY {
+    load_hole(pending_hole)
+    if pending_hole == 0 { music(0) }
+  }
+}
+
+fn update() {
+  anim_t += 1
+  animate_tiles()
+  update_fx()
+  if fade < fade_target { fade = min(fade + 2, 16) }
+  if fade > fade_target { fade = max(fade - 2, 0) }
+  if next_state >= 0 {
+    if fade == 0 {
+      enter(next_state)
+      next_state = -1
+      fade_target = 16
+    }
+    return
+  }
+  state_t += 1
+  if state == ST_TITLE { update_title() }
+  else if state == ST_PLAY { update_play() }
+  else if state == ST_CARD { update_card() }
+  else { update_final() }
+}
+
+fn update_title() {
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    for h in 0..NUM_HOLES { scores[h] = 0 }
+    pending_hole = 0
+    play(P_START)
+    go(ST_PLAY)
+  }
+}
+
+fn update_card() {
+  if state_t > 30 && (pressed(BTN_A) || pressed(BTN_START)) {
+    pending_hole = hole + 1
+    play(P_MENU)
+    go(ST_PLAY)
+  }
+}
+
+fn update_final() {
+  if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(P_MENU)
+    go(ST_TITLE)
+  }
+}
+
+fn finish_round() {
+  round_total = 0
+  round_par = 0
+  for h in 0..NUM_HOLES {
+    round_total += scores[h]
+    round_par += hole_par[h]
+    if best_hole[h] == 0 || scores[h] < best_hole[h] {
+      best_hole[h] = scores[h]
+      save(SAVE_HOLE + h, scores[h])
+    }
+  }
+  new_best = best_total == 0 || round_total < best_total
+  if new_best {
+    best_total = round_total
+    save(SAVE_BEST, best_total)
+  }
+  rounds += 1
+  save(SAVE_ROUNDS, rounds)
+}
+
+// ---------------------------------------------------------------- holes
+fn load_hole(h: int) {
+  hole = h
+  hole_mx = (h % 5) * HW
+  hole_my = (h / 5) * HH
+  hole_t = 0
+  strokes = 0
+  ball_x = fix(tee_px[h])
+  ball_y = fix(tee_py[h])
+  ball_vx = 0.0
+  ball_vy = 0.0
+  cup_x = fix(cup_px[h])
+  cup_y = fix(cup_py[h])
+  aim = atan2(cup_y - ball_y, cup_x - ball_x)
+  power = 0.0
+  for i in 0..4 {
+    trail_x[i] = ball_x
+    trail_y[i] = ball_y
+  }
+  for i in 0..NB { bump_lit[i] = 0 }
+  for i in 0..MAX_SPARKS { sparks[i].life = 0 }
+  update_movers()
+  set_phase(PH_INTRO)
+}
+
+fn set_phase(p: int) {
+  phase = p
+  phase_t = 0
+}
+
+fn update_play() {
+  if pressed(BTN_START) && phase != PH_DONE {
+    paused = !paused
+    pause_sel = 0
+    play(P_MENU)
+    return
+  }
+  if paused {
+    update_pause()
+    return
+  }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  hole_t += 1
+  phase_t += 1
+  update_movers()
+  if phase == PH_INTRO {
+    if phase_t > 84 || (phase_t > 12 && pressed(BTN_A)) { set_phase(PH_AIM) }
+  } else if phase == PH_AIM {
+    update_aim()
+  } else if phase == PH_CHARGE {
+    update_charge()
+  } else if phase == PH_ROLL {
+    roll_ball()
+  } else if phase == PH_SPLASH {
+    if phase_t >= 50 { after_splash() }
+  } else if phase == PH_SINK {
+    if phase_t == 10 { cup_celebration() }
+    if phase_t >= 24 { show_result() }
+  } else if phase == PH_DONE {
+    if phase_t > 150 || (phase_t > 40 && (pressed(BTN_A) || pressed(BTN_START))) { finish_hole() }
+  }
+}
+
+fn update_pause() {
+  if pressed(BTN_UP) || pressed(BTN_DOWN) {
+    pause_sel = 1 - pause_sel
+    play(P_AIM)
+  }
+  if pressed(BTN_A) {
+    play(P_MENU)
+    if pause_sel == 0 { paused = false } else { go(ST_TITLE) }
+  }
+}
+
+fn update_aim() {
+  let turn = 0
+  if held(BTN_LEFT) { turn = -1 }
+  if held(BTN_RIGHT) { turn = 1 }
+  if turn != 0 {
+    aim_hold += 1
+    let before = int(aim * 64)
+    if aim_hold == 1 {
+      aim += AIM_TAP * turn
+    } else if aim_hold > AIM_DELAY {
+      let rate = min(AIM_START + fix(aim_hold - AIM_DELAY) * AIM_ACCEL, AIM_FAST)
+      aim += rate * turn
+    }
+    if aim < 0.0 { aim += 1.0 }
+    if aim >= 1.0 { aim -= 1.0 }
+    if int(aim * 64) != before { play(P_AIM) }
+  } else {
+    aim_hold = 0
+  }
+  if pressed(BTN_A) {
+    power = 0.0
+    power_dir = 1
+    set_phase(PH_CHARGE)
+  }
+}
+
+fn update_charge() {
+  if pressed(BTN_B) {
+    set_phase(PH_AIM)
+    play(P_MENU)
+    return
+  }
+  if held(BTN_A) {
+    power += CHARGE_RATE * power_dir
+    if power >= 1.0 {
+      power = 1.0
+      power_dir = -1
+      play(P_FULL)
+    }
+    if power <= 0.0 {
+      power = 0.0
+      power_dir = 1
+    }
+  } else {
+    shoot()
+  }
+}
+
+fn shoot() {
+  let p = power
+  let sp = SPEED_MIN + (SPEED_MAX - SPEED_MIN) * (p * 0.35 + p * p * 0.65)
+  ball_vx = cos(aim) * sp
+  ball_vy = sin(aim) * sp
+  shot_x = ball_x
+  shot_y = ball_y
+  strokes += 1
+  putt_t = 10
+  slow_t = 0
+  in_sand = false
+  set_phase(PH_ROLL)
+  play(P_PUTT)
+  for k in 0..4 {
+    spark(ball_x - cos(aim) * 3, ball_y - sin(aim) * 3, -ball_vx * 0.2 + fix(rnd(9) - 4) / 20,
+      -ball_vy * 0.2 + fix(rnd(9) - 4) / 20, 10 + rnd(6), 12)
+  }
+}
+
+fn finish_hole() {
+  scores[hole] = hole_score
+  if hole == NUM_HOLES - 1 {
+    finish_round()
+    go(ST_FINAL)
+  } else {
+    go(ST_CARD)
+  }
+}
+
+// ---------------------------------------------------------------- rolling
+fn speed() -> fix {
+  return sqrt(ball_vx * ball_vx + ball_vy * ball_vy)
+}
+
+fn flags_at(x: fix, y: fix) -> int {
+  let cx = int(x) >> 3
+  let cy = (int(y) - COURSE_Y) >> 3
+  if cx < 0 || cy < 0 || cx >= HW || cy >= HH { return SHAPE_BLOCK }
+  return flag(tile(hole_mx + cx, hole_my + cy))
+}
+
+fn roll_ball() {
+  let f = flags_at(ball_x, ball_y)
+  let slope = f >> 5
+  if slope == 1 { ball_vy -= SLOPE_PUSH }
+  if slope == 2 { ball_vx += SLOPE_PUSH }
+  if slope == 3 { ball_vy += SLOPE_PUSH }
+  if slope == 4 { ball_vx -= SLOPE_PUSH }
+
+  // rolling resistance: a little drag and a constant braking force
+  let sand = f & F_SAND != 0
+  let sp = speed()
+  if sand && !in_sand && sp > 0.6 {
+    play(P_SAND)
+    for k in 0..5 { spark(ball_x, ball_y, fix(rnd(9) - 4) / 8, fix(rnd(9) - 4) / 8, 12 + rnd(8), 11) }
+  }
+  in_sand = sand
+  if sp > 0.0 {
+    let ns = sp * DRAG - ROLL
+    if sand { ns = sp * SAND_DRAG - SAND_ROLL }
+    if ns <= 0.0 {
+      ball_vx = 0.0
+      ball_vy = 0.0
+    } else {
+      let k = ns / sp
+      ball_vx *= k
+      ball_vy *= k
+    }
+  }
+
+  // the lip of the cup draws slow balls in
+  let dx = cup_x - ball_x
+  let dy = cup_y - ball_y
+  if abs(dx) < CUP_PULL_R && abs(dy) < CUP_PULL_R {
+    let d = sqrt(dx * dx + dy * dy)
+    if d > 0.1 && d < CUP_PULL_R {
+      ball_vx += dx / d * CUP_PULL
+      ball_vy += dy / d * CUP_PULL
+    }
+  }
+
+  // move in sub-steps of at most one pixel
+  sp = speed()
+  if sp > 5.5 {
+    ball_vx = ball_vx * 5.5 / sp
+    ball_vy = ball_vy * 5.5 / sp
+    sp = 5.5
+  }
+  let n = int(sp) + 1
+  for i in 0..n {
+    ball_x += ball_vx / n
+    ball_y += ball_vy / n
+    resolve()
+    if check_cup() { return }
+  }
+  trail_i = (trail_i + 1) % 4
+  trail_x[trail_i] = ball_x
+  trail_y[trail_i] = ball_y
+
+  if flags_at(ball_x, ball_y) & F_WATER != 0 {
+    splash()
+    return
+  }
+
+  sp = speed()
+  if sp < 0.12 { slow_t += 1 } else { slow_t = 0 }
+  if (sp < STOP_SPEED && slope == 0) || slow_t > 40 { ball_stopped() }
+}
+
+fn ball_stopped() {
+  ball_vx = 0.0
+  ball_vy = 0.0
+  if strokes >= MAX_STROKES {
+    pick_up()
+  } else {
+    set_phase(PH_AIM)
+  }
+}
+
+fn pick_up() {
+  hole_score = PICKUP_SCORE
+  result_word = W_PICKED
+  result_diff = hole_score - hole_par[hole]
+  play(P_BAD)
+  set_phase(PH_DONE)
+}
+
+fn check_cup() -> bool {
+  let dx = ball_x - cup_x
+  let dy = ball_y - cup_y
+  if abs(dx) > CUP_R || abs(dy) > CUP_R { return false }
+  if dx * dx + dy * dy > CUP_R * CUP_R { return false }
+  if lip_cool > 0 { return false }        // still rattling over the rim
+  if speed() < CUP_FAST {
+    sink()
+    return true
+  }
+  if true {
+    // too fast: it rattles over the rim and loses some pace
+    lip_cool = 12
+    let a = fix(rnd(41) - 20) / 400
+    let c = cos(a)
+    let s = sin(a)
+    let vx = (ball_vx * c - ball_vy * s) * 0.8
+    ball_vy = (ball_vx * s + ball_vy * c) * 0.8
+    ball_vx = vx
+    play(P_LIP)
+  }
+  return false
+}
+
+fn sink() {
+  set_phase(PH_SINK)
+  sink_x = ball_x
+  sink_y = ball_y
+  ball_vx = 0.0
+  ball_vy = 0.0
+  hole_score = strokes
+  freeze = 3
+  play(P_CUP)
+}
+
+fn cup_celebration() {
+  flare = 48
+  flash = 5
+  let n = 14
+  if hole_score <= hole_par[hole] { n = 24 }
+  if hole_score == 1 { n = 40 }
+  for k in 0..n {
+    let a = rndf()
+    let v = 0.4 + rndf() * 1.4
+    let col = 6
+    if k % 3 == 0 { col = 7 }
+    if k % 5 == 0 { col = 5 }
+    spark(cup_x, cup_y - 2, cos(a) * v, sin(a) * v - 0.3, 20 + rnd(24), col)
+  }
+}
+
+fn show_result() {
+  result_diff = hole_score - hole_par[hole]
+  if hole_score == 1 {
+    result_word = W_ACE
+    aces += 1
+    save(SAVE_ACES, aces)
+  } else if result_diff <= -3 { result_word = W_ALBATROSS }
+  else if result_diff == -2 { result_word = W_EAGLE }
+  else if result_diff == -1 { result_word = W_BIRDIE }
+  else if result_diff == 0 { result_word = W_PAR }
+  else if result_diff == 1 { result_word = W_BOGEY }
+  else if result_diff == 2 { result_word = W_DOUBLE }
+  else { result_word = W_OVER }
+  if hole_score == 1 {
+    play(P_ACE)
+    shake = 8
+  } else if result_diff < 0 { play(P_GOOD) }
+  else if result_diff == 0 { play(P_PAR) }
+  else { play(P_BAD) }
+  set_phase(PH_DONE)
+}
+
+fn splash() {
+  set_phase(PH_SPLASH)
+  sink_x = ball_x
+  sink_y = ball_y
+  ball_vx = 0.0
+  ball_vy = 0.0
+  strokes += 1             // a penalty stroke
+  shake = 4
+  play(P_SPLASH)
+  for k in 0..14 {
+    let a = rndf()
+    let v = 0.3 + rndf() * 1.1
+    spark(ball_x, ball_y, cos(a) * v, sin(a) * v, 14 + rnd(14), 15)
+  }
+}
+
+fn after_splash() {
+  if strokes >= MAX_STROKES {
+    pick_up()
+    return
+  }
+  ball_x = shot_x
+  ball_y = shot_y
+  for i in 0..4 {
+    trail_x[i] = ball_x
+    trail_y[i] = ball_y
+  }
+  play(P_BACK)
+  for k in 0..8 {
+    let a = fix(k) / 8
+    spark(ball_x, ball_y, cos(a) * 0.8, sin(a) * 0.8, 10, 4)
+  }
+  set_phase(PH_AIM)
+}
+
+// ---------------------------------------------------------------- collision
+fn resolve() {
+  for it in 0..3 {
+    gather(ball_x, ball_y)
+    if c_pen <= 0.0 { return }
+    ball_x += c_nx * c_pen
+    ball_y += c_ny * c_pen
+    respond()
+  }
+}
+
+// Reflect the ball's velocity (relative to the surface's own velocity) about the
+// contact normal, losing some of the normal speed; toadstools kick back instead.
+fn respond() {
+  let rvx = ball_vx - c_svx
+  let rvy = ball_vy - c_svy
+  let vn = rvx * c_nx + rvy * c_ny
+  if vn >= 0.0 { return }
+  let tvx = rvx - vn * c_nx
+  let tvy = rvy - vn * c_ny
+  let out = -vn * WALL_BOUNCE
+  let slide = WALL_SLIDE
+  if c_kind == K_BUMP {
+    out = max(-vn * 1.05, 2.2)
+    slide = 1.0
+  } else if c_kind != K_WALL {
+    out = -vn * 0.6
+  }
+  ball_vx = tvx * slide + out * c_nx + c_svx
+  ball_vy = tvy * slide + out * c_ny + c_svy
+  impact(-vn)
+}
+
+fn impact(force: fix) {
+  if c_kind == K_BUMP {
+    bump_lit[c_id] = 14
+    if hit_cool == 0 {
+      play(P_BUMP)
+      shake = max(shake, 3)
+      for k in 0..6 {
+        let a = rndf()
+        spark(ball_x - c_nx * 3, ball_y - c_ny * 3, cos(a) * 0.9, sin(a) * 0.9, 10 + rnd(8), 6)
+      }
+    }
+    hit_cool = 4
+    return
+  }
+  if hit_cool > 0 || force < 0.25 { return }
+  hit_cool = 4
+  if c_kind == K_GATE || c_kind == K_SPIN { play(P_GATE) }
+  else if force > 1.0 { play(P_WALL) }
+  else { play(P_WALL_SOFT) }
+  if force > 2.2 { shake = max(shake, 3) }
+  let n = int(force * 2)
+  for k in 0..n {
+    spark(ball_x - c_nx * 2, ball_y - c_ny * 2, c_nx * 0.6 + fix(rnd(9) - 4) / 10,
+      c_ny * 0.6 + fix(rnd(9) - 4) / 10, 8 + rnd(6), 4)
+  }
+}
+
+fn offer(pen: fix, nx: fix, ny: fix, kind: int, id: int, svx: fix, svy: fix) {
+  if pen > c_pen {
+    c_pen = pen
+    c_nx = nx
+    c_ny = ny
+    c_kind = kind
+    c_id = id
+    c_svx = svx
+    c_svy = svy
+  }
+}
+
+// The ball at (px, py) against the surface point (qx, qy), if nearer than rad.
+fn touch(px: fix, py: fix, qx: fix, qy: fix, rad: fix, kind: int, id: int, svx: fix, svy: fix) {
+  let dx = px - qx
+  let dy = py - qy
+  if abs(dx) >= rad || abs(dy) >= rad { return }
+  let d2 = dx * dx + dy * dy
+  if d2 >= rad * rad { return }
+  let d = sqrt(d2)
+  if d < 0.01 { return }
+  offer(rad - d, dx / d, dy / d, kind, id, svx, svy)
+}
+
+fn seg_touch(px: fix, py: fix, ax: fix, ay: fix, ex: fix, ey: fix, rad: fix, kind: int, id: int,
+    svx: fix, svy: fix) {
+  // segment from (ax, ay) along (ex, ey)
+  let l2 = ex * ex + ey * ey
+  let t = 0.0
+  if l2 > 0.0 { t = clamp(((px - ax) * ex + (py - ay) * ey) / l2, 0.0, 1.0) }
+  touch(px, py, ax + ex * t, ay + ey * t, rad, kind, id, svx, svy)
+}
+
+fn shape_at(cx: int, cy: int) -> int {
+  if cx < 0 || cy < 0 || cx >= HW || cy >= HH { return SHAPE_BLOCK }
+  return flag(tile(hole_mx + cx, hole_my + cy)) & 7
+}
+
+fn edge_solid(cx: int, cy: int, side: int) -> bool {
+  return side_mask[shape_at(cx, cy)] & side != 0
+}
+
+fn gather(px: fix, py: fix) {
+  c_pen = 0.0
+  let cx0 = int(px - BALL_R) >> 3
+  let cx1 = int(px + BALL_R) >> 3
+  let cy0 = (int(py - BALL_R) - COURSE_Y) >> 3
+  let cy1 = (int(py + BALL_R) - COURSE_Y) >> 3
+  for cy in cy0..cy1 + 1 {
+    for cx in cx0..cx1 + 1 {
+      let sh = shape_at(cx, cy)
+      if sh == SHAPE_BLOCK { box_touch(px, py, cx, cy) }
+      else if sh >= 2 { tri_touch(px, py, cx, cy, sh) }
+    }
+  }
+  for i in 0..NB {
+    if bump_hole[i] == hole {
+      touch(px, py, fix(bump_x[i]), fix(bump_y[i]), BUMP_R + BALL_R, K_BUMP, i, 0.0, 0.0)
+    }
+  }
+  for i in 0..NG {
+    if gate_hole[i] == hole { gate_touch(px, py, i) }
+  }
+  for i in 0..NS {
+    if spin_hole[i] == hole { spin_touch(px, py, i) }
+  }
+}
+
+fn box_touch(px: fix, py: fix, cx: int, cy: int) {
+  let x0 = fix(cx * 8)
+  let y0 = fix(cy * 8 + COURSE_Y)
+  let x1 = x0 + 8
+  let y1 = y0 + 8
+  let outx = px <= x0 || px >= x1
+  let outy = py <= y0 || py >= y1
+  if !outx && !outy {
+    push_out(px, py, x0, y0, x1, y1, K_WALL, 0, 0.0, 0.0)
+    return
+  }
+  let qx = clamp(px, x0, x1)
+  let qy = clamp(py, y0, y1)
+  if outx && outy {
+    // a corner: where a neighbour carries the face on, it is a face, not a corner
+    let ncx = cx + 1
+    let side_x = SIDE_L
+    if px <= x0 {
+      ncx = cx - 1
+      side_x = SIDE_R
+    }
+    let ncy = cy + 1
+    let side_y = SIDE_T
+    if py <= y0 {
+      ncy = cy - 1
+      side_y = SIDE_B
+    }
+    if edge_solid(ncx, cy, side_x) { qx = px }
+    else if edge_solid(cx, ncy, side_y) { qy = py }
+  }
+  touch(px, py, qx, qy, BALL_R, K_WALL, 0, 0.0, 0.0)
+}
+
+// The centre is inside a box: leave by the nearest face.
+fn push_out(px: fix, py: fix, x0: fix, y0: fix, x1: fix, y1: fix, kind: int, id: int, svx: fix, svy: fix) {
+  let dl = px - x0
+  let dr = x1 - px
+  let dt = py - y0
+  let db = y1 - py
+  let m = min(min(dl, dr), min(dt, db))
+  if m == dl { offer(dl + BALL_R, -1.0, 0.0, kind, id, svx, svy) }
+  else if m == dr { offer(dr + BALL_R, 1.0, 0.0, kind, id, svx, svy) }
+  else if m == dt { offer(dt + BALL_R, 0.0, -1.0, kind, id, svx, svy) }
+  else { offer(db + BALL_R, 0.0, 1.0, kind, id, svx, svy) }
+}
+
+// A half tile: shape 2 solid top-left, 3 top-right, 4 bottom-left, 5 bottom-right.
+fn tri_touch(px: fix, py: fix, cx: int, cy: int, sh: int) {
+  let tx = fix(cx * 8)
+  let ty = fix(cy * 8 + COURSE_Y)
+  // the angled edge starts at (hx, ty) and runs along (ex, 8); (nx, ny) faces the open side
+  let hx = tx
+  let ex = 8.0
+  let nx = -SQRT_HALF
+  let ny = SQRT_HALF
+  if sh == 2 {
+    hx = tx + 8
+    ex = -8.0
+    nx = SQRT_HALF
+  } else if sh == 4 {
+    nx = SQRT_HALF
+    ny = -SQRT_HALF
+  } else if sh == 5 {
+    hx = tx + 8
+    ex = -8.0
+    ny = -SQRT_HALF
+  }
+  let s = (px - hx) * nx + (py - ty) * ny
+  let inside = px > tx && px < tx + 8 && py > ty && py < ty + 8
+  if inside && s <= 0.0 {
+    offer(BALL_R - s, nx, ny, K_WALL, 0, 0.0, 0.0)
+    return
+  }
+  if s > 0.0 && s < BALL_R { seg_touch(px, py, hx, ty, ex, 8.0, BALL_R, K_WALL, 0, 0.0, 0.0) }
+  // the two straight sides, from outside the tile, unless a neighbour covers them
+  if sh <= 3 {
+    if py <= ty && !edge_solid(cx, cy - 1, SIDE_B) {
+      touch(px, py, clamp(px, tx, tx + 8), ty, BALL_R, K_WALL, 0, 0.0, 0.0)
+    }
+  } else if py >= ty + 8 && !edge_solid(cx, cy + 1, SIDE_T) {
+    touch(px, py, clamp(px, tx, tx + 8), ty + 8, BALL_R, K_WALL, 0, 0.0, 0.0)
+  }
+  if sh == 2 || sh == 4 {
+    if px <= tx && !edge_solid(cx - 1, cy, SIDE_R) {
+      touch(px, py, tx, clamp(py, ty, ty + 8), BALL_R, K_WALL, 0, 0.0, 0.0)
+    }
+  } else if px >= tx + 8 && !edge_solid(cx + 1, cy, SIDE_L) {
+    touch(px, py, tx + 8, clamp(py, ty, ty + 8), BALL_R, K_WALL, 0, 0.0, 0.0)
+  }
+}
+
+// A gate is a thin blade that slides out of a wall pocket across a doorway. It only
+// ever pushes the ball sideways off its flat faces, so it can never pin the ball
+// against the doorway's far wall.
+fn gate_touch(px: fix, py: fix, i: int) {
+  let x0 = gate_x[i]
+  let y0 = gate_y[i]
+  let x1 = x0 + gate_w[i]
+  let y1 = y0 + gate_h[i]
+  if px <= x0 - BALL_R || px >= x1 + BALL_R || py <= y0 - BALL_R || py >= y1 + BALL_R { return }
+  let svx = gate_vx[i]
+  let svy = gate_vy[i]
+  if gate_w[i] < gate_h[i] {
+    let mid = (x0 + x1) / 2
+    if (py < y0 || py > y1) && abs(px - mid) > 1.5 {
+      touch(px, py, clamp(px, x0, x1), clamp(py, y0, y1), BALL_R, K_GATE, i, svx, svy)
+      return
+    }
+    if px < mid { offer(px + BALL_R - x0, -1.0, 0.0, K_GATE, i, svx, svy) }
+    else { offer(x1 - px + BALL_R, 1.0, 0.0, K_GATE, i, svx, svy) }
+  } else {
+    let mid = (y0 + y1) / 2
+    if (px < x0 || px > x1) && abs(py - mid) > 1.5 {
+      touch(px, py, clamp(px, x0, x1), clamp(py, y0, y1), BALL_R, K_GATE, i, svx, svy)
+      return
+    }
+    if py < mid { offer(py + BALL_R - y0, 0.0, -1.0, K_GATE, i, svx, svy) }
+    else { offer(y1 - py + BALL_R, 0.0, 1.0, K_GATE, i, svx, svy) }
+  }
+}
+
+fn spin_touch(px: fix, py: fix, i: int) {
+  let cx = fix(spin_x[i])
+  let cy = fix(spin_y[i])
+  let reach = fix(spin_len[i])
+  let ex = cos(spin_a[i]) * reach
+  let ey = sin(spin_a[i]) * reach
+  // closest point on the bar from (cx - ex, cy - ey) to (cx + ex, cy + ey)
+  let l2 = (ex * ex + ey * ey) * 4
+  let t = clamp(((px - cx + ex) * ex + (py - cy + ey) * ey) * 2 / l2, 0.0, 1.0)
+  let qx = cx - ex + ex * 2 * t
+  let qy = cy - ey + ey * 2 * t
+  // the bar's own velocity at that point
+  let w = TAU / spin_period[i]
+  touch(px, py, qx, qy, BALL_R + 1.5, K_SPIN, i, -(qy - cy) * w, (qx - cx) * w)
+}
+
+fn update_movers() {
+  for i in 0..NG {
+    if gate_hole[i] == hole {
+      let e = gate_ease(i, hole_t)
+      let ox = gate_x[i]
+      let oy = gate_y[i]
+      gate_x[i] = lerp(fix(gate_x0[i]), fix(gate_x1[i]), e)
+      gate_y[i] = lerp(fix(gate_y0[i]), fix(gate_y1[i]), e)
+      gate_vx[i] = gate_x[i] - ox
+      gate_vy[i] = gate_y[i] - oy
+      if hole_t == 0 {
+        gate_vx[i] = 0.0
+        gate_vy[i] = 0.0
+      }
+    }
+  }
+  for i in 0..NS {
+    if spin_hole[i] == hole { spin_a[i] = fix(hole_t % spin_period[i]) / spin_period[i] }
+  }
+}
+
+// 0 (open) -> 1 (closed) -> 0 over the gate's period: a quarter of the time wide
+// open, a quarter shut, and eased in between
+fn gate_ease(i: int, t: int) -> fix {
+  let per = gate_period[i]
+  let ph = fix(t % per) / per * 2
+  if ph > 1.0 { ph = 2.0 - ph }
+  ph = clamp(ph * 2 - 0.5, 0.0, 1.0)
+  return ph * ph * (3.0 - 2.0 * ph)
+}
+
+// ---------------------------------------------------------------- effects
+fn spark(x: fix, y: fix, vx: fix, vy: fix, life: int, col: int) {
+  let s = &sparks[spark_next]
+  spark_next = (spark_next + 1) % MAX_SPARKS
+  s.x = x
+  s.y = y
+  s.vx = vx
+  s.vy = vy
+  s.life = life
+  s.col = col
+}
+
+fn update_fx() {
+  if hit_cool > 0 { hit_cool -= 1 }
+  if lip_cool > 0 { lip_cool -= 1 }
+  if putt_t > 0 { putt_t -= 1 }
+  if flash > 0 { flash -= 1 }
+  if flare > 0 { flare -= 1 }
+  if shake > 0 && !paused { shake -= 1 }
+  for i in 0..NB {
+    if bump_lit[i] > 0 { bump_lit[i] -= 1 }
+  }
+  for i in 0..MAX_SPARKS {
+    let s = &sparks[i]
+    if s.life > 0 {
+      s.life -= 1
+      s.x += s.vx
+      s.y += s.vy
+      s.vx = s.vx * 0.9
+      s.vy = s.vy * 0.9
+    }
+  }
+  for i in 0..MAX_FLIES {
+    let f = &flies[i]
+    f.ph += 1
+    f.x += sin(fix(f.ph) / 300 + fix(i) / 7) * 0.25
+    f.y += cos(fix(f.ph) / 410 + fix(i) / 5) * 0.18
+    if f.x < 4.0 { f.x = 186.0 }
+    if f.x > 188.0 { f.x = 6.0 }
+    if f.y < 12.0 { f.y = 120.0 }
+    if f.y > 124.0 { f.y = 14.0 }
+  }
+}
+
+// Slopes and water move by copying the next frame over the tile on the sprite sheet.
+fn animate_tiles() {
+  if anim_t % 5 == 0 {
+    let f = (anim_t / 5) % 4
+    for d in 0..4 { copy_sprite(T_SLOPE + d, F_SLOPES + d * 4 + f) }
+  }
+  if anim_t % 14 == 0 {
+    let f = (anim_t / 14) % 4
+    copy_sprite(T_WATER, F_WATERS + f)
+    copy_sprite(T_BANK, F_BANKS + f)
+  }
+}
+
+fn copy_sprite(dst: int, src: int) {
+  let da = 0x3000 + (dst >> 4) * 512 + (dst & 15) * 4
+  let sa = 0x3000 + (src >> 4) * 512 + (src & 15) * 4
+  for r in 0..8 { memcpy(da + r * 64, sa + r * 64, 4) }
+}
+
+fn apply_palette() {
+  let f = fix(fade) / 16
+  let w = 0.0
+  if flash > 0 { w = fix(flash) / 10 }
+  for i in 0..16 {
+    let r = fix(pal[i * 3])
+    let g = fix(pal[i * 3 + 1])
+    let b = fix(pal[i * 3 + 2])
+    if w > 0.0 {
+      r = lerp(r, 255.0, w)
+      g = lerp(g, 255.0, w)
+      b = lerp(b, 255.0, w)
+    }
+    palette(i, int(r * f), int(g * f), int(b * f))
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+fn draw() {
+  apply_palette()
+  if state == ST_TITLE { draw_title() }
+  else if state == ST_PLAY { draw_play() }
+  else if state == ST_CARD { draw_card_screen() }
+  else { draw_final() }
+}
+
+var cam_x = 0
+var cam_y = 0
+
+fn shake_camera() {
+  cam_x = 0
+  cam_y = 0
+  if shake > 0 {
+    let a = shake / 3 + 1
+    cam_x = rnd(a * 2 + 1) - a
+    cam_y = rnd(a * 2 + 1) - a
+  }
+  camera(cam_x, cam_y)
+}
+
+fn draw_course() {
+  clear(0)
+  shake_camera()
+  tiles(hole_mx, hole_my, 0, COURSE_Y, HW, HH)
+  sprite(SPR_TEE, tee_px[hole] - 4, tee_py[hole] - 4)
+  draw_cup()
+  draw_movers()
+}
+
+fn draw_play() {
+  draw_course()
+  if phase == PH_AIM || phase == PH_CHARGE {
+    draw_aim()
+    draw_putter()
+  }
+  if phase == PH_SPLASH { draw_ripples() }
+  draw_ball()
+  draw_sparks()
+  draw_flies()
+  camera()
+  draw_hud()
+  if phase == PH_INTRO { draw_intro() }
+  if phase == PH_DONE { draw_result() }
+  if phase == PH_AIM && hole == 0 && strokes == 0 && phase_t > 30 { draw_hint() }
+  if paused { draw_pause() }
+}
+
+fn draw_cup() {
+  let x = int(cup_x)
+  let y = int(cup_y)
+  disc(x, y, 3, 1)
+  disc(x, y + 1, 2, 0)
+  line(x + 5, y + 1, x + 5, y - 9, 10)
+  plot(x + 5, y + 2, 1)
+  sprite(SPR_LANTERN, x + 2, y - 16)
+  if flare > 0 && (flare / 3) % 2 == 0 { ring(x + 5, y - 12, 5 + (48 - flare) / 6, 6) }
+}
+
+fn draw_movers() {
+  for i in 0..NB {
+    if bump_hole[i] == hole {
+      if bump_lit[i] > 0 {
+        remap(8, 6)
+        remap(9, 7)
+        remap(7, 5)
+      }
+      sprite(SPR_TOAD, bump_x[i] - 8, bump_y[i] - 8, 0, 2, 2)
+      remap()
+    }
+  }
+  for i in 0..NG {
+    if gate_hole[i] == hole {
+      // the blade is only seen inside its doorway: it slides out of the wall
+      let w = gate_w[i]
+      let h = gate_h[i]
+      let dx = gate_x1[i] - cam_x
+      let dy = gate_y1[i] - cam_y
+      clip(dx, dy, w + 1, h + 1)
+      let x = int(gate_x[i])
+      let y = int(gate_y[i])
+      fill(x + 1, y + 1, w, h, 1)
+      fill(x, y, w, h, 10)
+      if w > h { line(x, y, x + w - 1, y, 11) } else { line(x, y, x, y + h - 1, 11) }
+      rect(x, y, w, h, 1)
+      if w > h {
+        for k in 0..w / 8 { plot(x + 4 + k * 8, y + h / 2, 6) }
+      } else {
+        for k in 0..h / 8 { plot(x + w / 2, y + 4 + k * 8, 6) }
+      }
+      clip()
+      // the slot in the wall it slides into
+      if w > h { line(gate_x0[i], gate_y1[i] + h / 2, gate_x1[i] - 1, gate_y1[i] + h / 2, 1) }
+      else { line(gate_x1[i] + w / 2, gate_y0[i], gate_x1[i] + w / 2, gate_y1[i] - 1, 1) }
+    }
+  }
+  for i in 0..NS {
+    if spin_hole[i] == hole {
+      let cx = fix(spin_x[i])
+      let cy = fix(spin_y[i])
+      let reach = fix(spin_len[i])
+      let ex = cos(spin_a[i]) * reach
+      let ey = sin(spin_a[i]) * reach
+      // a timber bar: shadow, dark sides, a light top, a lantern at each end
+      line(cx - ex + 2, cy - ey + 2, cx + ex + 2, cy + ey + 2, 1)
+      line(cx - ex + 1, cy - ey + 2, cx + ex + 1, cy + ey + 2, 1)
+      line(cx - ex, cy - ey + 1, cx + ex, cy + ey + 1, 10)
+      line(cx - ex + 1, cy - ey, cx + ex + 1, cy + ey, 10)
+      line(cx - ex - 1, cy - ey, cx + ex - 1, cy + ey, 10)
+      line(cx - ex, cy - ey - 1, cx + ex, cy + ey - 1, 11)
+      line(cx - ex, cy - ey, cx + ex, cy + ey, 11)
+      disc(cx - ex, cy - ey, 1, 6)
+      disc(cx + ex, cy + ey, 1, 6)
+      disc(cx, cy, 4, 1)
+      disc(cx, cy, 3, 3)
+      disc(cx - 1, cy - 1, 1, 4)
+    }
+  }
+}
+
+fn draw_ball() {
+  if phase == PH_SPLASH { return }
+  if phase == PH_SINK || phase == PH_DONE {
+    if phase == PH_DONE || phase_t >= 12 { return }
+    let t = fix(phase_t) / 10
+    if t > 1.0 { t = 1.0 }
+    let x = lerp(sink_x, cup_x, t)
+    let y = lerp(sink_y, cup_y, t)
+    let spr = SPR_BALL
+    if phase_t > 3 { spr = SPR_BALL + 1 }
+    if phase_t > 7 { spr = SPR_BALL + 2 }
+    sprite(spr, x - 3, y - 3)
+    return
+  }
+  if phase == PH_ROLL && speed() > 1.2 {
+    for k in 1..4 {
+      let j = (trail_i + 4 - k) % 4
+      plot(trail_x[j], trail_y[j], 4 - k / 2)
+    }
+  }
+  sprite(SPR_BALL, ball_x - 3, ball_y - 3)
+}
+
+fn draw_ripples() {
+  let r = phase_t / 3
+  if r < 14 { ring(sink_x, sink_y, r, 15) }
+  if r > 4 && r < 18 { ring(sink_x, sink_y, r - 4, 4) }
+  if phase_t > 30 && (phase_t / 4) % 2 == 0 { sprite(SPR_BALL, shot_x - 3, shot_y - 3) }
+}
+
+fn draw_putter() {
+  let ux = cos(aim)
+  let uy = sin(aim)
+  let d = 5.0 + power * 10
+  let hx = ball_x - ux * d
+  let hy = ball_y - uy * d
+  let px = -uy * 3
+  let py = ux * 3
+  line(hx - px - ux, hy - py - uy, hx + px - ux, hy + py - uy, 1)
+  line(hx - px, hy - py, hx + px, hy + py, 4)
+}
+
+// Is the point inside a wall? (for the aim guide)
+fn solid_point(x: fix, y: fix) -> bool {
+  let cx = int(x) >> 3
+  let cy = (int(y) - COURSE_Y) >> 3
+  let sh = shape_at(cx, cy)
+  if sh == SHAPE_BLOCK { return true }
+  if sh < 2 { return false }
+  let lx = x - fix(cx * 8)
+  let ly = y - fix(cy * 8 + COURSE_Y)
+  if sh == 2 { return lx + ly < 8.0 }
+  if sh == 3 { return lx > ly }
+  if sh == 4 { return lx < ly }
+  return lx + ly > 8.0
+}
+
+// A dotted guide along the aim, bouncing once off the first wall it meets.
+fn draw_aim() {
+  let dx = cos(aim)
+  let dy = sin(aim)
+  let total = 28
+  let col = 5
+  if phase == PH_CHARGE {
+    total = 14 + int(power * 74)
+    col = 5
+    if power > 0.4 { col = 6 }
+    if power > 0.75 { col = 7 }
+  }
+  let x = ball_x
+  let y = ball_y
+  let bounced = false
+  let i = 0
+  let march = anim_t / 3
+  while i < total {
+    let nx = x + dx
+    let ny = y + dy
+    if solid_point(nx, ny) {
+      if bounced { return }
+      bounced = true
+      let ncx = int(nx) >> 3
+      let ncy = (int(ny) - COURSE_Y) >> 3
+      let sh = shape_at(ncx, ncy)
+      let same = ncx == (int(x) >> 3) && ncy == ((int(y) - COURSE_Y) >> 3)
+      if sh >= 2 && same {
+        // it went in through the angled edge: reflect about that edge's normal
+        let n1 = SQRT_HALF
+        let n2 = SQRT_HALF
+        if sh == 3 || sh == 4 { n2 = -SQRT_HALF }
+        let dot = dx * n1 + dy * n2
+        dx -= dot * n1 * 2
+        dy -= dot * n2 * 2
+      } else {
+        if solid_point(nx, y) { dx = -dx }
+        if solid_point(x, ny) { dy = -dy }
+        if !solid_point(nx, y) && !solid_point(x, ny) {
+          dx = -dx
+          dy = -dy
+        }
+      }
+      if total - i > 16 { total = i + 16 }
+      col = 3
+    } else {
+      x = nx
+      y = ny
+    }
+    if (i + 400 - march) % 4 == 0 { plot(x, y, col) }
+    i += 1
+  }
+}
+
+fn draw_sparks() {
+  for i in 0..MAX_SPARKS {
+    let s = &sparks[i]
+    if s.life > 0 {
+      let c = s.col
+      if s.life < 5 && c == 6 { c = 7 }
+      if s.life < 3 { c = 3 }
+      plot(s.x, s.y, c)
+    }
+  }
+}
+
+fn draw_flies() {
+  for i in 0..MAX_FLIES {
+    let f = &flies[i]
+    let over_course = false
+    if state != ST_TITLE && state != ST_FINAL {
+      let t = tile(hole_mx + (int(f.x) >> 3), hole_my + ((int(f.y) - COURSE_Y) >> 3))
+      over_course = t < 15 || t == 17 || t == 18
+    }
+    let b = (f.ph + i * 37) % 160
+    if !over_course && b < 70 {
+      if b > 12 && b < 56 {
+        plot(f.x + 1, f.y, 7)
+        plot(f.x - 1, f.y, 7)
+        plot(f.x, f.y + 1, 7)
+        plot(f.x, f.y - 1, 7)
+      }
+      plot(f.x, f.y, 6)
+    }
+  }
+}
+
+fn draw_hint() {
+  let bob = int(sin(fix(anim_t) / 40) * 2)
+  let x = int(ball_x) - 4
+  let y = int(ball_y) - 16 + bob
+  if anim_t % 60 < 44 { sprite(SPR_HINT, x, y) }
+}
+
+// ---------------------------------------------------------------- HUD and banners
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, 8, 0)
+  let pen = print("HOLE ", 2, 0, 3)
+  print(hole + 1, pen, 0, 5)
+  pen = print("PAR ", 46, 0, 3)
+  print(hole_par[hole], pen, 0, 5)
+  pen = print("SHOTS ", 84, 0, 3)
+  let c = 5
+  if strokes >= MAX_STROKES - 1 { c = 8 }
+  print(strokes, pen, 0, c)
+  if phase == PH_CHARGE {
+    rect(138, 1, 52, 6, 2)
+    let w = int(power * 50)
+    let pc = 6
+    if power > 0.75 { pc = 7 }
+    if power > 0.95 { pc = 8 }
+    if w > 0 { fill(139, 2, w, 4, pc) }
+    line(139, 2, 139 + max(w - 1, 0), 2, 5)
+  } else {
+    let diff = 0
+    for h in 0..hole {
+      diff += scores[h] - hole_par[h]
+    }
+    pen = print("TOTAL ", 138, 0, 3)
+    print_rel(diff, pen, 0)
+  }
+}
+
+fn print_rel(diff: int, x: int, y: int) -> int {
+  if diff == 0 { return print("E", x, y, 5) }
+  if diff > 0 {
+    let pen = print("+", x, y, 8)
+    return print(diff, pen, y, 8)
+  }
+  return print(diff, x, y, 15)
+}
+
+fn word_width(w: int, size: int) -> int {
+  return len(words[w]) * 6 * size
+}
+
+// A captured word, each font pixel a size x size block, with a drop shadow.
+fn draw_big(w: int, x: int, y: int, size: int, ramp: int) {
+  let a = word_at[w]
+  let b = a + word_n[w]
+  for i in a..b { fill(x + lit_x[i] * size + 1, y + lit_y[i] * size + 1, size, size, 0) }
+  for i in a..b {
+    let ly = lit_y[i]
+    fill(x + lit_x[i] * size, y + ly * size, size, size, ramps[ramp * 8 + ly])
+  }
+}
+
+fn draw_big_centred(w: int, y: int, size: int, ramp: int) {
+  draw_big(w, (SCREEN_W - word_width(w, size)) / 2, y, size, ramp)
+}
+
+fn print_centred(s: str, y: int, c: int) -> int {
+  return print(s, (SCREEN_W - len(s) * 6) / 2, y, c)
+}
+
+fn ease_out(t: fix) -> fix {
+  return 1.0 - (1.0 - t) * (1.0 - t)
+}
+
+fn ease_back(t: fix) -> fix {
+  let u = t - 1.0
+  return 1.0 + u * u * (2.7 * u + 1.7)
+}
+
+fn draw_intro() {
+  // a band slides in from the left, holds, and slides away to the right
+  let t = phase_t
+  let off = 0
+  if t < 16 { off = int((1.0 - ease_out(fix(t) / 16)) * -200) }
+  if t > 70 { off = int(ease_out(fix(min(t - 70, 14)) / 14) * 200) }
+  camera(-off, 0)
+  fill(0, 42, SCREEN_W, 40, 0)
+  line(0, 42, SCREEN_W, 42, 2)
+  line(0, 81, SCREEN_W, 81, 2)
+  let x = (SCREEN_W - 6 * 6 * 2) / 2
+  draw_big(W_HOLE, x, 46, 2, 0)
+  draw_big(W_DIGIT + hole, x + 30 * 2, 46, 2, 1)
+  print_centred(hole_names[hole], 64, 6)
+  let pen = print("PAR ", 78, 73, 3)
+  print(hole_par[hole], pen, 73, 5)
+  camera()
+}
+
+fn draw_result() {
+  let t = min(phase_t, 18)
+  let y = int(lerp(-30.0, 40.0, ease_back(fix(t) / 18)))
+  let ramp = 1
+  if result_diff > 0 { ramp = 2 }
+  if result_diff == 0 { ramp = 0 }
+  fill(0, y - 5, SCREEN_W, 36, 0)
+  line(0, y - 5, SCREEN_W, y - 5, 2)
+  line(0, y + 30, SCREEN_W, y + 30, 2)
+  draw_big_centred(result_word, y, 2, ramp)
+  if phase_t > 14 {
+    let s = "STROKES"
+    if hole_score == 1 { s = "STROKE" }
+    let wide = 6 * (2 + len(s))
+    let pen = print(hole_score, (SCREEN_W - wide) / 2, y + 19, 5)
+    print(s, pen + 6, y + 19, 4)
+  }
+  if phase_t > 40 && anim_t % 40 < 28 { print("A", 182, y + 19, 6) }
+}
+
+fn draw_pause() {
+  fill(52, 40, 88, 48, 0)
+  rect(52, 40, 88, 48, 3)
+  print_centred("PAUSED", 46, 6)
+  let c0 = 3
+  let c1 = 3
+  if pause_sel == 0 { c0 = 5 } else { c1 = 5 }
+  print("RESUME", 76, 60, c0)
+  print("QUIT ROUND", 64, 72, c1)
+  let ay = 60 + pause_sel * 12
+  let ax = 68
+  if pause_sel == 1 { ax = 56 }
+  print(">", ax, ay, 6)
+}
+
+// ---------------------------------------------------------------- the scorecard
+fn draw_card(y: int, upto: int) {
+  fill(6, y, 180, 44, 0)
+  rect(6, y, 180, 44, 3)
+  line(7, y + 12, 184, y + 12, 1)
+  line(7, y + 24, 184, y + 24, 1)
+  print("HOLE", 12, y + 3, 3)
+  print("PAR", 12, y + 15, 3)
+  print("YOU", 12, y + 27, 3)
+  let tp = 0
+  let ts = 0
+  for h in 0..NUM_HOLES {
+    let x = 44 + h * 13
+    if h == upto && state == ST_CARD { fill(x - 3, y + 1, 12, 42, 1) }
+    print(h + 1, x, y + 3, 4)
+    print(hole_par[h], x, y + 15, 4)
+    tp += hole_par[h]
+    if h <= upto {
+      let sc = scores[h]
+      ts += sc
+      let c = 5
+      if sc < hole_par[h] { c = 15 }
+      if sc > hole_par[h] { c = 8 }
+      if sc == 1 { c = 6 }
+      print(sc, x, y + 27, c)
+    } else {
+      print("-", x, y + 27, 2)
+    }
+  }
+  print("ALL", 162, y + 3, 3)
+  print(tp, 164, y + 15, 4)
+  print(ts, 164, y + 27, 6)
+}
+
+fn played_diff(upto: int) -> int {
+  let d = 0
+  for h in 0..upto + 1 { d += scores[h] - hole_par[h] }
+  return d
+}
+
+fn draw_card_screen() {
+  draw_course()
+  camera()
+  fill(0, 0, SCREEN_W, 8, 0)
+  print_centred(hole_names[hole], 0, 4)
+  draw_card(30, hole)
+  fill(6, 78, 180, 22, 0)
+  rect(6, 78, 180, 22, 3)
+  let pen = print("AFTER ", 14, 82, 3)
+  pen = print(hole + 1, pen, 82, 5)
+  pen = print(" OF 9:  ", pen, 82, 3)
+  print_rel(played_diff(hole), pen, 82)
+  if state_t > 30 && anim_t % 50 < 36 {
+    print("A: HOLE ", 112, 90, 6)
+    print(hole + 2, 160, 90, 6)
+  }
+  let bh = best_hole[hole + 1]
+  if bh > 0 {
+    pen = print("BEST THERE ", 14, 90, 2)
+    print(bh, pen, 90, 4)
+  }
+}
+
+// ---------------------------------------------------------------- title and final
+fn draw_sky() {
+  clear(0)
+  for i in 0..34 {
+    let x = (i * 71 + 13) % 192
+    let y = (i * 37 + 5) % 90
+    let tw = (anim_t + i * 29) % 150
+    let c = 2
+    if i % 5 == 0 { c = 3 }
+    if tw < 6 { c = 4 }
+    plot(x, y, c)
+  }
+  // a crescent moon
+  disc(170, 20, 10, 4)
+  disc(171, 19, 9, 5)
+  disc(176, 15, 9, 0)
+  // hills of the hollow
+  disc(20, 150, 56, 1)
+  disc(100, 168, 70, 1)
+  disc(176, 150, 52, 1)
+  disc(60, 170, 60, 13)
+  disc(150, 178, 64, 13)
+}
+
+fn draw_title() {
+  draw_sky()
+  draw_flies()
+  let y1 = 10
+  if state_t < 30 { y1 = int(lerp(-30.0, 10.0, ease_back(fix(state_t) / 30))) }
+  draw_big_centred(W_HOLLOW, y1, 3, 0)
+  draw_big_centred(W_GOLF, y1 + 28, 3, 1)
+  print_centred("AIM < >   HOLD A TO PUTT", 70, 4)
+  if best_total > 0 {
+    let pen = print("BEST ROUND ", 44, 82, 3)
+    pen = print(best_total, pen, 82, 6)
+    pen = print("  (", pen, 82, 3)
+    pen = print_rel(best_total - total_par(), pen, 82)
+    print(")", pen, 82, 3)
+  } else {
+    print_centred("NINE HOLES . PAR 26", 82, 3)
+  }
+  draw_attract()
+  if anim_t % 60 < 42 { print_centred("PRESS A", 94, 5) }
+}
+
+fn total_par() -> int {
+  let p = 0
+  for h in 0..NUM_HOLES { p += hole_par[h] }
+  return p
+}
+
+// A little green at the foot of the title: a ball rolls up and drops in, again and again.
+fn draw_attract() {
+  fill(20, 106, 152, 16, 13)
+  for k in 0..10 {
+    if k % 2 == 0 { fill(24 + k * 15, 107, 15, 14, 12) }
+  }
+  rect(19, 105, 154, 18, 3)
+  line(20, 123, 171, 123, 2)
+  let cx = 150
+  let cy = 114
+  disc(cx, cy, 3, 1)
+  disc(cx, cy + 1, 2, 0)
+  line(cx + 5, cy + 1, cx + 5, cy - 7, 10)
+  sprite(SPR_LANTERN, cx + 2, cy - 14)
+  let t = anim_t % 220
+  if t < 120 {
+    let x = lerp(34.0, fix(cx), ease_out(fix(t) / 120))
+    sprite(SPR_BALL, x - 3, cy - 3)
+  } else if t < 130 {
+    sprite(SPR_BALL + 2, cx - 3, cy - 3)
+  } else if t < 160 {
+    let k = t - 130
+    for j in 0..6 {
+      let a = fix(j) / 6 + fix(k) / 90
+      plot(fix(cx) + cos(a) * fix(k) / 3, fix(cy) - 4 + sin(a) * fix(k) / 4 - fix(k) / 6, 6)
+    }
+  }
+}
+
+fn draw_final() {
+  draw_sky()
+  draw_flies()
+  let y = 6
+  if state_t < 30 { y = int(lerp(-24.0, 6.0, ease_back(fix(state_t) / 30))) }
+  let w = W_ROUND
+  if round_total < round_par { w = W_UNDER }
+  draw_big_centred(w, y, 2, 1)
+  draw_card(30, NUM_HOLES - 1)
+  fill(6, 78, 180, 30, 0)
+  rect(6, 78, 180, 30, 3)
+  let pen = print("TOTAL ", 14, 82, 3)
+  pen = print(round_total, pen, 82, 5)
+  pen = print("  (", pen, 82, 3)
+  pen = print_rel(round_total - round_par, pen, 82)
+  print(")", pen, 82, 3)
+  if new_best {
+    if anim_t % 30 < 22 { print("NEW BEST ROUND!", 14, 94, 6) }
+  } else {
+    pen = print("BEST ROUND ", 14, 94, 3)
+    print(best_total, pen, 94, 4)
+  }
+  pen = print("ROUNDS ", 128, 82, 2)
+  print(rounds, pen, 82, 4)
+  pen = print("ACES ", 128, 94, 2)
+  print(aces, pen, 94, 4)
+  if state_t > 60 && anim_t % 50 < 36 { print_centred("PRESS A", 114, 5) }
+}
+== sprites ==
+; ---- course tiles: generated by out/games/hollow-golf/build.mjs ----
+; grass
+# 1
+dddddddd
+dddddddd
+dddddddd
+dddddcdd
+ddddcdcd
+dddddddd
+ddddcddd
+dddddcdd
+; grass, the mown stripe
+# 2
+ccdcdccc
+ccdccccc
+dcccccdc
+cccccccc
+cccccccc
+cccccddc
+ccccccdc
+cccccccc
+; stone wall, top
+# 3
+44444244
+33333243
+33333243
+22222222
+42444444
+32433333
+32433333
+22222222
+; stone wall with its face showing (floor below)
+# 4
+44444244
+33323242
+44444444
+22222222
+22222221
+22212222
+21222222
+11111111
+; angled wall, solid top-left
+# 5
+44444242
+33323421
+3333421d
+222421dd
+42421ddd
+3421dddc
+421ddddd
+21cddddd
+; angled wall, solid top-right
+# 6
+24444244
+12433243
+d1243243
+cd124222
+ddd12444
+cddd1243
+ddcdd124
+dddddd12
+; angled wall, solid bottom-left
+# 7
+41ddddcd
+341dcddd
+3341cddc
+22241ddc
+424441dd
+3243341d
+32432341
+22222224
+; angled wall, solid bottom-right
+# 8
+ddcddd14
+cdddd143
+dddd1443
+dcc14222
+dc144444
+c1433333
+14433333
+42222222
+; sand
+# 9
+bbbbbbbb
+bbb5bbb5
+bbbb5bbb
+bbbbbbbb
+babbbbbb
+ba5babbb
+bbbbbabb
+bbbbbbbb
+; sand with its rim on sides 1 (1 up 2 right 4 down 8 left)
+# 97
+aaaaaaaa
+bbb5bbb5
+bbbb5bbb
+bbbbbbbb
+babbbbbb
+ba5babbb
+bbbbbabb
+bbbbbbbb
+; sand with its rim on sides 2 (1 up 2 right 4 down 8 left)
+# 98
+bbbbbbb5
+bbb5bbb5
+bbbb5bb5
+bbbbbbb5
+babbbbb5
+ba5babb5
+bbbbbab5
+bbbbbbb5
+; sand with its rim on sides 3 (1 up 2 right 4 down 8 left)
+# 99
+aaaaaaad
+bbb5bba5
+bbbb5bb5
+bbbbbbb5
+babbbbb5
+ba5babb5
+bbbbbab5
+bbbbbbb5
+; sand with its rim on sides 4 (1 up 2 right 4 down 8 left)
+# 100
+bbbbbbbb
+bbb5bbb5
+bbbb5bbb
+bbbbbbbb
+babbbbbb
+ba5babbb
+bbbbbabb
+55555555
+; sand with its rim on sides 5 (1 up 2 right 4 down 8 left)
+# 101
+aaaaaaaa
+bbb5bbb5
+bbbb5bbb
+bbbbbbbb
+babbbbbb
+ba5babbb
+bbbbbabb
+55555555
+; sand with its rim on sides 6 (1 up 2 right 4 down 8 left)
+# 102
+bbbbbbb5
+bbb5bbb5
+bbbb5bb5
+bbbbbbb5
+babbbbb5
+ba5babb5
+bbbbba55
+5555555d
+; sand with its rim on sides 7 (1 up 2 right 4 down 8 left)
+# 103
+aaaaaaad
+bbb5bba5
+bbbb5bb5
+bbbbbbb5
+babbbbb5
+ba5babb5
+bbbbba55
+5555555d
+; sand with its rim on sides 8 (1 up 2 right 4 down 8 left)
+# 104
+abbbbbbb
+abb5bbb5
+abbb5bbb
+abbbbbbb
+aabbbbbb
+aa5babbb
+abbbbabb
+abbbbbbb
+; sand with its rim on sides 9 (1 up 2 right 4 down 8 left)
+# 105
+daaaaaaa
+aab5bbb5
+abbb5bbb
+abbbbbbb
+aabbbbbb
+aa5babbb
+abbbbabb
+abbbbbbb
+; sand with its rim on sides 10 (1 up 2 right 4 down 8 left)
+# 106
+abbbbbb5
+abb5bbb5
+abbb5bb5
+abbbbbb5
+aabbbbb5
+aa5babb5
+abbbbab5
+abbbbbb5
+; sand with its rim on sides 11 (1 up 2 right 4 down 8 left)
+# 107
+daaaaaad
+aab5bba5
+abbb5bb5
+abbbbbb5
+aabbbbb5
+aa5babb5
+abbbbab5
+abbbbbb5
+; sand with its rim on sides 12 (1 up 2 right 4 down 8 left)
+# 108
+abbbbbbb
+abb5bbb5
+abbb5bbb
+abbbbbbb
+aabbbbbb
+aa5babbb
+aabbbabb
+d5555555
+; sand with its rim on sides 13 (1 up 2 right 4 down 8 left)
+# 109
+daaaaaaa
+aab5bbb5
+abbb5bbb
+abbbbbbb
+aabbbbbb
+aa5babbb
+aabbbabb
+d5555555
+; sand with its rim on sides 14 (1 up 2 right 4 down 8 left)
+# 110
+abbbbbb5
+abb5bbb5
+abbb5bb5
+abbbbbb5
+aabbbbb5
+aa5babb5
+aabbba55
+d555555d
+; sand with its rim on sides 15 (1 up 2 right 4 down 8 left)
+# 111
+daaaaaad
+aab5bba5
+abbb5bb5
+abbbbbb5
+aabbbbb5
+aa5babb5
+aabbba55
+d555555d
+; water (animated from 80-83)
+# 10
+eeeeeeee
+effeeeee
+eeeeeeee
+eeeeeeee
+eeeeeffe
+eeeeeeee
+eeffeeee
+eeeeeeee
+; slope ^ (animated from 64)
+# 11
+dddddddd
+dddddddd
+ddd00ddd
+dd0cc0dd
+d0cccc0d
+0ccddcc0
+ccddddcc
+cddddddc
+; slope > (animated from 64)
+# 12
+cc0ddddd
+dcc0dddd
+ddcc0ddd
+dddcc0dd
+dddcc0dd
+ddcc0ddd
+dcc0dddd
+cc0ddddd
+; slope v (animated from 64)
+# 13
+cddddddc
+ccddddcc
+0ccddcc0
+d0cccc0d
+dd0cc0dd
+ddd00ddd
+dddddddd
+dddddddd
+; slope < (animated from 64)
+# 14
+ddddd0cc
+dddd0ccd
+ddd0ccdd
+dd0ccddd
+dd0ccddd
+ddd0ccdd
+dddd0ccd
+ddddd0cc
+; hedge, outside the course
+# 15
+01000000
+00000100
+11100011
+10010001
+00000000
+00000000
+00000000
+00000000
+; hedge
+# 16
+00100000
+00111100
+00000201
+00000001
+00000000
+00000000
+12000011
+11000011
+; bridge planks
+# 17
+44444444
+aaaaaaaa
+bbbabbba
+bbbabbba
+bbbabbba
+bbbabbba
+aaaaaaaa
+11111111
+; water below a bank (animated from 84-87)
+# 18
+11111111
+dddedeed
+eeeeeeee
+eeeeeeee
+eeeeeffe
+eeeeeeee
+eeffeeee
+eeeeeeee
+; hedge with a flower
+# 19
+00110000
+00110000
+00120000
+00232000
+00021111
+00001111
+00001111
+00001100
+; slope ^ frame 0
+# 64
+dddddddd
+dddddddd
+ddd00ddd
+dd0cc0dd
+d0cccc0d
+0ccddcc0
+ccddddcc
+cddddddc
+; slope ^ frame 1
+# 65
+ddd00ddd
+dd0cc0dd
+d0cccc0d
+0ccddcc0
+ccddddcc
+cddddddc
+dddddddd
+dddddddd
+; slope ^ frame 2
+# 66
+d0cccc0d
+0ccddcc0
+ccddddcc
+cddddddc
+dddddddd
+dddddddd
+ddd00ddd
+dd0cc0dd
+; slope ^ frame 3
+# 67
+ccddddcc
+cddddddc
+dddddddd
+dddddddd
+ddd00ddd
+dd0cc0dd
+d0cccc0d
+0ccddcc0
+; slope > frame 0
+# 68
+cc0ddddd
+dcc0dddd
+ddcc0ddd
+dddcc0dd
+dddcc0dd
+ddcc0ddd
+dcc0dddd
+cc0ddddd
+; slope > frame 1
+# 69
+ddcc0ddd
+dddcc0dd
+ddddcc0d
+dddddcc0
+dddddcc0
+ddddcc0d
+dddcc0dd
+ddcc0ddd
+; slope > frame 2
+# 70
+ddddcc0d
+dddddcc0
+0dddddcc
+c0dddddc
+c0dddddc
+0dddddcc
+dddddcc0
+ddddcc0d
+; slope > frame 3
+# 71
+0dddddcc
+c0dddddc
+cc0ddddd
+dcc0dddd
+dcc0dddd
+cc0ddddd
+c0dddddc
+0dddddcc
+; slope v frame 0
+# 72
+cddddddc
+ccddddcc
+0ccddcc0
+d0cccc0d
+dd0cc0dd
+ddd00ddd
+dddddddd
+dddddddd
+; slope v frame 1
+# 73
+dddddddd
+dddddddd
+cddddddc
+ccddddcc
+0ccddcc0
+d0cccc0d
+dd0cc0dd
+ddd00ddd
+; slope v frame 2
+# 74
+dd0cc0dd
+ddd00ddd
+dddddddd
+dddddddd
+cddddddc
+ccddddcc
+0ccddcc0
+d0cccc0d
+; slope v frame 3
+# 75
+0ccddcc0
+d0cccc0d
+dd0cc0dd
+ddd00ddd
+dddddddd
+dddddddd
+cddddddc
+ccddddcc
+; slope < frame 0
+# 76
+ddddd0cc
+dddd0ccd
+ddd0ccdd
+dd0ccddd
+dd0ccddd
+ddd0ccdd
+dddd0ccd
+ddddd0cc
+; slope < frame 1
+# 77
+ddd0ccdd
+dd0ccddd
+d0ccdddd
+0ccddddd
+0ccddddd
+d0ccdddd
+dd0ccddd
+ddd0ccdd
+; slope < frame 2
+# 78
+d0ccdddd
+0ccddddd
+ccddddd0
+cddddd0c
+cddddd0c
+ccddddd0
+0ccddddd
+d0ccdddd
+; slope < frame 3
+# 79
+ccddddd0
+cddddd0c
+ddddd0cc
+dddd0ccd
+dddd0ccd
+ddddd0cc
+cddddd0c
+ccddddd0
+; water frame 0
+# 80
+eeeeeeee
+effeeeee
+eeeeeeee
+eeeeeeee
+eeeeeffe
+eeeeeeee
+eeffeeee
+eeeeeeee
+; water frame 1
+# 81
+eeeeeeee
+eeeffeee
+eeeeeeee
+eeeeeeee
+feeeeeef
+eeeeeeee
+eeeeffee
+eeeeeeee
+; water frame 2
+# 82
+eeeeeeee
+eeeeeffe
+eeeeeeee
+eeeeeeee
+effeeeee
+eeeeeeee
+eeeeeeff
+eeeeeeee
+; water frame 3
+# 83
+eeeeeeee
+feeeeeef
+eeeeeeee
+eeeeeeee
+eeeffeee
+eeeeeeee
+ffeeeeee
+eeeeeeee
+; bank water frame 0
+# 84
+11111111
+dddedeed
+eeeeeeee
+eeeeeeee
+eeeeeffe
+eeeeeeee
+eeffeeee
+eeeeeeee
+; bank water frame 1
+# 85
+11111111
+dddedeed
+eeeeeeee
+eeeeeeee
+feeeeeef
+eeeeeeee
+eeeeffee
+eeeeeeee
+; bank water frame 2
+# 86
+11111111
+dddedeed
+eeeeeeee
+eeeeeeee
+effeeeee
+eeeeeeee
+eeeeeeff
+eeeeeeee
+; bank water frame 3
+# 87
+11111111
+dddedeed
+eeeeeeee
+eeeeeeee
+eeeffeee
+eeeeeeee
+ffeeeeee
+eeeeeeee
+; ---- hand-drawn sprites ----
+; the ball: centre at pixel (3, 3); paper with a mist shade and a plum drop shadow
+# 32
+........
+..555...
+.55555..
+.555541.
+.554441.
+..4441..
+...11...
+........
+; the ball dropping into the cup, then nearly gone
+# 33
+........
+........
+...55...
+..5554..
+..5441..
+...11...
+........
+........
+# 34
+........
+........
+........
+...54...
+...41...
+........
+........
+........
+; the tee mat
+# 35
+.111111.
+12222221
+12333321
+12322321
+12322321
+12333321
+12222221
+.111111.
+; the cup lantern, hung on a bark pole
+# 36
+...11...
+..1661..
+.167761.
+.167761.
+.167761.
+.166661.
+..1111..
+...11...
+; "press A" hint over the ball on the first hole
+# 37
+..1111..
+.166661.
+16611661
+16166161
+16111161
+16166161
+.166661.
+..1111..
+; toadstool bumper, cap radius 5 centred at (8, 8); lit by remapping the cap colours
+# 38 2x2
+................
+................
+................
+......11111.....
+.....1777881....
+....175788881...
+...17555888891..
+...17858888891..
+...18888885891..
+...18888855591..
+...18888885991..
+....185589991...
+.....1899991....
+......11111.....
+.......11111....
+................
+== flags ==
+; bits 0-2: shape (1 wall, 2-5 angled wall solid in the TL TR BL BR corner)
+; bit 3: sand, bit 4: water, bits 5-7: slope pushing 1 up 2 right 3 down 4 left
+3: 01
+4: 01
+5: 02
+6: 03
+7: 04
+8: 05
+9: 08
+10: 10
+11: 20
+12: 40
+13: 60
+14: 80
+18: 10
+97: 08
+98: 08
+99: 08
+100: 08
+101: 08
+102: 08
+103: 08
+104: 08
+105: 08
+106: 08
+107: 08
+108: 08
+109: 08
+110: 08
+111: 08
+== map ==
+; Nine holes of 24 x 15 cells, five across. Legend: # wall, 1-4 angled walls,
+; . grass, s sand, w water, h bridge, ^ > v < slopes, T tee, O cup, B toadstool.
+; hole 1: FIRST LIGHT (par 2)
+; |                        |
+; |                        |
+; |                        |
+; |   ##################   |
+; |   #1..............2#   |
+; |   #................#   |
+; |   #................#   |
+; |   #..T..........O..#   |
+; |   #................#   |
+; |   #................#   |
+; |   #3..............4#   |
+; |   ##################   |
+; |                        |
+; |                        |
+; |                        |
+@ 0 0
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f100f100f0f0f10100f0f0f130f130f100f0f0f100f130f
+10100f0f10100f0f0f10100f0f0f100f0f10130f0f100f0f
+101010030304040404040404040404040404040303100f10
+0f101003050102020101020201010202010102060310100f
+0f10100301010202010102020101020201010202030f0f10
+0f0f0f030202010102020101020201010202010103130f0f
+0f0f0f0302020101020201010202010102020101030f0f10
+101010030101020201010202010102020101020203130f10
+0f100f0301010202010102020101020201010202030f1310
+100f0f03070201010202010102020101020201080310100f
+100f10040404040404040404040404040404040404130f0f
+0f0f101013100f0f100f0f0f100f0f0f0f101010130f0f0f
+0f0f10100f130f10130f0f100f0f130f0f0f101010130f0f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 2: THE ELBOW (par 2)
+; |                        |
+; |                ######  |
+; |                #1..2#  |
+; |                #..O.#  |
+; |                #....#  |
+; |                #....#  |
+; |                #....#  |
+; |  ###############....#  |
+; |  #1.................#  |
+; |  #.................4#  |
+; |  #..T.............4##  |
+; |  #3..............4###  |
+; |  ####################  |
+; |                        |
+; |                        |
+@ 24 0
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f100f100f0f0f10100f0f0f130f130f030304040303130f
+10100f0f10100f0f0f10100f0f0f100f0305010106030f0f
+1010100f0f0f101010100f0f0f100f0f0302010102030f10
+0f1010100f0f100f0f130f0f100f0f10030102020103100f
+0f10100f0f0f0f100f100f0f100f0f0f0301020201030f10
+0f0f0f0f10100f0f0f0f0f100f0f0f100302010102030f0f
+0f0f03030404040404040404040404040402010102030f10
+101003050101020201010202010102020101020201030f10
+0f1003020101020201010202010102020101020208031310
+100f0301020201010202010102020101020201080303100f
+100f03070202010102020101020201010202080303030f0f
+0f0f04040404040404040404040404040404040404040f0f
+0f0f10100f130f10130f0f100f0f130f0f0f101010130f0f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 3: DOUBLE BACK (par 3)
+; |                        |
+; | ###################### |
+; | #1....ss...........2## |
+; | #..O..ss............2# |
+; | #.........ss.........# |
+; | #.........ss.........# |
+; | ###############3.....# |
+; | ################.....# |
+; | ###############1.....# |
+; | #....................# |
+; | #....................# |
+; | #.T.................4# |
+; | #3.................4## |
+; | ###################### |
+; |                        |
+@ 48 0
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f030304040404040404040404040404040404040303030f
+10030501020201696302010102020101020201010603030f
+100301010202016c66020101020201010202010102060310
+0f030202010102020101026963010202010102020101030f
+0f030202010102020101026c660102020101020201010310
+0f030303030303030303030303030303070201010202030f
+0f0303030303030303030303030303030302010102020310
+100304040404040404040404040404040501020201010310
+0f0302020101020201010202010102020101020201010310
+10030101020201010202010102020101020201010202030f
+10030101020201010202010102020101020201010208030f
+0f030702010102020101020201010202010102020803030f
+0f040404040404040404040404040404040404040404040f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 4: TOADSTOOLS (par 3)
+; |                        |
+; |  ####################  |
+; |  #1................2#  |
+; |  #..................#  |
+; |  #....B......B......#  |
+; |  #..................#  |
+; |  #.........B.....B..#  |
+; |  #.T............O...#  |
+; |  #.........B.....B..#  |
+; |  #..................#  |
+; |  #....B......B......#  |
+; |  #..................#  |
+; |  #3................4#  |
+; |  ####################  |
+; |                        |
+@ 72 0
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f100303040404040404040404040404040404040303130f
+101003050202010102020101020201010202010106030f0f
+101003010202010102020101020201010202010102030f10
+0f100302010102020101020201010202010102020103100f
+0f1003020101020201010202010102020101020201030f10
+0f0f03010202010102020101020201010202010102030f0f
+0f0f03010202010102020101020201010202010102030f10
+101003020101020201010202010102020101020201030f10
+0f1003020101020201010202010102020101020201031310
+100f0301020201010202010102020101020201010203100f
+100f03010202010102020101020201010202010102030f0f
+0f0f03070101020201010202010102020101020208030f0f
+0f0f04040404040404040404040404040404040404040f0f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 5: HILLSIDE (par 3)
+; |                        |
+; |    ################    |
+; |    #1............2#    |
+; |    #......O.......#    |
+; |    #..............#    |
+; |    #vvvvvvvvvvvvvv#    |
+; |    #vvvvvv##vvvvvv#    |
+; |    #vvvvvvvvvvvvvv#    |
+; |    #..............#    |
+; |    #..............#    |
+; |    #ss..........ss#    |
+; |    #s.....T......s#    |
+; |    #3............4#    |
+; |    ################    |
+; |                        |
+@ 96 0
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f100f1003030404040404040404040404040303100f130f
+10100f0f030501010202010102020101020206030f100f0f
+1010100f030201010202010102020101020201030f100f10
+0f101010030102020101020201010202010102030f10100f
+0f10100f030d0d0d0d0d0d0d0d0d0d0d0d0d0d030f0f0f10
+0f0f0f0f030d0d0d0d0d0d04040d0d0d0d0d0d030f130f0f
+0f0f0f10030d0d0d0d0d0d0d0d0d0d0d0d0d0d03100f0f10
+10101010030102020101020201010202010102030f130f10
+0f100f0f030102020101020201010202010102030f0f1310
+100f0f10036967010202010102020101026d63031010100f
+100f1010036e0101020201010202010102026e030f130f0f
+0f0f101003070202010102020101020201010803130f0f0f
+0f0f10100404040404040404040404040404040410130f0f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 6: MOON POND (par 3)
+; |                        |
+; | ###################### |
+; | #1..................2# |
+; | #....................# |
+; | #.....wwwwwwwwww.....# |
+; | #....wwwwwwwwwwww....# |
+; | #....wwwwwwwwwwww....# |
+; | #.T..hhhhhhhhhhhh..O.# |
+; | #....wwwwwwwwwwww....# |
+; | #....wwwwwwwwwwww....# |
+; | #.....wwwwwwwwww.....# |
+; | #....................# |
+; | #3..................4# |
+; | ###################### |
+; |                        |
+@ 0 15
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f030304040404040404040404040404040404040403030f
+10030501020201010202010102020101020201010206030f
+100301010202010102020101020201010202010102020310
+0f030202010102121212121212121212120102020101030f
+0f0302020101120a0a0a0a0a0a0a0a0a0a12020201010310
+0f03010102020a0a0a0a0a0a0a0a0a0a0a0a01010202030f
+0f0301010202111111111111111111111111010102020310
+100302020101121212121212121212121212020201010310
+0f03020201010a0a0a0a0a0a0a0a0a0a0a0a020201010310
+100301010202010a0a0a0a0a0a0a0a0a0a0201010202030f
+10030101020201010202010102020101020201010202030f
+0f030702010102020101020201010202010102020108030f
+0f040404040404040404040404040404040404040404040f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 7: NIGHT GATE (par 3)
+; |                        |
+; | ###################### |
+; | #1........##........2# |
+; | #.........##.........# |
+; | #.........##.........# |
+; | #.........##.........# |
+; | #....................# |
+; | #.T...............O..# |
+; | #....................# |
+; | #.........##.........# |
+; | #.........##.........# |
+; | #.........##.........# |
+; | #3........##........4# |
+; | ###################### |
+; |                        |
+@ 24 15
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f030304040404040404040303040404040404040403030f
+10030501020201010202010303020101020201010206030f
+100301010202010102020103030201010202010102020310
+0f030202010102020101020303010202010102020101030f
+0f0302020101020201010204040102020101020201010310
+0f030101020201010202010102020101020201010202030f
+0f0301010202010102020101020201010202010102020310
+100302020101020201010202010102020101020201010310
+0f0302020101020201010203030102020101020201010310
+10030101020201010202010303020101020201010202030f
+10030101020201010202010303020101020201010202030f
+0f030702010102020101020303010202010102020108030f
+0f040404040404040404040404040404040404040404040f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 8: WHIRLIGIG (par 3)
+; |                        |
+; | ###################### |
+; | ######1........2###### |
+; | #####1..........2##### |
+; | #####............##### |
+; | #####............##### |
+; | #....................# |
+; | #.T................O.# |
+; | #....................# |
+; | #####............##### |
+; | #####............##### |
+; | #####3..........4##### |
+; | ######3........4###### |
+; | ###################### |
+; |                        |
+@ 48 15
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f030303030303030404040404040404030303030303030f
+10030303030303050202010102020101060303030303030f
+100303030303050102020101020201010206030303030310
+0f030303030302020101020201010202010103030303030f
+0f0304040404020201010202010102020101040404040310
+0f030101020201010202010102020101020201010202030f
+0f0301010202010102020101020201010202010102020310
+100302020101020201010202010102020101020201010310
+0f0303030303020201010202010102020101030303030310
+10030303030301010202010102020101020203030303030f
+10030303030307010202010102020101020803030303030f
+0f030303030303070101020201010202080303030303030f
+0f040404040404040404040404040404040404040404040f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+; hole 9: HOLLOW HEART (par 4)
+; |                        |
+; | ###################### |
+; | #1..wwwwwwwwwww.....2# |
+; | #...ww#.vvv..hh......# |
+; | #...ww#.>O<..hh......# |
+; | #...ww#.^^^..ww......# |
+; | #...wwwwwwwwwww......# |
+; | #3...................# |
+; | #################....# |
+; | #1...................# |
+; | #........B...........# |
+; | #.T...........B.....4# |
+; | #3.................4## |
+; | ###################### |
+; |                        |
+@ 72 15
+0f100f0f10100f0f100f0f100f1013100f0f0f101310130f
+0f030304040404040404040404040404040404040403030f
+10030501021212121212121212121212020201010206030f
+10030101020a0a03020d0d0d020211110202010102020310
+0f030202010a0a03010c020e01011111010102020101030f
+0f030202010a0a04010b0b0b010112120101020201010310
+0f030101020a0a121212121212120a0a020201010202030f
+0f0307010202010102020101020201010202010102020310
+100303040404040404040404040404040404020201010310
+0f0305020101020201010202010102020101020201010310
+10030101020201010202010102020101020201010202030f
+10030101020201010202010102020101020201010208030f
+0f030702010102020101020201010202010102020803030f
+0f040404040404040404040404040404040404040404040f
+100f10100f100f10100f0f0f10100f100f0f0f10100f0f0f
+== instruments ==
+; 0 lead: soft pulse with a slow vibrato, holds long notes
+0: wave=1 attack=2 decay=12 sustain=6 release=10 vibrato=2 vibspeed=4
+; 1 bass: triangle, short so repeated notes stay distinct
+1: wave=3 decay=14 sustain=5 release=5
+; 2 kick, 3 hi-hat, 14 brush
+2: wave=5 decay=5 release=1 sweep=-48
+3: wave=5 decay=2 release=1
+; 4 putter "tock": a falling triangle knock
+4: wave=3 decay=5 release=2 sweep=-24
+; 5 click on stone
+5: wave=5 decay=3 release=1
+; 6 cup chime: triangle bell that rings out
+6: wave=3 decay=24 release=12
+; 7 toadstool boing: square sweeping up
+7: wave=2 decay=12 release=3 sweep=28
+; 8 splash: long falling noise
+8: wave=5 decay=34 release=12 sweep=-6
+; 9 blip for aiming and menus
+9: wave=1 decay=3 release=1
+; 10 sand thud
+10: wave=5 decay=9 release=3 sweep=-30
+; 11 fanfare square, 12 sorry triangle
+11: wave=2 attack=1 decay=8 sustain=8 release=8 vibrato=3 vibspeed=6
+12: wave=3 decay=14 sustain=5 release=8 sweep=-3
+14: wave=5 decay=7 release=2
+== patterns ==
+; The song: D minor, 16 rows at speed 8 per order row (about 2 s), two chords a row:
+;   row 0  Dm | Bb    row 1  F | C    row 2  Dm | Bb    row 3  Gm | A
+; Melody on channel 0, bass on 1, brushed drums on 2; channel 3 is left for effects.
+; melody, row 0 (Dm | Bb)
+# 0 speed=8
+A-4 0 a
+...
+D-5 0 a
+...
+F-5 0 b
+...
+E-5 0 9
+D-5 0 9
+D-5 0 a
+...
+...
+...
+C-5 0 9
+...
+D-5 0 9
+...
+; melody, row 1 (F | C)
+# 1 speed=8
+C-5 0 a
+...
+F-5 0 a
+...
+A-5 0 b
+...
+G-5 0 9
+F-5 0 9
+E-5 0 a
+...
+...
+...
+G-5 0 9
+...
+E-5 0 9
+...
+; melody, row 2 (Dm | Bb)
+# 2 speed=8
+F-5 0 a
+...
+E-5 0 9
+...
+D-5 0 a
+...
+A-4 0 9
+...
+A#4 0 a
+...
+D-5 0 9
+...
+F-5 0 a
+...
+D-5 0 9
+...
+; melody, row 3 (Gm | A), leading back to D
+# 3 speed=8
+G-5 0 a
+...
+F-5 0 9
+...
+D-5 0 9
+...
+A#4 0 9
+...
+A-4 0 a
+...
+C#5 0 9
+...
+E-5 0 a
+...
+C#5 0 8
+...
+; bass, Dm | Bb
+# 4 speed=8
+D-3 1 c
+...
+...
+...
+A-2 1 a
+...
+D-3 1 8
+...
+A#2 1 c
+...
+...
+...
+F-2 1 a
+...
+A#2 1 8
+...
+; bass, F | C
+# 5 speed=8
+F-2 1 c
+...
+...
+...
+C-3 1 a
+...
+F-2 1 8
+...
+C-3 1 c
+...
+...
+...
+G-2 1 a
+...
+C-3 1 8
+...
+; bass, Gm | A
+# 6 speed=8
+G-2 1 c
+...
+...
+...
+D-3 1 a
+...
+G-2 1 8
+...
+A-2 1 c
+...
+...
+...
+E-2 1 a
+...
+A-2 1 8
+...
+; drums
+# 8 speed=8
+C-3 2 b
+...
+...
+...
+C-7 3 4
+...
+...
+...
+C-6 e 6
+...
+...
+...
+C-7 3 4
+...
+C-7 3 2
+...
+; drums with a fill, row 3
+# 9 speed=8
+C-3 2 b
+...
+...
+...
+C-7 3 4
+...
+...
+...
+C-6 e 6
+...
+C-3 2 8
+...
+C-6 e 5
+...
+C-6 e 7
+...
+; ---- sound effects (16+) ----
+; putt
+# 16 speed=3
+C-5 4 f
+...
+; wall, hard and soft
+# 17 speed=2
+A-6 5 c
+...
+# 18 speed=2
+A-6 5 5
+...
+; into the cup: a knock, then a rising chime
+# 19 speed=5
+C-4 4 f
+G-5 6 c
+C-6 6 d
+E-6 6 d
+G-6 6 c
+...
+...
+; toadstool
+# 20 speed=3
+C-5 7 e
+G-5 7 b
+...
+; splash
+# 21 speed=24
+C-5 8 f
+...
+; aiming tick
+# 22 speed=1
+C-7 9 3
+...
+; sand
+# 23 speed=6
+C-4 a c
+...
+; lip-out: a rattle on the rim
+# 24 speed=2
+E-6 5 f
+C-5 4 c
+E-6 5 8
+...
+; under par
+# 25 speed=6
+D-5 b c
+F#5 b c
+A-5 b c
+D-6 b d
+...
+...
+...
+; par
+# 26 speed=6
+A-5 b b
+D-6 b c
+...
+...
+; over par
+# 27 speed=9
+A-4 c b
+F-4 c b
+D-4 c a
+...
+; hole in one
+# 28 speed=5
+D-5 b c
+F#5 b c
+A-5 b d
+D-6 b d
+F#6 b d
+A-6 b e
+D-7 b e
+...
+...
+...
+; menu
+# 29 speed=2
+A-5 9 c
+...
+; full power
+# 30 speed=2
+E-6 9 8
+B-6 9 8
+...
+; start the round
+# 31 speed=4
+D-5 b c
+A-5 b c
+D-6 b d
+...
+; gate thunk
+# 32 speed=3
+G-3 4 f
+...
+; ball back on the grass after a splash
+# 33 speed=3
+G-5 9 a
+D-6 9 a
+...
+== order ==
+; rows 0-3: the course song (with drums); rows 4-7: the title song (no drums)
+00 04 08 --
+01 05 08 --
+02 04 08 --
+03 06 09 --
+00 04 -- --
+01 05 -- --
+02 04 -- --
+03 06 -- --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=4 end=7 loop=4
