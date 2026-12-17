@@ -132,8 +132,11 @@ test('play(-1) looks only at sfx slots: music on a channel does not make it busy
 })
 
 test('play with a pattern outside 0–47 does nothing', () => {
-  for (const p of [-1, -2, -48, 48, 49, 64, 100, 255, 256, 1000, 0x7fffffff, -0x80000000]) {
+  for (const p of [-1, -2, -38, -48, 48, 49, 58, 64, 74, 100, 255, 256, 266, 1000, 0x7fffffff, -0x80000000]) {
     const { ram, apu } = sfxChip()
+    // every real pattern holds a note, so a number that was wrapped or masked into
+    // range instead of being ignored would be heard
+    for (let q = 0; q < 48; q++) if (q < 10 || q > 14) pattern(ram, q, 10, [[N('A-5'), 0, 15], null])
     apu.play(p, AUTO)
     apu.play(p, 2)
     apu.tick()
@@ -401,6 +404,42 @@ test('an sfx overrides the music on its channel; the music keeps its place and r
   assert.deepEqual(pick(32, full), { wave: 2, level: 255, freq: 131, pattern: 0, row: 0, instrument: 0, flags: 1 })
 })
 
+test('within a tick the music step runs before the sfx step', () => {
+  // Music: a note every 2 ticks (C-3 D-3 E-3 F-3 G-3 …). A 3-tick sfx is started
+  // before tick 4, the tick on which E-3 is due.
+  //  - tick 4: the sfx slot is already busy when the music step runs → E-3 is ignored
+  //    and the sfx note sounds.
+  //  - tick 6: F-3 is due. The sfx slot is still busy during the music step (it only
+  //    empties in the sfx step that follows), so F-3 is ignored too.
+  //  - tick 8: G-3 is the first music note to be heard again.
+  const { ram, apu } = makeChip()
+  instrument(ram, 0, { wave: 2, sustain: 15, release: 6 })
+  instrument(ram, 1, { wave: 4, sustain: 15, release: 3 })
+  pattern(ram, 0, 2, ['C-3', 'D-3', 'E-3', 'F-3', 'G-3', 'A-3', 'B-3', 'C-4'].map((n) => [N(n), 0, 15]))
+  pattern(ram, 5, 1, [[N('A-5'), 1, 15], null, null])
+  order(ram, 0, [0, null, null, null])
+  song(ram, 0, 0, 0, 0)
+  apu.music(0)
+  const seen = []
+  for (let t = 0; t <= 8; t++) {
+    if (t === 4) apu.play(5, 0)
+    apu.tick()
+    const s = status(ram, 0)
+    seen.push([s.freq, s.level, s.instrument, s.flags])
+  }
+  assert.deepEqual(seen, [
+    [131, 255, 0, 1],
+    [131, 255, 0, 1],
+    [147, 255, 0, 1],
+    [147, 255, 0, 1],
+    [880, 255, 1, 3], // tick 4: the sfx, not E-3
+    [880, 255, 1, 3],
+    [880, 255, 1, 1], // tick 6: the sfx ends (note-off, release 3); F-3 was ignored
+    [880, 170, 1, 1],
+    [196, 255, 0, 1], // tick 8: G-3
+  ])
+})
+
 test('the music timeline is the same with and without an sfx in the way', () => {
   // From the music's first note after the sfx (tick 16) on, everything matches a run
   // that never played an sfx.
@@ -564,6 +603,26 @@ test('stopping the music does not release a voice that an sfx is using', () => {
     expectStatus(ram, 1, { freq: 131, level: 255, pattern: NONE, flags: 1 })
     assert.equal(voice(apu, 1).released, true)
   }
+})
+
+test('silence() on a channel with no sfx still releases its voice (reading R6)', () => {
+  // "silence(channel) empties the sfx slot of the channel and sends its voice a
+  // note-off" — taken literally, that also releases a music note on the channel.
+  const { ram, apu } = musicChip() // C-3 on tick 0, G-3 on tick 16; release 6
+  apu.music(0)
+  ticks(apu, 3)
+  apu.silence(0)
+  const level = []
+  for (let t = 3; t <= 9; t++) {
+    apu.tick()
+    level.push(status(ram, 0).level)
+    expectStatus(ram, 0, { pattern: 0, sfx: false }, `tick ${t}`)
+  }
+  // release 6 from 255: 255, 212, 170, 127, 85, 42, inactive
+  assert.deepEqual(level, [255, 212, 170, 127, 85, 42, 0])
+  ticks(apu, 7) // ticks 10–16
+  expectStatus(ram, 0, { freq: 196, level: 255, row: 4, flags: 1 }, 'the music carries on with its next note')
+  assert.equal(ram[REG.MUSIC_SONG], 0)
 })
 
 test('after silence() the music returns at its next note, not before', () => {
