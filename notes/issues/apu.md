@@ -55,15 +55,24 @@ busy)".
 
 ## Synthesiser choices (§5 says sample values are not contractual)
 
-- Pulse waves are shifted to zero mean (12.5 %: +1.75 / −0.25 instead of +1 / −1; the
-  swing is still 2). With the spec's ±1 a narrow pulse carries a DC offset of up to 0.75,
-  and every note start and end thumps as the level ramp drags it in and out.
-- Pulse and saw edges are band-limited (polyBLEP); noise is averaged over each output
-  sample. About 8–14 dB less aliasing on high notes than the naive shapes.
+- Wave shapes and gain are exactly the spec's (pulses sit at +1 / −1, each voice is
+  `wave × level / 255 × 0.25`, voices add), so the mix cannot exceed ±1 and there is no
+  limiter; a final clamp only guards against rounding.
+- Pulse and saw edges are band-limited (polyBLEP, no overshoot); noise is averaged over
+  each output sample. About 8–14 dB less aliasing on high notes than the naive shapes.
 - Level ramps linearly from the previous call's value over at most one tick of samples;
   pitch glides the same way within a held note (sweep, vibrato) and jumps on a new note.
   A change of waveform crossfades. A voice that just became inactive fades over one
   buffer, so exact silence comes one `render` call after the mirror shows it inactive.
-- Because zero-mean pulses can peak above 1 when four loud voices line up, the mix is
-  linear to ±0.9 and bends smoothly to stay inside ±1 above that.
 - `reset()` cuts the output dead (no fade).
+
+### Worth a spec decision: narrow pulses carry DC
+
+The spec's 12.5 % and 25 % pulses average −0.75 and −0.5, so each such note shifts the
+whole signal by up to 0.19 while it sounds. The level ramp turns that into a 1/60 s
+slide rather than a step, which keeps it below anything I would call a thump, but it is
+still a low bump at every note start and end. Zero-mean pulses (12.5 %: +1.75 / −0.25,
+same swing) remove it completely; I built that first and took it out because it
+contradicts "+1 for the duty fraction of the cycle, −1 for the rest" and
+`tests/spec/audio/render.test.js` pins the plateaus to ±0.25. If the architect prefers
+the cleaner sound, the change is one line in `mixVoice` plus a limiter.

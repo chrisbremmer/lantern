@@ -27,8 +27,6 @@ const WAVE_NOISE = 5
 
 /** Each voice's share of the mix (03-audio.md §5). */
 const VOICE_GAIN = 0.25
-/** The mix is linear up to this magnitude and bends smoothly towards ±1 above it. */
-const CLIP_KNEE = 0.9
 const LFSR_SEED = 0x7fff
 /** Upper bound on noise clocks per output sample, so render() cost stays bounded. */
 const MAX_NOISE_STEPS = 32
@@ -451,10 +449,10 @@ export class Apu {
       o.gain = target
     }
 
+    // Four voices at 0.25 each cannot exceed ±1; this only guards against rounding.
     for (let i = 0; i < n; i++) {
-      const s = out[i]
-      if (s > CLIP_KNEE) out[i] = CLIP_KNEE + (1 - CLIP_KNEE) * Math.tanh((s - CLIP_KNEE) / (1 - CLIP_KNEE))
-      else if (s < -CLIP_KNEE) out[i] = -CLIP_KNEE - (1 - CLIP_KNEE) * Math.tanh((-s - CLIP_KNEE) / (1 - CLIP_KNEE))
+      if (out[i] > 1) out[i] = 1
+      else if (out[i] < -1) out[i] = -1
     }
   }
 }
@@ -527,11 +525,7 @@ function mixVoice(out, n, ramp, o, f0, f1, g0, g1, sampleRate) {
     return
   }
 
-  // Pulse waves are shifted to have no DC: high = 2(1 − duty), low = −2·duty. The swing
-  // is still 2, but a note fading in or out no longer drags the whole signal sideways.
   const duty = o.wave === WAVE_PULSE_12 ? 0.125 : o.wave === WAVE_PULSE_25 ? 0.25 : 0.5
-  const high = 2 * (1 - duty)
-  const low = -2 * duty
   const wave = o.wave
   let lastInc = o.inc // the step that brought the phase to where it is now
   for (let i = 0; i < count; i++) {
@@ -547,7 +541,7 @@ function mixVoice(out, n, ramp, o, f0, f1, g0, g1, sampleRate) {
     } else {
       let fall = phase - duty
       if (fall < 0) fall += 1
-      sample = (phase < duty ? high : low) + blep(phase, lastInc, inc) - blep(fall, lastInc, inc)
+      sample = (phase < duty ? 1 : -1) + blep(phase, lastInc, inc) - blep(fall, lastInc, inc)
     }
     out[i] += sample * gain
     phase += inc

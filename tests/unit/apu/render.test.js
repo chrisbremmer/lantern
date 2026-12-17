@@ -109,27 +109,26 @@ test('a voice contributes wave × level / 255 × 0.25', () => {
   assert.ok(Math.abs(rms(s) - 0.25 / Math.sqrt(3)) < 0.005, `saw rms ${rms(s)}`)
 })
 
-test('pulse waves have the right duty cycle and a swing of 2 × gain', () => {
+test('pulse waves are +1 for their duty fraction of the cycle and -1 for the rest', () => {
   for (const [wave, duty] of [[0, 0.125], [1, 0.25], [2, 0.5]]) {
     const { apu } = held(wave, NOTE.C3)
     run(apu, 2)
     const samples = run(apu, 60)
-    let highCount = 0
-    let hi = -Infinity
-    let lo = Infinity
-    const mid = (2 * (1 - duty) - 1) * 0.25 // halfway between the two plateaus
+    let high = 0
+    let low = 0
     for (const s of samples) {
-      if (s > mid) highCount++
-      hi = Math.max(hi, s)
-      lo = Math.min(lo, s)
+      if (Math.abs(s - 0.25) < 1e-6) high++
+      else if (Math.abs(s + 0.25) < 1e-6) low++
     }
-    assert.ok(Math.abs(highCount / samples.length - duty) < 0.005, `wave ${wave}: high for ${highCount / samples.length}`)
-    assert.ok(Math.abs(hi - lo - 0.5) < 1e-6, `wave ${wave}: swing ${hi - lo}`)
+    // every sample sits on a plateau except the two smoothed ones at each edge
+    assert.ok((high + low) / samples.length > 0.98, `wave ${wave}: ${high + low} of ${samples.length} on a plateau`)
+    assert.ok(Math.abs(high / (high + low) - duty) < 0.005, `wave ${wave}: high for ${high / (high + low)}`)
+    assert.ok(peak(samples) <= 0.25 + 1e-6, `wave ${wave}: edges do not overshoot`)
   }
 })
 
-test('no DC: every wave averages to zero, including while a note fades in', () => {
-  for (const wave of [0, 1, 2, 3, 4]) {
+test('square, triangle, saw and noise carry no DC', () => {
+  for (const wave of [2, 3, 4]) {
     const { apu } = held(wave)
     const attack = run(apu, 1)
     assert.ok(Math.abs(mean(attack)) < 0.01, `wave ${wave}: mean ${mean(attack)} during the fade-in`)
@@ -150,7 +149,27 @@ test('output stays within -1…1 with four loud voices in phase', () => {
     for (let ch = 0; ch < 4; ch++) apu.play(0, ch)
     const samples = run(apu, 30)
     assert.ok(samples.every((s) => Number.isFinite(s) && s >= -1 && s <= 1), `wave ${wave}`)
-    assert.ok(peak(samples) > 0.5, `wave ${wave} is loud: ${peak(samples)}`)
+    assert.ok(peak(samples) > 0.95, `wave ${wave} reaches full scale: ${peak(samples)}`)
+  }
+})
+
+test('voices mix by plain addition', () => {
+  const build = (channels) => {
+    const { apu, ram } = chip()
+    instrument(ram, 0, { wave: 0 })
+    instrument(ram, 1, { wave: 4, sustain: 9 })
+    instrument(ram, 2, { wave: 3 })
+    pattern(ram, 0, 255, [[NOTE.A4, 0, 15], null], 32)
+    pattern(ram, 1, 255, [[NOTE.C3, 1, 12], null], 32)
+    pattern(ram, 2, 255, [[NOTE.C5, 2, 15], null], 32)
+    for (const ch of channels) apu.play(ch, ch)
+    return run(apu, 12)
+  }
+  const all = build([0, 1, 2])
+  const parts = [build([0]), build([1]), build([2])]
+  for (let i = 0; i < all.length; i++) {
+    const sum = parts[0][i] + parts[1][i] + parts[2][i]
+    if (Math.abs(all[i] - sum) > 1e-6) assert.fail(`sample ${i}: ${all[i]} together, ${sum} added up`)
   }
 })
 
