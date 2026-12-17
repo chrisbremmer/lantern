@@ -180,7 +180,10 @@ function sectionBody(section, value) {
   if (!isPlainObject(value)) {
     throw new Error(`encodeRom: rom.${name} must be an object (or left out), found ${describe(value)}`)
   }
-  if (name === 'meta') checkMeta(value, 'encodeRom: rom.meta')
+  if (name === 'meta') {
+    const key = badMetaKey(value)
+    if (key !== null) throw new Error(`encodeRom: rom.meta.${key} must be a string, found ${describe(value[key])}`)
+  }
   let json
   try {
     json = JSON.stringify(value)
@@ -190,12 +193,12 @@ function sectionBody(section, value) {
   return new TextEncoder().encode(json)
 }
 
-function checkMeta(meta, where) {
+/** The first of title, author, desc that is present but not a string, or null. */
+function badMetaKey(meta) {
   for (const key of ['title', 'author', 'desc']) {
-    if (meta[key] !== undefined && typeof meta[key] !== 'string') {
-      throw new Error(`${where}.${key} must be a string, found ${describe(meta[key])}`)
-    }
+    if (meta[key] !== undefined && typeof meta[key] !== 'string') return key
   }
+  return null
 }
 
 // ---------------------------------------------------------------------------
@@ -311,11 +314,8 @@ export function decodeRom(bytes) {
 
   if (bodies.has('meta')) {
     const meta = readJson(bodies.get('meta'), 'meta', fail)
-    try {
-      checkMeta(meta, 'the "meta" section:')
-    } catch (e) {
-      fail(e.message)
-    }
+    const key = badMetaKey(meta)
+    if (key !== null) fail(`in the "meta" section, "${key}" must be a string, but it is ${describe(meta[key])}`)
     for (const key of Object.keys(meta)) {
       Object.defineProperty(rom.meta, key, { value: meta[key], writable: true, enumerable: true, configurable: true })
     }
