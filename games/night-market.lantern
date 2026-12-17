@@ -3,8 +3,8 @@ title: Night Market
 author: Lantern Launch Team
 desc: Swap paper lanterns into lines of three; they light up and float away, and chains multiply your sales. Five nights, sixty seconds each.
 genre: Puzzle
-poster: 400
-demo: 0:- 40:A 42:-
+poster: 676
+demo: 0:- 60:A 62:- 136:LEFT 138:- 140:LEFT 141:A 142:- 144:RIGHT 145:- 232:LEFT 233:DOWN 234:- 236:DOWN 237:A 238:- 240:RIGHT 241:- 313:RIGHT 314:- 316:RIGHT 318:- 320:RIGHT 321:UP 322:- 324:A 325:RIGHT 326:- 417:LEFT 418:- 420:DOWN 421:A 422:- 424:DOWN 425:- 548:LEFT 549:UP 550:- 552:A 553:DOWN 554:- 792:LEFT 793:A 794:- 796:RIGHT 797:- 901:RIGHT 902:- 904:UP 906:- 908:UP 910:- 912:UP 913:A 914:- 916:DOWN 917:- 984:LEFT 986:- 988:LEFT 990:- 992:LEFT 993:UP 994:- 996:UP 998:- 1000:UP 1001:A 1002:- 1004:RIGHT 1005:- 1116:LEFT 1118:- 1120:LEFT 1121:UP 1122:- 1124:A 1125:DOWN 1126:- 1236:RIGHT 1237:DOWN 1238:- 1240:A 1241:RIGHT 1242:- 1392:DOWN 1393:A 1394:- 1396:RIGHT 1397:- 1524:LEFT 1526:- 1528:LEFT 1529:A 1530:- 1532:DOWN 1533:- 1632:RIGHT 1633:UP 1634:- 1636:UP 1638:- 1640:UP 1642:- 1644:UP 1645:A 1646:- 1648:RIGHT 1649:- 1792:RIGHT 1793:DOWN 1794:- 1796:DOWN 1798:- 1800:DOWN 1802:- 1804:DOWN 1805:A 1806:- 1808:DOWN 1809:- 1984:RIGHT 1985:UP 1986:- 1988:A 1989:DOWN 1990:- 2117:UP 2118:- 2120:A 2121:RIGHT 2122:- 2216:LEFT 2217:DOWN 2218:- 2220:DOWN 2221:A 2222:- 2224:RIGHT 2225:-
 
 == code ==
 // NIGHT MARKET
@@ -42,6 +42,7 @@ const MAKE_SPARK = 1
 const MAKE_MOON = 2
 var core_col: int[8] = [0, 7, 5, 6, 15, 5, 4, 5]
 var body_col: int[8] = [0, 8, 6, 12, 14, 5, 3, 6]
+var rainbow: int[4] = [8, 6, 12, 14]
 var bounce: int[8] = [0, 0, 1, 1, 2, 2, 1, 0]   // lift after landing, by frames left
 
 // ------------------------------------------------------------------ states
@@ -67,7 +68,7 @@ const SLOT_BEST = 0
 const SLOT_NIGHT = 1
 const GRAV = 0.45
 const MAXV = 7.0
-var goals: int[6] = [0, 600, 900, 1300, 1700, 2200]
+var goals: int[6] = [0, 1500, 2500, 2800, 3500, 4200]
 
 // ------------------------------------------------------------------ sound
 // Music is song 0 on channels 0-2; every effect goes to channel 3.
@@ -952,9 +953,9 @@ fn add_float(x: int, y: int, k: int) {
   for i in 0..MAX_FLOAT {
     let f = &floats[i]
     if f.life <= 0 {
-      f.x = fix(x)
-      f.y = fix(y)
-      f.vy = -0.4 - rndf() * 0.4
+      f.x = fix(x + 4)
+      f.y = fix(y + 4)
+      f.vy = -0.8 - rndf() * 0.6
       f.k = k
       f.life = 120
       f.ph = rndf()
@@ -964,7 +965,7 @@ fn add_float(x: int, y: int, k: int) {
 }
 
 fn title_lantern() {
-  add_float(8 + rnd(SCREEN_W - 24), SCREEN_H + 4, 1 + rnd(6))
+  add_float(4 + rnd(SCREEN_W - 20), SCREEN_H + 4, 1 + rnd(6))
 }
 
 fn burst(x: int, y: int, c: int, n: int) {
@@ -993,7 +994,7 @@ fn add_pop(x: int, y: int, v: int) {
       p.x = fix(x)
       p.y = fix(y)
       p.v = v
-      p.life = 40
+      p.life = 32
       return
     }
   }
@@ -1014,7 +1015,7 @@ fn update_fx() {
     let f = &floats[i]
     if f.life > 0 {
       f.life -= 1
-      f.vy = max(f.vy - 0.05, -2.5)
+      f.vy = max(f.vy - 0.06, -2.5)
       f.y += f.vy
       f.ph += 0.02
       if f.y < -20 { f.life = 0 }
@@ -1034,7 +1035,7 @@ fn update_fx() {
     let p = &pops[i]
     if p.life > 0 {
       p.life -= 1
-      if p.life > 25 { p.y -= 0.6 }
+      if p.life > 16 { p.y -= 0.7 }
     }
   }
   for b in 0..MAX_BEAM {
@@ -1166,8 +1167,8 @@ fn draw_floats() {
     let f = &floats[i]
     if f.life > 0 {
       let x = f.x + sin(f.ph) * 3
-      sprite(32 + (f.k - 1) * 2, x, f.y, 0, 2, 2)
-      if (tick / 4 + i) % 2 == 0 { plot(x + 7, f.y + 16, 6) } else { plot(x + 8, f.y + 16, 7) }
+      sprite(80 + f.k - 1, x, f.y)
+      if (tick / 3 + i) % 2 == 0 { plot(x + 3, f.y + 7, 6) } else { plot(x + 4, f.y + 7, 7) }
     }
   }
 }
@@ -1189,6 +1190,8 @@ fn cell_y(i: int) -> int { return BY + (i / COLS) * CELL }
 // A lantern of kind k at (x, y), with its sparkler or festival marks.
 fn draw_lantern(k: int, sp: int, x: fix, y: fix) {
   if k == MOON {
+    disc(x + 8, y + 8, 8, 2)
+    ring(x + 8, y + 8, 8, rainbow[(tick / 5) % 4])
     sprite(12, x, y, 0, 2, 2)
     let a = fix(tick) / 50
     for n in 0..3 {
@@ -1197,13 +1200,19 @@ fn draw_lantern(k: int, sp: int, x: fix, y: fix) {
     }
     return
   }
+  if sp == SPARK {
+    disc(x + 8, y + 8, 8, 2)
+    let hc = 7
+    if (tick / 6) % 2 == 0 { hc = 6 }
+    ring(x + 8, y + 8, 8, hc)
+  }
   sprite((k - 1) * 2, x, y, 0, 2, 2)
   if sp == SPARK {
     let a = fix(tick) / 45
     let fl = 0
     if (tick / 3) % 2 == 0 { fl = 1 }
-    sprite(67, x + 5 + cos(a) * 6, y + 5 + sin(a) * 6, fl)
-    sprite(67, x + 5 - cos(a) * 6, y + 5 - sin(a) * 6, 1 - fl)
+    sprite(67, x + 5 + cos(a) * 5, y + 5 + sin(a) * 5, fl)
+    sprite(67, x + 5 - cos(a) * 5, y + 5 - sin(a) * 5, 1 - fl)
   }
 }
 
@@ -1211,11 +1220,10 @@ fn draw_awning() {
   for s in 0..12 {
     let c = 9
     if s % 2 == 1 { c = 4 }
-    fill(s * 16, 0, 16, 8, c)
-    disc(s * 16 + 7, 8, 7, c)
-    fill(s * 16, 0, 16, 2, 1)
+    fill(s * 16, 0, 16, 5, c)
+    disc(s * 16 + 7, 4, 5, c)
   }
-  line(0, 2, SCREEN_W - 1, 2, 10)
+  line(0, 0, SCREEN_W - 1, 0, 10)
 }
 
 fn draw_board() {
@@ -1339,7 +1347,7 @@ fn draw_pops() {
     let p = &pops[i]
     if p.life > 0 {
       let c = 6
-      if p.life < 10 { c = 7 }
+      if p.life < 8 { c = 7 }
       let x = int(p.x)
       let y = int(p.y)
       let w = 6 * (digits(p.v) + 1)
@@ -1379,7 +1387,7 @@ fn draw_hud() {
   if goal_hit { bc = 6 }
   if wbar > 0 { fill(HX + 1, 55, wbar, 5, bc) }
   if goal_hit { print("GOAL!", HX + 9, 63, 6) } else {
-    print("GOAL", HX, 63, 2)
+    print("OF", HX, 63, 3)
     print_right(goal, HR, 63, 4)
   }
   // time: a candle that burns down, and the seconds
@@ -1426,6 +1434,8 @@ fn draw_play() {
     let c = 6
     if (tick / 3) % 2 == 0 { c = 5 }
     let x = BX + 64 - 27
+    fill(x - 6, y - 4, 66, 15, 1)
+    rect(x - 6, y - 4, 66, 15, c)
     let e = print("CHAIN", x, y, 0)
     print_o("CHAIN", x, y, c)
     print_o("x", e + 6, y, c)
@@ -1479,7 +1489,7 @@ fn draw_tally() {
 
 // ================================================================== title and endings
 
-fn draw_garland(y0: int) {
+fn draw_garland(y0: int, unlit: bool) {
   // a string sagging across the top with small lanterns swinging on it
   let last = y0
   for x in 0..SCREEN_W + 1 step 8 {
@@ -1494,7 +1504,13 @@ fn draw_garland(y0: int) {
     let y = y0 + int(u * (1.0 - u) * 24)
     let sw = sin(fix(tick) / 120 + fix(n) / 5) * 1.5
     line(x, y, x + sw, y + 3, 2)
-    sprite(80 + n % 5, x - 4 + sw, y + 2)
+    if unlit {
+      for c in 3..16 { remap(c, 2) }
+      remap(5, 3)
+      remap(6, 3)
+    }
+    sprite(80 + n % 6, x - 4 + sw, y + 2)
+    remap()
   }
 }
 
@@ -1502,11 +1518,11 @@ fn draw_title() {
   clear(0)
   draw_stars(128)
   draw_floats()
-  draw_garland(1)
+  draw_garland(1, false)
   draw_big(W_NIGHT, 96, 26, 4, 5, 6, 7, 8, 9, true)
   draw_big(W_MARKET, 96, 60, 3, 5, 6, 7, 8, 9, true)
-  print_center("LINE UP 3 LANTERNS OF A COLOUR", 96, 92, 4)
-  print_center("A GRAB   D-PAD SWAP", 96, 101, 3)
+  print_center_o("LINE UP 3 LANTERNS OF A COLOUR", 96, 92, 4)
+  print_center_o("A GRAB   D-PAD SWAP", 96, 101, 3)
   if best > 0 {
     let e = print("BEST ", 46, 112, 3)
     e = print(best, e, 112, 6)
@@ -1532,6 +1548,7 @@ fn draw_end() {
     draw_stars(60)
   } else {
     draw_stars(128)
+    draw_garland(102, true)
   }
   draw_floats()
   if state == S_WIN {
@@ -1539,12 +1556,16 @@ fn draw_end() {
     print_center_o("FIVE NIGHTS, ALL SOLD!", 96, 48, 6)
   } else {
     draw_big(W_CLOSED, 96, 12, 4, 4, 3, 3, 2, 1, false)
-    let e = print("STALL CLOSED ON NIGHT ", 18, 48, 4)
+    let e = print("THE STALL CLOSED ON NIGHT ", 15, 48, 4)
     print(night, e, 48, 6)
   }
-  print("SCORE", 50, 62, 3)
+  print_o("SCORE", 50, 62, 3)
+  print_o("BEST", 50, 72, 3)
+  let w = 6 * digits(score)
+  fill(142 - w - 1, 61, w + 2, 9, 0)
   print_right(score, 142, 62, 5)
-  print("BEST", 50, 72, 3)
+  w = 6 * digits(best)
+  fill(142 - w - 1, 71, w + 2, 9, 0)
   print_right(best, 142, 72, 6)
   if new_best && (tick / 10) % 2 == 0 { print_center_o("NEW BEST!", 96, 84, 6) }
   if state_t > 60 && (tick / 24) % 2 == 0 { print_center_o("PRESS A", 96, 100, 5) }
@@ -1627,16 +1648,16 @@ fn draw_end() {
 .......11.......
 ......1aa1......
 .....1baaa1.....
-.....144441.....
-....15555541....
-....15555541....
-...1555555541...
-...1555555541...
-..155555555541..
-..155555555541..
-.14555555555541.
-.14455555555441.
-.14444444444441.
+.....133331.....
+....14544431....
+....13333331....
+...1445555431...
+...1455555531...
+..133444444331..
+..144455554431..
+.13444455444431.
+.13333333333331.
+.13333333333331.
 .1bbbbbaaaaaaa1.
 ..111114411111..
 .......11.......
@@ -1753,18 +1774,18 @@ fn draw_end() {
 .......11.......
 ......1aa1......
 .....1baaa1.....
-.....155551.....
-....15555551....
-....15555551....
-...1555555551...
-...1555555551...
-..155555555551..
-..155555555551..
-.15555555555551.
-.15555555555551.
-.15555555555551.
+.....144441.....
+....15555541....
+....15555541....
+...1555555541...
+...1555555541...
+..155555555541..
+..155555555541..
+.14555555555541.
+.14455555555441.
+.14444444444441.
 .1bbbbbaaaaaaa1.
-..111115511111..
+..111114411111..
 .......11.......
 ; 6 lit: floating away
 # 42 2x2
@@ -1878,6 +1899,16 @@ fn draw_end() {
 # 84
 ..1aa1..
 .1baaa1.
+14554331
+14554431
+14444431
+.1baaa1.
+..1431..
+...11...
+; mini lantern 5 for garlands
+# 85
+..1aa1..
+.1baaa1.
 13443221
 13443321
 13333321
@@ -1984,8 +2015,8 @@ B-4 0 c
 D-5 0 b
 G-5 0 c
 ...
-F#5 0 b
-E-5 0 b
+A-5 0 b
+G-5 0 b
 D-5 0 c
 ...
 E-5 0 c
