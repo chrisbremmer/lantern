@@ -255,6 +255,18 @@ describe('select, move, copy, paste', () => {
     assert.equal(editor.tool, 'select')
   })
 
+  test('paste goes to the cell given; with none, to the selection', () => {
+    const { editor } = withBlock()
+    editor.select({ x: 0, y: 0, w: 2, h: 2 })
+    editor.copy()
+    editor.select({ x: 30, y: 30, w: 1, h: 1 })
+    assert.deepEqual(editor.paste(10, 4), { x: 10, y: 4, w: 2, h: 2 }, 'a given cell wins over a selection')
+    editor.select({ x: 40, y: 20, w: 1, h: 1 })
+    assert.deepEqual(editor.paste(), { x: 40, y: 20, w: 2, h: 2 })
+    editor.select(null)
+    assert.deepEqual(editor.paste(), { x: 0, y: 0, w: 2, h: 2 })
+  })
+
   test('paste near the edge is kept on the map', () => {
     const { editor } = withBlock()
     editor.select({ x: 0, y: 0, w: 2, h: 2 })

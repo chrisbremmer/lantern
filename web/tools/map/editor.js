@@ -378,15 +378,18 @@ export function createEditor({ getMap, commit, onChange = () => {} }) {
 
     /**
      * Put the clipboard on the map (one undo step) and select it, with the select
-     * tool in hand so it can be dragged into place. It goes where the selection is,
-     * or else with its top-left cell at (x, y); either way it is kept on the map.
+     * tool in hand so it can be dragged into place. Its top-left cell goes at (x, y)
+     * when given, else where the selection is, else at (0, 0); either way it is kept
+     * on the map.
      * @param {number} [x]
      * @param {number} [y]
      * @returns {Rect | null} where it went, or null when there is nothing to paste
      */
-    paste(x = 0, y = 0) {
+    paste(x, y) {
       if (!clipboard || gesture) return null
-      const at = selection ? clampPosition(selection.x, selection.y, clipboard.w, clipboard.h) : clampPosition(x, y, clipboard.w, clipboard.h)
+      const given = Number.isInteger(x) && Number.isInteger(y)
+      const want = given ? { x, y } : selection ? { x: selection.x, y: selection.y } : { x: 0, y: 0 }
+      const at = clampPosition(want.x, want.y, clipboard.w, clipboard.h)
       stamp(startDraft(), at.x, at.y, clipboard)
       finish(LABELS.paste)
       if (tool !== 'select') {

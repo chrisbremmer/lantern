@@ -135,14 +135,19 @@ export function zoomAt(view, zoom, vx = view.width / 2, vy = view.height / 2) {
  * @param {number} ty
  * @param {number} [w]
  * @param {number} [h]
+ * @param {{ inside?: boolean }} [o]  inside: on an axis where the map is larger than the
+ *   viewport, stop at the map's edge instead of showing the margin past it
  */
-export function centerOn(view, tx, ty, w = 1, h = 1) {
+export function centerOn(view, tx, ty, w = 1, h = 1, { inside = false } = {}) {
   const size = TILE * view.scale
-  return clampView({
-    ...view,
-    x: Math.round((tx + w / 2) * size - view.width / 2),
-    y: Math.round((ty + h / 2) * size - view.height / 2),
-  })
+  let x = Math.round((tx + w / 2) * size - view.width / 2)
+  let y = Math.round((ty + h / 2) * size - view.height / 2)
+  if (inside) {
+    const whole = mapSize(view)
+    if (whole.width > view.width) x = Math.max(0, Math.min(whole.width - view.width, x))
+    if (whole.height > view.height) y = Math.max(0, Math.min(whole.height - view.height, y))
+  }
+  return clampView({ ...view, x, y })
 }
 
 /**

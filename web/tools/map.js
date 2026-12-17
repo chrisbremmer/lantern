@@ -13,10 +13,12 @@ import { MAP_W, MAP_H, SCREEN_TILES_W, SCREEN_TILES_H, singleBrush, brushFromShe
 import { createView, resizeView, withUnit, panBy, zoomAt, stepZoom, centerOn, scrollIntoView, tileAt, fitZoom, visibleTiles, ZOOM_LEVELS, TILE } from './map/view.js'
 import { sheetToRgba, spriteColors, minimapRgba, parseColor } from './map/pixels.js'
 import { drawMapView, drawSheet, drawBrush, drawMinimap } from './map/render.js'
-import { describeCell, describeRect, describeBrush } from './map/status.js'
+import { describeCell, describeRect, describeBrush, hex2 } from './map/status.js'
 import { PREFS_KEY, sanitizePrefs, prefsFrom } from './map/prefs.js'
 
 const SAVE_DELAY_MS = 400
+/** The side column's narrowest width: the sprite picker at one CSS pixel per sheet pixel, plus padding. */
+const SIDE_MIN = 184
 
 /**
  * @param {HTMLElement} el
@@ -48,7 +50,7 @@ export function mount(el, ctx) {
   const cursor = { x: 0, y: 0, shown: false }
   let spaceHeld = false
   let overView = false
-  /** @type {{ id: number, x: number, y: number } | null} */
+  /** @type {{ id: number, x: number, y: number, view: any } | null} */
   let pan = null
   /** @type {number | null} */
   let painting = null
@@ -125,7 +127,7 @@ export function mount(el, ctx) {
   const zoomOutBtn = ui.iconButton({ icon: 'zoom-out', label: 'Zoom out', shortcut: '-', size: 'sm', onClick: () => setZoom(stepZoom(view.zoom, -1)) })
   const zoomInBtn = ui.iconButton({ icon: 'zoom-in', label: 'Zoom in', shortcut: '=', size: 'sm', onClick: () => setZoom(stepZoom(view.zoom, 1)) })
   const zoomText = h('span.map-zoom.lt-mono', { 'aria-live': 'polite' })
-  const fitBtn = ui.iconButton({ icon: 'map', label: 'Show the whole map', shortcut: '0', size: 'sm', onClick: () => fitAll() })
+  const fitBtn = ui.iconButton({ icon: 'map', label: 'Zoom out to fit the map', shortcut: '0', size: 'sm', onClick: () => fitAll() })
   const gridToggle = ui.toggle({ label: 'Grid', checked: overlays.grid, onChange: (on) => setOverlay('grid', on) })
   const screensToggle = ui.toggle({ label: 'Screens', checked: overlays.screens, onChange: (on) => setOverlay('screens', on) })
   const flagSelect = ui.select({
@@ -200,7 +202,7 @@ export function mount(el, ctx) {
   const miniPanel = ui.panel({ title: 'Minimap', icon: 'map', body: h('div.map-mini-host', null, miniCanvas), class: 'map-panel' })
 
   const side = h('div.map-side.lt-scroll', null, sheetPanel.el, miniPanel.el)
-  const body = ui.split({ first: viewPane, second: side, fixed: 'second', size: 300, min: 208, max: 440, storageKey: 'lantern.split.map.side', label: 'Resize the map and the side panels' })
+  const body = ui.split({ first: viewPane, second: side, fixed: 'second', size: 300, min: SIDE_MIN, max: 440, storageKey: 'lantern.split.map.side', label: 'Resize the map and the side panels' })
 
   const statusCell = h('span.map-status__cell.lt-mono')
   const statusSel = h('span.map-status__sel.lt-mono')
@@ -231,6 +233,11 @@ export function mount(el, ctx) {
       minimapRgba(editor.map, colors, palette[0], miniRgba)
       miniImage.ctx.putImageData(new ImageData(miniRgba, MAP_W, MAP_H), 0, 0)
       emptyHint.hidden = usedBounds(workspace.cart.map) !== null
+      if (!emptyHint.hidden) {
+        emptyHint.textContent = workspace.cart.sprites.some((b) => b !== 0)
+          ? 'This map is empty. Pick a sprite on the right, then paint here with the stamp.'
+          : 'This cart has no sprites yet. Draw some in the Sprites tab, then paint them here.'
+      }
       need.mini = true
     }
     if (need.view) {
@@ -264,8 +271,10 @@ export function mount(el, ctx) {
     if (mapCanvas.width === 0) return
     const g = editor.gesture
     let ghost = null
-    if (!g && hover?.inside && !pan && !spaceHeld) {
-      const rect = editor.brushRectAt(hover.x, hover.y)
+    const keyboard = cursor.shown && !hover && document.activeElement === mapCanvas
+    const aim = hover?.inside ? hover : keyboard ? cursor : null
+    if (!g && aim && !pan && !spaceHeld) {
+      const rect = editor.brushRectAt(aim.x, aim.y)
       if (rect) ghost = { rect, brush: editor.tool === 'fill' ? { w: 1, h: 1, tiles: editor.brush.tiles.subarray(0, 1) } : editor.brush }
     } else if (g?.kind === 'stamp' && hover?.inside) {
       const rect = editor.brushRectAt(hover.x, hover.y)
@@ -283,7 +292,7 @@ export function mount(el, ctx) {
       selection: g?.kind === 'pick' ? null : editor.selection,
       dragRect: g && (g.kind === 'rect' || g.kind === 'pick') ? g.rect : null,
       ghost,
-      cursor: cursor.shown && document.activeElement === mapCanvas ? cursor : null,
+      cursor: keyboard && !ghost ? cursor : null,
     })
     // Where the map is, for anyone who needs to point at a cell (the run-scripts do).
     const cssPer = mapCanvas.clientWidth / mapCanvas.width || 1
@@ -301,9 +310,12 @@ export function mount(el, ctx) {
     if (sheetCanvas.width === 0) return
     const block = sheetBlockOf(editor.brush)
     drawSheet(sheetCtx, { sheet: sheetSolid.canvas, scale: sheetScale, unit: unitOf(), paints, block, hover: sheetHover })
-    const shown = sheetHover ? sheetHover.row * 16 + sheetHover.col : editor.brush.tiles[0]
-    const flags = workspace.cart.flags[shown]
-    sheetReadout.textContent = `${sheetHover ? 'Sprite' : 'Brush starts at'} ${shown} · flags ${flags.toString(16).toUpperCase().padStart(2, '0')}`
+    if (sheetHover) {
+      const n = sheetHover.row * 16 + sheetHover.col
+      sheetReadout.textContent = `Sprite ${n} · flags ${hex2(workspace.cart.flags[n])}${n === 0 ? ' · the empty tile' : ''}`
+    } else {
+      sheetReadout.textContent = 'Click a sprite to paint with it; drag for a block'
+    }
   }
 
   function drawBrushPanel() {
@@ -361,6 +373,13 @@ export function mount(el, ctx) {
 
   function measure() {
     dpr = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1
+    // In a narrow tool area the side column gives way to the map (at most 42 % of the
+    // width) without forgetting the size the user chose; see the report on split().
+    const total = root.clientWidth
+    if (total > 0) {
+      const sidePx = Math.max(SIDE_MIN, Math.min(body.size, Math.round(total * 0.42)))
+      if (body.el.style.getPropertyValue('--split-size') !== `${sidePx}px`) body.el.style.setProperty('--split-size', `${sidePx}px`)
+    }
     const w = viewPane.clientWidth
     const hgt = viewPane.clientHeight
     if (w > 0 && hgt > 0) {
@@ -400,6 +419,26 @@ export function mount(el, ctx) {
   observer.observe(side)
   cleanups.push(() => observer.disconnect())
 
+  // A move to a display of another density changes no CSS size, so the observer
+  // stays quiet: watch the resolution itself, re-armed for each new density.
+  let densityQuery = null
+  const onDensity = () => {
+    measure()
+    watchDensity()
+  }
+  function watchDensity() {
+    densityQuery?.removeEventListener('change', onDensity)
+    densityQuery = window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`) ?? null
+    densityQuery?.addEventListener('change', onDensity)
+  }
+  watchDensity()
+  cleanups.push(() => densityQuery?.removeEventListener('change', onDensity))
+  // Not every browser reports that query's change (headless Chrome's emulation does
+  // not), so a window resize with a new density counts too.
+  listen(window, 'resize', () => {
+    if ((window.devicePixelRatio || 1) !== dpr) onDensity()
+  })
+
   // ── View changes ──────────────────────────────────────────────────────────────
   function setView(next) {
     if (next === view) return
@@ -412,9 +451,10 @@ export function mount(el, ctx) {
     setView(zoomAt(view, level, vx, vy))
   }
 
+  /** As much of the map as fits: all of it, centred, when it can; else from the top-left corner. */
   function fitAll() {
-    const level = fitZoom(view)
-    setView(centerOn(zoomAt(view, level), 0, 0, MAP_W, MAP_H))
+    const zoomed = zoomAt(view, fitZoom(view))
+    setView(createView({ width: zoomed.width, height: zoomed.height, zoom: zoomed.zoom, unit: zoomed.unit, x: 0, y: 0 }))
   }
 
   function setOverlay(name, value) {
@@ -440,7 +480,7 @@ export function mount(el, ctx) {
     cursor.shown = false
     if (event.button === 1 || (event.button === 0 && spaceHeld)) {
       event.preventDefault()
-      pan = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      pan = { id: event.pointerId, x: event.clientX, y: event.clientY, view }
       mapCanvas.setPointerCapture(event.pointerId)
       schedule('view', 'chrome')
       return
@@ -460,12 +500,9 @@ export function mount(el, ctx) {
 
   listen(mapCanvas, 'pointermove', (event) => {
     if (pan && event.pointerId === pan.id) {
+      // From where the drag began, so fractional pointer steps do not add up to drift.
       const ratio = mapCanvas.width / (mapCanvas.getBoundingClientRect().width || 1)
-      const dx = event.clientX - pan.x
-      const dy = event.clientY - pan.y
-      pan.x = event.clientX
-      pan.y = event.clientY
-      setView(panBy(view, -dx * ratio, -dy * ratio))
+      setView(panBy(pan.view, -(event.clientX - pan.x) * ratio, -(event.clientY - pan.y) * ratio))
       return
     }
     const cell = cellOf(event)
@@ -645,15 +682,17 @@ export function mount(el, ctx) {
       ui.toast('Nothing to paste yet: copy a selection first.')
       return
     }
-    let x = 0
-    let y = 0
-    if (hover?.inside) ({ x, y } = hover)
-    else if (cursor.shown) ({ x, y } = cursor)
+    // Where it goes: the cell under the pointer, else where the selection is, else
+    // the keyboard cursor, else the top-left of what is in view.
+    let where
+    if (hover?.inside) where = hover
+    else if (editor.selection) where = editor.selection
+    else if (cursor.shown && document.activeElement === mapCanvas) where = cursor
     else {
       const cells = visibleTiles(view)
-      ;({ x, y } = clampPosition(cells.x0, cells.y0, editor.clipboard.w, editor.clipboard.h))
+      where = clampPosition(cells.x0, cells.y0, editor.clipboard.w, editor.clipboard.h)
     }
-    const at = editor.paste(x, y)
+    const at = editor.paste(where.x, where.y)
     if (at) setView(scrollIntoView(view, at.x, at.y, at.w, at.h))
   }
 
@@ -726,7 +765,7 @@ export function mount(el, ctx) {
     const rect = miniCanvas.getBoundingClientRect()
     const x = ((event.clientX - rect.left) / (rect.width || 1)) * MAP_W
     const y = ((event.clientY - rect.top) / (rect.height || 1)) * MAP_H
-    setView(centerOn(view, x - 0.5, y - 0.5))
+    setView(centerOn(view, x - 0.5, y - 0.5, 1, 1, { inside: true }))
   }
   listen(miniCanvas, 'pointerdown', (event) => {
     if (event.button !== 0) return
@@ -756,7 +795,7 @@ export function mount(el, ctx) {
       if (!committing) editor.mapChangedOutside()
       schedule('view', 'minimap', 'status')
     } else if (section === 'sprites') {
-      schedule('pictures', 'status')
+      schedule('pictures', 'minimap', 'status')
     } else if (section === 'flags') {
       schedule('view', 'sheet', 'status')
     }

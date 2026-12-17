@@ -125,6 +125,17 @@ describe('positions', () => {
     assert.deepEqual([middle.x, middle.y], [64, 32])
   })
 
+  test('centerOn with inside stops at the map edge', () => {
+    const v = view()
+    assert.equal(centerOn(v, 0, 0).x < 0, true, 'without: the margin shows')
+    const c = centerOn(v, 0, 0, 1, 1, { inside: true })
+    assert.deepEqual([c.x, c.y], [0, 0])
+    const end = centerOn(v, 127, 63, 1, 1, { inside: true })
+    assert.deepEqual([end.x, end.y], [2048 - 800, 1024 - 600])
+    const small = createView({ width: 4000, height: 4000, zoom: 1 })
+    assert.equal(centerOn(small, 0, 0, 1, 1, { inside: true }).x, small.x, 'a map smaller than the view stays centred')
+  })
+
   test('scrollIntoView moves as little as needed', () => {
     const v = view()
     const same = scrollIntoView(v, 1, 1)
