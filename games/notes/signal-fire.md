@@ -133,8 +133,9 @@ B closes it, B turns on fast-forward, START pauses):
 
 Shots / `--text`: 155 (build menu, torch chosen), 385 (beacon chosen, red 30, range ring),
 405 (deny: the kindling counter blinks red), 620 (PAUSED; the strip says THIS WAVE).
-Between 210 and 440 the plots' embers glow and an arrow bobs beside each torch (affordable
-raises); the B button blinks beside ">>" until 470.
+At 210 and 300 (menu closed, between waves) the plots' embers glow on alternate 16-frame
+beats and an arrow bobs beside each torch (raise affordable); from the first fire the B
+button blinks beside ">>" whenever the menu is closed, until B turns fast-forward on at 470.
 
 **Raise, then put out with two presses** (torch on plot 2, open it again: UP raise is
 chosen; DOWN chooses put out; the first A arms it, the second puts it out):
