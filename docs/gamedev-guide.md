@@ -50,6 +50,13 @@ lantern verify games/glow-worm.lantern         # the library bar, as tests/games
 Look at every PNG you write with your image-reading tool. A screenshot you have not
 looked at tells you nothing.
 
+Two things that catch people out:
+
+- Screenshots are written **3 times enlarged** by default. Add `--scale 1` when you
+  want one image pixel per screen pixel, for example to read coordinates off a crop.
+- Quote anything with brackets for the shell: in zsh, `--watch best[0]` is a glob
+  pattern and fails before `lantern` sees it. Write `--watch 'best[0],player.x'`.
+
 The examples in `examples/` are small, complete and commented. Run any of them with
 `--demo`, read the code, and copy what you need:
 
@@ -277,9 +284,15 @@ compare ids, not names.
 
 Reserved everywhere: `const var struct fn let if else while loop for in step break
 continue return true false nil int fix bool byte str ref`. `step` is the one that
-bites (`let step = 2` is an error); call it `stride` or `gap`. Functions and values
-live in separate namespaces, so `let tile = tile(x, y)` is fine, but a function may
-not reuse a built-in's name (`fn print_score` is fine, `fn print` is not).
+bites (`let step = 2` is an error, and so is a struct field called `step`); call it
+`stride` or `gap`. Functions and values live in separate namespaces, so
+`let tile = tile(x, y)` is fine, but a function may not reuse a built-in's name
+(`fn print_score` is fine; `fn print`, `fn load`, `fn save`, `fn tile` and `fn music`
+are `E_REDEFINED`). Every built-in is listed in `docs/spec/05-syscalls.md`.
+
+```wick fails E_REDEFINED
+fn load() -> int { return 1 }
+```
 
 Functions, globals and structs can be used before they are declared, inside function
 bodies. At top level (constant values, array sizes) a constant must be declared first.
@@ -288,7 +301,50 @@ bodies. At top level (constant values, array sizes) a constant must be declared 
 
 `for i in a..b` runs `a … b−1`. `for i in 0..10 step 2`; `for i in 9..-1 step -1`
 counts down to 0. `loop { … break }` and `while cond { … }` also exist. Range bounds
-are evaluated once.
+are evaluated once. A `step` must be a constant (a literal or a `const`); for a stride
+known only at run time, write a `while` loop:
+
+```wick fails E_CONST
+fn dither(gap: int) {
+  for x in 0..192 step gap * 2 { plot(x, 0, 1) }
+}
+```
+
+```wick
+fn dither(gap: int) {
+  let x = 0
+  while x < 192 {
+    plot(x, 0, 1)
+    x += gap * 2
+  }
+}
+```
+
+### The address of a global array
+
+`memcpy`, `memset`, `peek` and `poke` take addresses, and Wick has no way to write
+"the address of this array" (`&` makes a `ref` to a struct, nothing else). What the
+language does promise (`docs/spec/04-wick.md` §3) is the layout: globals are placed in
+declaration order from `0x8000`, packed. So declare the arrays you copy around
+**first**, name their addresses as constants, and check once at power-on that they
+are where you think:
+
+```wick
+var map_backup: byte[8192]          // must stay the first global
+var marks: byte[256]                // the second: 0x8000 + 8192
+const MAP_BACKUP = 0x8000
+const MARKS = MAP_BACKUP + 8192
+
+fn init() {
+  marks[5] = 77
+  if peek(MARKS + 5) != 77 { trace("layout changed: MARKS is wrong") }
+  memcpy(MAP_BACKUP, 0x5000, 8192)  // keep a copy of the whole tile map
+}
+```
+
+`lantern disasm cart.lantern` ends with a table of every global's address, size and
+type (`; globals`), so you can check the constants there too. Adding a global above
+these arrays moves them; that is what the power-on check is for.
 
 ### Warnings
 
@@ -358,11 +414,19 @@ once a frame, `print` of long text every frame, nested loops over every map cell
   self and total cycles), a table of built-in calls (how often and what they cost),
   and the busiest source lines with their text. Start with the busiest function and
   line.
-- `lantern verify` notes when the busiest tick uses more than 80% of the budget.
+- `lantern verify` notes when the busiest tick uses more than 80% of the budget. When
+  that tick is 0, it is `init` (and the note says so): a long `init` costs a few lag
+  ticks at power-on, which the 99% bar allows.
 
 When one frame is legitimately expensive (generating a level), spread the work over
 several frames with a state that does a slice per frame, or do it in `init`
 (a long `init` only delays the first frame).
+
+A program cannot read its own cycle count: the CPU's counter is not in memory. So
+work that is spread over frames (a search, a generator) cannot stop "when 40% of the
+frame is used". Count work units instead (nodes visited, cells scanned), pick the
+number per frame, and calibrate it with `lantern profile` on the busiest case, leaving
+room for `update` and `draw`.
 
 ## 5. Techniques
 
@@ -724,7 +788,13 @@ the pattern's last tick, and with `release=0` the last row is cut short.
   (triangle, octaves 2–3), drums (noise). The fourth channel is for effects.
 - Pick a key and a chord per half-row (Am F C G is a safe loop). Melody notes on chord
   tones sound settled; others are passing notes. Two notes a semitone apart at once
-  sound harsh: `lantern sound` warns about them.
+  sound harsh, and so do two a **major seventh** apart (a semitone short of an octave)
+  on these bright waves: `lantern sound` warns about both. A song built on maj7 chords
+  is flagged on every chord; voice the seventh elsewhere (an octave up or down still
+  clashes; leave it out, or put it in the melody between chord changes).
+- `lantern sound` also warns about notes of volume 0, which make no sound. A pattern
+  that is all volume 0 on purpose (a chart that code reads, not music) gets one line
+  saying so; nothing needs changing.
 - Speed 6–10 ticks a row gives 6–10 rows a second; 16 rows at speed 8 is about 2 s.
   Four order rows of 16 rows each is a loop of about 8 s: long enough not to grate.
 - Give the bass short decays so repeated notes stay distinct; give the lead a sustain
@@ -741,6 +811,21 @@ fn channel_level(ch: int) -> int { return peek(STATUS + ch * 8 + 1) }   // 0-255
 fn channel_row(ch: int) -> int { return peek(STATUS + ch * 8 + 5) }
 fn on_beat() -> bool { return channel_row(0) % 4 == 0 }
 ```
+
+**Timing, to the tick**, for code that syncs to the music (a rhythm game): each tick
+runs `update` and `draw` first and the sound chip after them, so what your code reads
+is the chip's state at the end of the previous tick. The song moves to its next order
+row at the end of the old row's last tick (`docs/spec/03-audio.md` §3), *before* the
+new row's notes are played. So on the tick where `update` first sees a new
+`MUSIC_ROW` (`0x7181`), and a channel's pattern byte (`+4`) shows the new pattern with
+row 0, that row's first notes have **not** sounded yet: they are applied in the chip's
+step at the end of this same tick, and their level shows from the next `update`.
+Treat "first saw order row k" as "row k starts on this tick". Byte `+5` is the row
+whose notes were last applied, so it changes one tick after they were.
+
+`MUSIC_ROW` is the order row (which line of the `order` section), not the row inside a
+pattern; within a pattern, count ticks from the order row's start (`speed` ticks per
+row).
 
 ### 5.7 Palette tricks: fades, flashes, day and night — `examples/palette.lantern`
 
@@ -911,7 +996,13 @@ fn draw() { clear(1); sprite(1, 92, 60) }
 ..6666..
 ```
 
-In every section but `code`, lines starting with `;` are comments: use them.
+In every section but `code`, lines starting with `;` are comments: use them. A
+comment is a **whole line**: `0101 ; wall` or `1: 01 ; solid` is an error (the check
+says so). Put the comment on the line above, as the level layouts in the examples do.
+The header has no comments at all.
+
+The `demo:` value is one line, as long as it needs to be: a bot-recorded demo of a
+few thousand ticks is several kilobytes, and every tool accepts it.
 
 ### 6.1 Sprites
 
@@ -1011,6 +1102,12 @@ C-3 2 a
 Notes are `C-4`, `F#3`, … (A-4 is 440 Hz). The three patterns of the order row last
 4 × 8 = 32 ticks each, as they should. Comment the song's chords above the patterns.
 
+Numbers are written differently in different places: instruments are numbered in
+**decimal** in their own section (`12: wave=3 …`) but in a pattern row the instrument
+is **one hex digit**, like the volume: instrument 12 is `c` (`C-4 c f`), and `C-4 12 f`
+is an error. Order rows name patterns in decimal, conventionally two digits
+(`00 01 12 --`).
+
 ## 7. Judging art and sound without eyes or ears
 
 You cannot see a monitor or hear a speaker, but you can read pictures and numbers.
@@ -1018,17 +1115,25 @@ You cannot see a monitor or hear a speaker, but you can read pictures and number
 - **Screenshots** (`--shot`): look at each one. Is the player obvious within a second?
   Does anything important share a colour with what is behind it? Is text aligned on a
   grid? Is anything cut off at the edges?
-- **Filmstrips** (`--strip FROM:TO:STEP`): motion over time on one image. Use STEP 1–2
-  to check an animation or a hit (freeze frame, shake, flash), STEP 30–60 to see a
-  whole level's progress. Frames that presented nothing new are labelled; a run of
-  them is lag.
+- **Filmstrips** (`--strip FROM:TO:STEP`, with colons): motion over time on one
+  image, written as `DIR/strip-FROM-TO.png` with the FROM and TO you asked for. Use
+  STEP 1–2 to check an animation or a hit (freeze frame, shake, flash), STEP 30–60 to
+  see a whole level's progress. Frames that presented nothing new are labelled; a run
+  of them is lag.
 - **Text on screen** (`--text TICK`): every string the font drew, with position and
   colour, e.g. `@(60,40) c6: GAME OVER`. Quick checks of scores, menus and alignment
-  (two lines with the same x are left-aligned).
+  (two lines with the same x are left-aligned). It reads pixels, not your `print`
+  calls, so it has two limits. A character is missed when something else of the
+  text's colour lies inside its 6 × 8 cell (an outline or sprite behind the text);
+  a letter touched only from the left still reads inside a line of text. And a shape
+  can look like punctuation: `'''` in a title made of blocks is the gaps between
+  them. When the text output and a screenshot disagree, the screenshot is right.
 - **Screen dumps** (`--dump TICK`): the screen as hex digits, the most common colour
   as `.`. Good for checking exact pixel positions and overlaps.
 - **The sprite sheet** (`lantern sheet`): every sprite enlarged with its number, the
   map drawn with them, the palette. Check silhouettes, outlines, consistent light.
+  The sheet uses the **default** palette: a cart that changes colours with `palette()`
+  at run time looks different in the game, so check those sprites in screenshots.
 - **Watching state** (`--watch player.x,enemies[3].hp --watch-every 30`): numbers
   over time, to check that something moves, a timer runs, a score adds up.
 - **Sound** (`lantern sound`): every instrument's envelope as numbers and a graph of
@@ -1079,6 +1184,23 @@ console.log(script)
 
 Tick 0 is seen before `init` has run, so globals read their power-on values there.
 
+`read()` returns each type as JavaScript does best: `int` and `byte` as numbers, `fix`
+as its value (`1.5`, not the raw bits), `bool` as `true`/`false` (not 1/0: test
+`!read('fast')`, never `read('fast') === 0`), a `str` as its text, a `ref` as an
+address, a struct as an object of its fields, an array as an array of its first 64
+elements (read a later one by index: `read('grid[700]')`).
+
+A recorded script replays the same game only while the game makes the same decisions
+from the same input. Changes to drawing keep old scripts and the demo valid; a change
+to `update` logic, timing or how often `rnd()` is called makes them play a different
+game. Re-record the demo and the scripts in your notes after such changes, and run
+`lantern verify` again.
+
+**Save memory in scripts**: `lantern run --save FILE` reads the save slots from FILE
+and writes them back **when the run ends**. A script that needs a particular starting
+save (challenges unlocked, a best score) should copy a prepared file to FILE before
+each run, or the previous run's saves carry over.
+
 **`lantern verify`** checks a cart against the brief: clean build, full header, a
 3,600-tick demo run with no fault and frames on 99% of ticks, a poster frame that is
 not blank, and two identical runs. `tests/games/library.test.js` runs the same checks
@@ -1104,10 +1226,12 @@ beside the source when you need to know what a line costs.
 | `new <name>` | a starter cart |
 
 `run` options: `--ticks N`, `--keys "SCRIPT"`, `--input FILE`, `--demo` (the cart's
-`demo:` header), `--seed N`, `--shot A,B`, `--shot-every N`, `--out DIR`, `--scale N`,
-`--strip FROM:TO:STEP`, `--strip-scale N`, `--text A,B`, `--dump A,B`,
-`--watch a,b.c,d[2]`, `--watch-every N`, `--wav FILE`, `--save FILE` (keeps save slots
-between runs), `--trace-ticks`, `--quiet`. `lantern help <command>` has the details.
+`demo:` header), `--seed N`, `--shot A,B`, `--shot-every N`, `--out DIR`, `--scale N`
+(screenshots are 3× by default), `--strip FROM:TO:STEP` (colons, unlike the comma
+lists of `--shot`), `--strip-scale N`, `--text A,B`, `--dump A,B`,
+`--watch 'a,b.c,d[2]'` (quoted for the shell), `--watch-every N`, `--wav FILE`,
+`--save FILE` (save slots read before the run and written back after it),
+`--trace-ticks`, `--quiet`. `lantern help <command>` has the details.
 
 A shot, strip frame, text or dump "at tick N" is the screen after N ticks have run;
 an input token at tick N applies to the tick numbered N, counting from 0.
