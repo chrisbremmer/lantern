@@ -1,1 +1,233 @@
-/* Styles for the map tool (web/tools/map.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* Styles for the map tool (web/tools/map.js). Tokens only: no literal colours. */
+
+.map-tool {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* ── Toolbar ─────────────────────────────────────────────────────────────── */
+
+.map-toolbar {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: var(--hair) solid var(--line-soft);
+  background: var(--bg-bench);
+  row-gap: var(--sp-1);
+}
+
+.map-zoom {
+  min-width: 3ch;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.map-switches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.map-flagpick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-dim);
+}
+
+/* ── The map ─────────────────────────────────────────────────────────────── */
+
+.map-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-well);
+}
+
+.map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  image-rendering: pixelated;
+}
+
+.map-canvas:focus {
+  outline: none;
+}
+
+.map-canvas:focus-visible {
+  outline: var(--border) solid var(--focus);
+  outline-offset: calc(-1 * var(--border));
+}
+
+.map-tool[data-tool='select'] .map-canvas {
+  cursor: default;
+}
+
+.map-tool.is-pan-ready .map-canvas {
+  cursor: grab;
+}
+
+.map-tool.is-panning .map-canvas {
+  cursor: grabbing;
+}
+
+.map-hint {
+  position: absolute;
+  bottom: var(--sp-4);
+  left: 50%;
+  max-width: calc(100% - 2 * var(--sp-4));
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  transform: translateX(-50%);
+  border: var(--border) solid var(--line);
+  background: var(--bg-raised);
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ── Side panels ─────────────────────────────────────────────────────────── */
+
+.map-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-2);
+  overflow: auto;
+}
+
+.map-panel {
+  flex: none;
+}
+
+.map-sheet-host,
+.map-mini-host {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.map-sheet,
+.map-mini {
+  display: block;
+  flex: none;
+  cursor: pointer;
+  touch-action: none;
+  image-rendering: pixelated;
+}
+
+.map-sheet:focus,
+.map-mini:focus {
+  outline: none;
+}
+
+.map-sheet:focus-visible,
+.map-mini:focus-visible {
+  outline: var(--border) solid var(--focus);
+  outline-offset: var(--border);
+}
+
+.map-readout {
+  margin: var(--sp-2) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.map-brush-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.map-brush-well {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(40px + 2 * var(--sp-1));
+  height: calc(40px + 2 * var(--sp-1));
+  border: var(--hair) solid var(--line);
+  background: var(--bg-well);
+}
+
+.map-brush {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.map-brush-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.map-brush-label {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.map-brush-text {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+/* ── Status line ─────────────────────────────────────────────────────────── */
+
+.map-status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--sp-3);
+  overflow: hidden;
+  border-top: var(--hair) solid var(--line-soft);
+  background: var(--bg-bench);
+  color: var(--text-body);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.map-status__cell {
+  flex: none;
+  color: var(--text);
+}
+
+.map-status__cell.is-idle {
+  color: var(--text-dim);
+}
+
+.map-status__sel {
+  flex: none;
+  color: var(--accent);
+}
+
+.map-status__hint {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+}
