@@ -112,7 +112,7 @@ lantern run games/glow-worm.lantern --demo --ticks 1300 --shot 415,900,1200
 ```
 
 Bump into rock and die three times, then game over (first death "BONK!" at about tick
-330, game over screen from about tick 1170):
+330, game over screen from tick 1211):
 
 ```
 0:- 40:A 42:-
