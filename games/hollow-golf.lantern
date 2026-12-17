@@ -79,6 +79,7 @@ const AIM_ACCEL = 0.0003
 const AIM_FAST = 0.009
 const AIM_DELAY = 10
 const CHARGE_RATE = 0.022
+const WHIFF = 0.08          // released below this, the putt is not taken
 
 // screens and phases
 const ST_TITLE = 0
@@ -200,6 +201,7 @@ var putt_t = 0
 var in_sand = false
 var hit_cool = 0
 var lip_cool = 0
+var flag_left = false     // the flag stands on the cup's left (a toadstool is on its right)
 var sink_x = 0.0
 var sink_y = 0.0
 var trail_x: fix[4]
@@ -413,6 +415,12 @@ fn load_hole(h: int) {
   cup_y = fix(cup_py[h])
   aim = atan2(cup_y - ball_y, cup_x - ball_x)
   power = 0.0
+  flag_left = false
+  for i in 0..NB {
+    let bx = bump_x[i] - cup_px[h]
+    let by = cup_py[h] - bump_y[i]
+    if bump_hole[i] == h && bx > 0 && bx < 18 && by > -4 && by < 24 { flag_left = true }
+  }
   for i in 0..4 {
     trail_x[i] = ball_x
     trail_y[i] = ball_y
@@ -433,6 +441,8 @@ fn update_play() {
     paused = !paused
     pause_sel = 0
     play(P_MENU)
+    // a putt being charged is put down, not struck when the menu closes
+    if phase == PH_CHARGE { cancel_charge() }
     return
   }
   if paused {
@@ -501,9 +511,14 @@ fn update_aim() {
   }
 }
 
+fn cancel_charge() {
+  power = 0.0
+  set_phase(PH_AIM)
+}
+
 fn update_charge() {
   if pressed(BTN_B) {
-    set_phase(PH_AIM)
+    cancel_charge()
     play(P_MENU)
     return
   }
@@ -518,6 +533,10 @@ fn update_charge() {
       power = 0.0
       power_dir = 1
     }
+  } else if power < WHIFF {
+    // a twitch of the thumb is not a stroke
+    cancel_charge()
+    play(P_AIM)
   } else {
     shoot()
   }
@@ -1191,10 +1210,12 @@ fn draw_cup() {
   let y = int(cup_y)
   disc(x, y, 3, 1)
   disc(x, y + 1, 2, 0)
-  line(x + 5, y + 1, x + 5, y - 9, 10)
-  plot(x + 5, y + 2, 1)
-  sprite(SPR_LANTERN, x + 2, y - 16)
-  if flare > 0 && (flare / 3) % 2 == 0 { ring(x + 5, y - 12, 5 + (48 - flare) / 6, 6) }
+  let fx = x + 5
+  if flag_left { fx = x - 5 }
+  line(fx, y + 1, fx, y - 9, 10)
+  plot(fx, y + 2, 1)
+  sprite(SPR_LANTERN, fx - 3, y - 16)
+  if flare > 0 && (flare / 3) % 2 == 0 { ring(fx, y - 12, 5 + (48 - flare) / 6, 6) }
 }
 
 fn draw_movers() {
@@ -1433,6 +1454,8 @@ fn draw_hud() {
     for h in 0..hole {
       diff += scores[h] - hole_par[h]
     }
+    // once the ball has dropped (or been picked up) this hole counts too
+    if phase == PH_SINK || phase == PH_DONE { diff += hole_score - hole_par[hole] }
     pen = print("TOTAL ", 138, 0, 3)
     print_rel(diff, pen, 0)
   }
@@ -1537,18 +1560,22 @@ fn draw_pause() {
 
 // ---------------------------------------------------------------- the scorecard
 fn draw_card(y: int, upto: int) {
-  fill(6, y, 180, 44, 0)
-  rect(6, y, 180, 44, 3)
+  fill(6, y, 180, 50, 0)
+  rect(6, y, 180, 50, 3)
   line(7, y + 12, 184, y + 12, 1)
   line(7, y + 24, 184, y + 24, 1)
+  line(7, y + 36, 184, y + 36, 1)
   print("HOLE", 12, y + 3, 3)
   print("PAR", 12, y + 15, 3)
   print("YOU", 12, y + 27, 3)
+  print("BEST", 12, y + 39, 2)
   let tp = 0
   let ts = 0
   for h in 0..NUM_HOLES {
     let x = 44 + h * 13
-    if h == upto && state == ST_CARD { fill(x - 3, y + 1, 12, 42, 1) }
+    if h == upto && state == ST_CARD { fill(x - 3, y + 1, 12, 48, 1) }
+    let bh = best_hole[h]
+    if bh > 0 { print(bh, x, y + 39, 3) } else { print("-", x, y + 39, 2) }
     print(h + 1, x, y + 3, 4)
     print(hole_par[h], x, y + 15, 4)
     tp += hole_par[h]
@@ -1567,6 +1594,7 @@ fn draw_card(y: int, upto: int) {
   print("ALL", 162, y + 3, 3)
   print(tp, 164, y + 15, 4)
   print(ts, 164, y + 27, 6)
+  if best_total > 0 { print(best_total, 164, y + 39, 3) }
 }
 
 fn played_diff(upto: int) -> int {
@@ -1585,21 +1613,20 @@ fn draw_card_screen() {
   camera()
   fill(0, 0, SCREEN_W, 8, 0)
   print_centred(hole_names[hole], 0, 4)
-  draw_card(30, hole)
-  fill(6, 78, 180, 22, 0)
-  rect(6, 78, 180, 22, 3)
-  let pen = print("AFTER ", 14, 82, 3)
-  pen = print(hole + 1, pen, 82, 5)
-  pen = print(" OF 9:  ", pen, 82, 3)
-  print_rel(played_diff(hole), pen, 82)
+  // one solid band behind both panels, so no scraps of the course show between them
+  fill(0, 20, SCREEN_W, 90, 0)
+  line(0, 20, SCREEN_W, 20, 2)
+  line(0, 109, SCREEN_W, 109, 2)
+  draw_card(24, hole)
+  fill(6, 82, 180, 22, 0)
+  rect(6, 82, 180, 22, 3)
+  let pen = print("AFTER ", 12, 89, 3)
+  pen = print(hole + 1, pen, 89, 5)
+  pen = print(" OF 9: ", pen, 89, 3)
+  print_rel(played_diff(hole), pen, 89)
   if state_t > 30 && anim_t % 50 < 36 {
-    print("A: HOLE ", 112, 90, 6)
-    print(hole + 2, 160, 90, 6)
-  }
-  let bh = best_hole[hole + 1]
-  if bh > 0 {
-    pen = print("BEST THERE ", 14, 90, 2)
-    print(bh, pen, 90, 4)
+    print("A: HOLE ", 124, 89, 6)
+    print(hole + 2, 172, 89, 6)
   }
 }
 
@@ -1691,25 +1718,25 @@ fn draw_final() {
   let w = W_ROUND
   if round_total < round_par { w = W_UNDER }
   draw_big_centred(w, y, 2, 1)
-  draw_card(30, NUM_HOLES - 1)
-  fill(6, 78, 180, 30, 0)
-  rect(6, 78, 180, 30, 3)
-  let pen = print("TOTAL ", 14, 82, 3)
-  pen = print(round_total, pen, 82, 5)
-  pen = print("  (", pen, 82, 3)
-  pen = print_rel(round_total - round_par, pen, 82)
-  print(")", pen, 82, 3)
+  draw_card(26, NUM_HOLES - 1)
+  fill(6, 80, 180, 30, 0)
+  rect(6, 80, 180, 30, 3)
+  let pen = print("TOTAL ", 14, 84, 3)
+  pen = print(round_total, pen, 84, 5)
+  pen = print("  (", pen, 84, 3)
+  pen = print_rel(round_total - round_par, pen, 84)
+  print(")", pen, 84, 3)
   if new_best {
-    if anim_t % 30 < 22 { print("NEW BEST ROUND!", 14, 94, 6) }
+    if anim_t % 30 < 22 { print("NEW BEST ROUND!", 14, 96, 6) }
   } else {
-    pen = print("BEST ROUND ", 14, 94, 3)
-    print(best_total, pen, 94, 4)
+    pen = print("BEST ROUND ", 14, 96, 3)
+    print(best_total, pen, 96, 4)
   }
-  pen = print("ROUNDS ", 128, 82, 2)
-  print(rounds, pen, 82, 4)
-  pen = print("ACES ", 128, 94, 2)
-  print(aces, pen, 94, 4)
-  if state_t > 60 && anim_t % 50 < 36 { print_centred("PRESS A", 114, 5) }
+  pen = print("ROUNDS ", 128, 84, 2)
+  print(rounds, pen, 84, 4)
+  pen = print("ACES ", 128, 96, 2)
+  print(aces, pen, 96, 4)
+  if state_t > 60 && anim_t % 50 < 36 { print_centred("PRESS A", 116, 5) }
 }
 == sprites ==
 ; ---- course tiles: generated by out/games/hollow-golf/build.mjs ----
