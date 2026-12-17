@@ -135,24 +135,24 @@ const SONG_TITLE = 2
 
 // ---- district tables: generated from the ASCII maps in the map section ----
 const NUM_DIST = 4
-const NUM_ROUTES = 19
+const NUM_ROUTES = 20
 var d_ox: int[4] = [0, 64, 0, 64]
 var d_oy: int[4] = [0, 0, 32, 32]
 var d_w: int[4] = [40, 48, 56, 64]
 var d_h: int[4] = [24, 28, 30, 32]
-var d_time: int[4] = [90, 120, 140, 160]             // seconds from dusk to night
+var d_time: int[4] = [80, 100, 115, 150]             // seconds from dusk to night
 var d_sx: int[4] = [2, 2, 2, 2]                 // start cell
 var d_sy: int[4] = [19, 25, 28, 29]
-var d_g0: int[4] = [0, 2, 7, 12]                 // first route of the district
-var d_gn: int[4] = [2, 5, 5, 7]                 // number of guards
+var d_g0: int[4] = [0, 3, 8, 13]                 // first route of the district
+var d_gn: int[4] = [3, 5, 5, 7]                 // number of guards
 var d_name: str[4] = ["MARKET ROW", "CANAL WARD", "OLD QUARTER", "CASTLE HILL"]
-var gr_mode: byte[19] = [1, 0, 1, 1, 1, 2, 1, 1, 0, 1, 1, 2, 1, 0, 1, 1, 1, 1, 2]   // 0 loop, 1 there and back, 2 sentry
-var gr_first: byte[19] = [0, 2, 6, 8, 10, 12, 13, 15, 17, 21, 23, 25, 26, 28, 32, 34, 36, 38, 40]
-var gr_n: byte[19] = [2, 4, 2, 2, 2, 1, 2, 2, 4, 2, 2, 1, 2, 4, 2, 2, 2, 2, 1]
-var gr_look0: byte[19] = [0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1]   // sentry looks: 0 right 1 down 2 left 3 up
-var gr_look1: byte[19] = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2]
-var wp_x: byte[41] = [12, 33, 11, 28, 28, 11, 18, 35, 3, 44, 3, 44, 28, 9, 31, 8, 46, 19, 34, 34, 19, 9, 53, 3, 52, 39, 8, 56, 23, 40, 40, 23, 3, 60, 23, 42, 3, 60, 8, 56, 32]
-var wp_y: byte[41] = [3, 3, 14, 14, 10, 10, 3, 3, 9, 9, 14, 14, 12, 20, 20, 4, 4, 8, 8, 19, 19, 13, 13, 24, 24, 8, 4, 4, 7, 7, 10, 10, 12, 12, 19, 19, 24, 24, 29, 29, 23]
+var gr_mode: byte[20] = [1, 0, 1, 1, 1, 1, 2, 1, 1, 0, 1, 1, 2, 1, 0, 1, 1, 1, 1, 2]   // 0 loop, 1 there and back, 2 sentry
+var gr_first: byte[20] = [0, 2, 6, 8, 10, 12, 14, 15, 17, 19, 23, 25, 27, 28, 30, 34, 36, 38, 40, 42]
+var gr_n: byte[20] = [2, 4, 2, 2, 2, 2, 1, 2, 2, 4, 2, 2, 1, 2, 4, 2, 2, 2, 2, 1]
+var gr_look0: byte[20] = [0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1]   // sentry looks: 0 right 1 down 2 left 3 up
+var gr_look1: byte[20] = [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2]
+var wp_x: byte[43] = [12, 33, 11, 28, 28, 11, 12, 36, 18, 35, 3, 44, 3, 44, 28, 9, 31, 8, 46, 19, 34, 34, 19, 9, 53, 3, 52, 39, 8, 56, 23, 40, 40, 23, 3, 60, 23, 42, 3, 60, 8, 56, 32]
+var wp_y: byte[43] = [3, 3, 14, 14, 10, 10, 20, 20, 3, 3, 9, 9, 14, 14, 12, 20, 20, 4, 4, 8, 8, 19, 19, 13, 13, 24, 24, 8, 4, 4, 7, 7, 10, 10, 12, 12, 19, 19, 24, 24, 29, 29, 23]
 // ---- end of generated tables ----
 
 // ---- the dusk palette (night is derived from it every frame) ----
@@ -175,6 +175,14 @@ var pal: byte[48] = [
   58, 66, 104      // 15 window glass (a switch: lights up at night)
 ]
 
+// Each quarter has its own bricks (9), roofs (10) and copper/water (13).
+var d_pal: int[36] = [
+  156, 70, 64,   96, 44, 62,   34, 98, 96,     // Market Row: red brick, teal copper
+  132, 84, 80,   118, 60, 46,  28, 88, 124,    // Canal Ward: terracotta roofs, blue water
+  170, 116, 66,  116, 66, 44,  78, 104, 66,    // Old Quarter: ochre walls, moss copper
+  126, 114, 128, 72, 60, 84,   30, 84, 104     // Castle Hill: grey stone, slate moat
+]
+
 // ---- state ----
 var state = ST_TITLE
 var state_t = 0
@@ -188,6 +196,10 @@ var freeze = 0
 var anim = 0
 var night = 0.0
 var respawn = false
+var next_dist = -1         // the district to load when the fade reaches black
+var has_water = false
+var alarm = false          // some guard is suspicious, searching or chasing
+var spot_cool = 0          // frames before another sighting may freeze the screen
 
 var dist = 0
 var ox = 0
@@ -262,6 +274,11 @@ struct Guard {
   bubble: int
   ccx: int
   ccy: int
+  detour: int                // frames left walking a searched path round an obstacle
+  nx: int                    // the next cell on that path (-1: plan again)
+  ny: int
+  spot_cd: int               // a re-spot soon after a chase skips the freeze and shake
+  unreach: int               // he cannot get to you from here: he glares, but stays put
   crumb_n: int
   crumb_x: byte[MAX_CRUMBS]
   crumb_y: byte[MAX_CRUMBS]
@@ -296,6 +313,12 @@ var t_pause = 0
 var mv_x = 0.0
 var mv_y = 0.0
 var mv_blocked = false
+
+// ---- path search for guards who meet an obstacle (one search per frame) ----
+const NAV_MAX = 640        // cells one search may visit; beyond that "out of reach"
+var nav_seen: bool[2048]   // district cell cy * 64 + cx
+var nav_q: int[NAV_MAX]
+var nav_used = false
 
 // =====================================================================
 // start-up
@@ -346,9 +369,12 @@ fn go_now(s: int) {
     t_lit = 0
     t_pause = 0
   } else if s == ST_INTRO {
+    if next_dist >= 0 {
+      load_district(next_dist)
+      next_dist = -1
+    }
     reset_actors()
-    music()
-    music_now = -1
+    set_music(SONG_SNEAK)
   } else if s == ST_PLAY {
     if respawn {
       respawn = false
@@ -398,6 +424,12 @@ fn new_game() {
 
 fn load_district(d: int) {
   dist = d
+  for k in 0..3 {
+    pal[27 + k] = d_pal[d * 9 + k]
+    pal[30 + k] = d_pal[d * 9 + 3 + k]
+    pal[39 + k] = d_pal[d * 9 + 6 + k]
+  }
+  has_water = false
   ox = d_ox[d]
   oy = d_oy[d]
   dw = d_w[d]
@@ -409,7 +441,9 @@ fn load_district(d: int) {
   lamps_lit = 0
   for y in 0..dh {
     for x in 0..dw {
-      if flag(tile(ox + x, oy + y)) & LAMPF != 0 && lamp_n < MAX_LAMPS {
+      let f = flag(tile(ox + x, oy + y))
+      if f & WATER != 0 { has_water = true }
+      if f & LAMPF != 0 && lamp_n < MAX_LAMPS {
         lamp_x[lamp_n] = x
         lamp_y[lamp_n] = y
         lamp_on[lamp_n] = false
@@ -452,7 +486,7 @@ fn spawn_guard(i: int, r: int) {
   g.t = 0
   g.dir = 1
   g.wp = 0
-  g.hold = 20
+  g.hold = 20 + rnd(100)     // a different phase each run
   g.sus = 0
   g.calm_cd = 60
   g.stuck = 0
@@ -461,7 +495,13 @@ fn spawn_guard(i: int, r: int) {
   g.bubble = 0
   g.crumb_n = 0
   g.lamp = -1
+  g.detour = 0
+  g.nx = -1
+  g.ny = -1
+  g.spot_cd = 0
+  g.unreach = 0
   if gr_mode[r] == 2 {
+    g.t = rnd(200)
     g.ang = fix(gr_look0[r]) * 0.25
   } else {
     g.wp = 1
@@ -526,7 +566,7 @@ fn update() {
       if dist + 1 >= NUM_DIST {
         go(ST_WIN)
       } else {
-        load_district(dist + 1)
+        next_dist = dist + 1             // loaded behind the fade, not under the panel
         go(ST_INTRO)
       }
     }
@@ -578,6 +618,7 @@ fn update_play() {
     play(SFX_BLIP)
   }
   if paused { return }
+  if spot_cool > 0 { spot_cool -= 1 }
   update_player()
   update_guards()
   update_lamps()
@@ -855,11 +896,14 @@ fn los(x0: fix, y0: fix, x1: fix, y1: fix) -> bool {
 
 fn update_guards() {
   chasing = 0
+  nav_used = false
+  alarm = false
   for i in 0..guard_n {
     let g = &guards[i]
     update_guard(g, i)
     if state != ST_PLAY { return }
     if g.st == G_CHASE { chasing += 1 }
+    if g.sus > 0 || g.st == G_CHASE || g.st == G_INVEST { alarm = true }
   }
 }
 
@@ -909,6 +953,8 @@ fn update_guard(g: ref Guard, i: int) {
   g.moving = false
   if g.calm_cd > 0 { g.calm_cd -= 1 }
   if g.bubble > 0 { g.bubble -= 1 }
+  if g.spot_cd > 0 { g.spot_cd -= 1 }
+  if g.unreach > 0 { g.unreach -= 1 }
   let sees = can_see(g)
 
   if g.st == G_CHASE {
@@ -916,13 +962,13 @@ fn update_guard(g: ref Guard, i: int) {
       g.tx = px
       g.ty = py
     }
-    let arrived = guard_go(g, g.tx, g.ty, G_CHASE_SPEED)
+    let arrived = chase_go(g, g.tx, g.ty, G_CHASE_SPEED)
     turn(g, 0.08)
     if abs(px - g.x) < CATCH_X && abs(py - g.y) < CATCH_Y {
       catch_player(i)
       return
     }
-    if (!sees && arrived) || g.stuck > 30 || g.crumb_n >= MAX_CRUMBS {
+    if (!sees && arrived) || g.unreach > 0 || g.stuck > 30 || g.crumb_n >= MAX_CRUMBS {
       start_search(g)
     }
     return
@@ -938,6 +984,8 @@ fn update_guard(g: ref Guard, i: int) {
     g.sus += rate
     g.tx = px
     g.ty = py
+    // out of his reach (across water, behind a hedge): he glares but cannot come
+    if g.unreach > 0 { g.sus = min(g.sus, SUS_MAX - 1) }
     if g.sus >= SUS_MAX {
       start_chase(g)
       return
@@ -964,7 +1012,7 @@ fn update_guard(g: ref Guard, i: int) {
       g.calm_cd = CALM_COOL
     }
   } else if g.st == G_INVEST {
-    if guard_go(g, g.tx, g.ty, G_INV_SPEED) || g.stuck > 25 { start_search(g) }
+    if chase_go(g, g.tx, g.ty, G_INV_SPEED) || g.unreach > 0 || g.stuck > 25 { start_search(g) }
   } else if g.st == G_SEARCH {
     g.t -= 1
     g.want = g.want + 0.0
@@ -1073,11 +1121,17 @@ fn start_chase(g: ref Guard) {
   g.st = G_CHASE
   g.sus = SUS_MAX
   g.stuck = 0
+  g.detour = 0
   g.bubble = 50
   spotted = true
-  freeze = 8
-  shake = 6
-  play(SFX_SPOT)
+  // the full alarm (freeze, shake, horn) only for a fresh sighting, not a re-spot
+  if g.spot_cd == 0 && spot_cool == 0 {
+    freeze = 8
+    shake = 6
+    play(SFX_SPOT)
+    spot_cool = 90
+  }
+  g.spot_cd = 300
 }
 
 fn start_search(g: ref Guard) {
@@ -1085,6 +1139,7 @@ fn start_search(g: ref Guard) {
   g.t = 150
   g.sus = min(g.sus, SUS_INVEST - 1)
   g.stuck = 0
+  g.detour = 0
 }
 
 // Walk toward (tx, ty); true on arrival. Leaves crumbs while off the round.
@@ -1113,6 +1168,85 @@ fn guard_go(g: ref Guard, tx: fix, ty: fix, sp: fix) -> bool {
   g.strides += 1
   if g.st == G_CHASE || g.st == G_INVEST { track(g) }
   return false
+}
+
+// Like guard_go, but when the straight way is blocked (a lamp post, a corner, a hedge),
+// search a path round it and follow that for a while. True on arrival.
+fn chase_go(g: ref Guard, tx: fix, ty: fix, sp: fix) -> bool {
+  if g.detour > 0 {
+    g.detour -= 1
+    let cx = int(g.x) >> 3
+    let cy = int(g.y) >> 3
+    let tcx = int(tx) >> 3
+    let tcy = int(ty) >> 3
+    if cx == tcx && cy == tcy {
+      g.detour = 0
+    } else {
+      if g.nx < 0 {
+        if nav_used { return false }      // another guard searched this frame: wait one
+        let c = nav_step(cx, cy, tcx, tcy)
+        if c == -1 {
+          g.unreach = 240
+          g.detour = 0
+          return false
+        }
+        if c >= 0 {
+          g.nx = c & 63
+          g.ny = c >> 6
+        }
+      }
+      if g.nx >= 0 {
+        if guard_go(g, fix(g.nx * 8 + 4), fix(g.ny * 8 + 4), sp) { g.nx = -1 }
+        return false
+      }
+    }
+  }
+  let arrived = guard_go(g, tx, ty, sp)
+  if !arrived && g.stuck >= 3 {
+    g.detour = 90
+    g.nx = -1
+    g.stuck = 0
+  }
+  return arrived
+}
+
+// Breadth-first search over the district's cells from the target back to the guard.
+// Returns the next cell (cy * 64 + cx) the guard should step to, -2 if he is already
+// in the target cell, or -1 if the target is out of reach (or too far round).
+fn nav_step(gx: int, gy: int, tx: int, ty: int) -> int {
+  if gx == tx && gy == ty { return -2 }
+  if tx < 0 || ty < 0 || tx >= dw || ty >= dh { return -1 }
+  nav_used = true
+  let head = 0
+  let tail = 1
+  nav_q[0] = ty * 64 + tx
+  nav_seen[ty * 64 + tx] = true
+  let found = -1
+  while head < tail && found < 0 {
+    let c = nav_q[head]
+    head += 1
+    let cx = c & 63
+    let cy = c >> 6
+    for k in 0..4 {
+      let nx = cx
+      let ny = cy
+      if k == 0 { nx += 1 } else if k == 1 { nx -= 1 } else if k == 2 { ny += 1 } else { ny -= 1 }
+      if nx == gx && ny == gy {
+        found = c
+        break
+      }
+      if nx >= 0 && ny >= 0 && nx < dw && ny < dh && tail < NAV_MAX {
+        let n = ny * 64 + nx
+        if !nav_seen[n] && flag(tile(ox + nx, oy + ny)) & SOLID == 0 {
+          nav_seen[n] = true
+          nav_q[tail] = n
+          tail += 1
+        }
+      }
+    }
+  }
+  for k in 0..tail { nav_seen[nav_q[k]] = false }
+  return found
 }
 
 fn track(g: ref Guard) {
@@ -1249,7 +1383,7 @@ fn clamp_camera() {
 fn apply_palette() {
   let n = night
   let white = fix(flash) / 22
-  let red = fix(flash_red) / 12
+  let red = fix(flash_red) / 24
   for i in 0..16 {
     let r = fix(pal[i * 3])
     let g = fix(pal[i * 3 + 1])
@@ -1287,7 +1421,9 @@ fn draw() {
   if state == ST_TITLE {
     night = 0.75
   } else if state == ST_PLAY || state == ST_CAUGHT || state == ST_INTRO {
-    night = 1.0 - fix(time_left) / time_total
+    // night comes on quickly at first, so the dark town is on screen for most of a district
+    let k = fix(time_left) / time_total
+    night = 1.0 - k * k
   } else if state == ST_WIN {
     night = min(night + 0.004, 1.0)
   }
@@ -1331,15 +1467,22 @@ fn draw_world() {
   let h = min(17, dh - r0)
   tiles(ox + c0, oy + r0, c0 * 8, r0 * 8, w, h)
 
-  // pools of lamplight: the same tiles again, recoloured warm, in a rough ellipse
+  // pools of lamplight: the same tiles again, recoloured warm, in a rough ellipse;
+  // first a dim outer pool, then a brighter heart
+  remap(2, 11)
+  remap(3, 8)
+  for j in 0..lamp_n {
+    if lamp_on[j] { draw_pool(j, cx, cy, 24, 15) }
+  }
   remap(1, 11)
   remap(2, 8)
   remap(3, 7)
   for j in 0..lamp_n {
-    if lamp_on[j] { draw_pool(j, cx, cy) }
+    if lamp_on[j] { draw_pool(j, cx, cy, 15, 10) }
   }
   remap()
   clip(0, HUD_H, SCREEN_W, VIEW_H)
+  if has_water { draw_ripples(c0, r0, w, h) }
 
   // the watch's lantern light
   for i in 0..guard_n {
@@ -1367,6 +1510,8 @@ fn draw_world() {
   }
   draw_parts()
   for i in 0..guard_n { draw_bubble(&guards[i]) }
+  // when the watch grows suspicious, the nearest doorway shows itself
+  if state == ST_PLAY && alarm && !hidden && !paused { draw_door_hint() }
   // the lamp you can light now
   if state == ST_PLAY && near_lamp >= 0 && lighting == 0 {
     let bob = int(sin(fix(anim) / 30) * 1.5)
@@ -1377,14 +1522,56 @@ fn draw_world() {
   if state == ST_PLAY { draw_pointer(cx, cy) }
 }
 
-fn draw_pool(j: int, cx: int, cy: int) {
+// Light catching on the canal: short dashes that drift along the water.
+fn draw_ripples(c0: int, r0: int, w: int, h: int) {
+  for r in r0..r0 + h {
+    for c in c0..c0 + w {
+      if flag(tile(ox + c, oy + r)) & WATER != 0 {
+        let k = c * 5 + r * 3
+        let x = c * 8 + (k + anim / 14) % 8
+        let y = r * 8 + 2 + (k % 3) * 2
+        let col = 3
+        if (anim / 24 + k) % 5 == 0 { col = 4 }
+        line(x, y, x + 1 + k % 2, y, col)
+      }
+    }
+  }
+}
+
+// A bobbing arrow over the nearest doorway (within six cells), to say: hide here.
+fn draw_door_hint() {
+  let pcx = int(px) >> 3
+  let pcy = int(py) >> 3
+  let bx = -1
+  let by = -1
+  let bd = 99
+  for r in max(pcy - 6, 0)..min(pcy + 7, dh) {
+    for c in max(pcx - 6, 0)..min(pcx + 7, dw) {
+      if flag(tile(ox + c, oy + r)) & HIDE != 0 {
+        let d = abs(c - pcx) + abs(r - pcy)
+        if d < bd {
+          bd = d
+          bx = c
+          by = r
+        }
+      }
+    }
+  }
+  if bx < 0 || (anim / 8) % 4 == 0 { return }
+  let bob = int(sin(fix(anim) / 24) * 2.0)
+  remap(6, 5)
+  sprite(SPR_ARROW_D, bx * 8, by * 8 - 10 + bob)
+  remap()
+}
+
+fn draw_pool(j: int, cx: int, cy: int, rx0: int, ry0: int) {
   let x = lamp_x[j] * 8 + 4
   let y = lamp_y[j] * 8 + 5
   if x < cx - 30 || x > cx + 222 || y < cy - 24 || y > cy + 142 { return }
   let g = min(fix(lamp_t[j]) / 24, 1.0)
   g = 1.0 - (1.0 - g) * (1.0 - g)
-  let rx = int(24 * g)
-  let ry = int(15 * g)
+  let rx = int(rx0 * g)
+  let ry = int(ry0 * g)
   if rx < 2 { return }
   pool_rect(x - rx, y - ry * 2 / 5, rx * 2 + 1, ry * 4 / 5 + 1, cx, cy)
   pool_rect(x - rx * 4 / 5, y - ry * 3 / 4, rx * 8 / 5 + 1, ry * 3 / 2 + 1, cx, cy)
@@ -1465,6 +1652,9 @@ fn draw_lamp(j: int) {
     plot(x + 4, y - 2, 6)
   } else {
     sprite(SPR_LAMP_OFF, x, y, 0, 1, 2)
+    // a cold glint on the dark glass, so unlit lamps can be found at night
+    plot(x + 2, y + 2, 4)
+    if (anim / 6 + j * 7) % 16 < 2 { plot(x + 2, y + 1, 5); plot(x + 3, y + 2, 5) }
   }
 }
 
@@ -1696,6 +1886,10 @@ fn draw_intro() {
   for j in 0..lamp_n { sprite(SPR_I_LAMP, lx + j * 9, y + 29) }
   if dist == 0 {
     print_c("A LIGHT   B RUN   START MAP", y + 41, 4)
+  } else if dist == 1 {
+    print_c("DOORWAYS HIDE YOU", y + 41, 4)
+  } else if dist == 2 {
+    print_c("LIT LAMPS CALM THE WATCH", y + 41, 4)
   } else {
     print_c("BEFORE NIGHT FALLS", y + 41, 4)
   }
@@ -1786,9 +1980,13 @@ fn draw_map() {
     }
   }
   for j in 0..lamp_n {
-    let c = 3
-    if lamp_on[j] { c = 6 } else if (anim / 10) % 2 == 0 { c = 5 }
-    fill(x0 + lamp_x[j] * s - 1, y0 + lamp_y[j] * s - 1, 3, 3, c)
+    if lamp_on[j] {
+      fill(x0 + lamp_x[j] * s, y0 + lamp_y[j] * s, 2, 2, 8)
+    } else {
+      let c = 6
+      if (anim / 10) % 2 == 0 { c = 5 }
+      fill(x0 + lamp_x[j] * s - 1, y0 + lamp_y[j] * s - 1, 4, 4, c)
+    }
   }
   for i in 0..guard_n {
     let g = &guards[i]
@@ -2065,20 +2263,20 @@ aaaaaaaa
 44444444
 33333333
 11111111
-11111111
-1dd11111
-11111111
-11111dd1
-11111111
+dddddddd
+ddd11ddd
+dddddddd
+dddddddd
+1ddddddd
 # 18
-11111111
-1dd11111
-11111111
-11111111
-11111dd1
-11111111
-11111111
-111d1111
+dddddddd
+dddddddd
+dd11dddd
+dddddddd
+dddddddd
+dddddd11
+dddddddd
+dddddddd
 ; 19: tree
 # 19
 21111112
@@ -2684,7 +2882,7 @@ aaaaaaaa
 18: 09
 19: 03
 20: 01
-21: 01
+21: 03
 22: 01
 23: 01
 24: 31
@@ -2720,7 +2918,7 @@ aaaaaaaa
 ;   WW..##########....##########....####..WW
 ;   WW..####D#####....###D######....##D#..WW
 ;   WWP.L.............L...................WW
-;   WW....................................WW
+;   WW..........g.......................h.WW
 ;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
 ;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
 ;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
