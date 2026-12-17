@@ -298,9 +298,39 @@ fn capture(slot: int, word: str) {
   clear(0)
 }
 
+// The title's ampersand is drawn by hand: the font's one, enlarged, reads as an 8.
+var amp_rows: str[11] = [
+  "...####.....",
+  "..##..##....",
+  "..##..##....",
+  "...####.....",
+  "..####...##.",
+  ".##..##..##.",
+  "##....####..",
+  "##.....##...",
+  "##....####..",
+  ".##..##..##.",
+  "..####....##"]
+
+fn capture_amp() {
+  word_a[W_AMP] = lit_n
+  for y in 0..11 {
+    let row = amp_rows[y]
+    for x in 0..len(row) {
+      if char_at(row, x) == 35 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  word_b[W_AMP] = lit_n
+  word_w[W_AMP] = 12
+}
+
 fn capture_words() {
   capture(W_DUSK, "DUSK")
-  capture(W_AMP, "&")
+  capture_amp()
   capture(W_DAWN, "DAWN")
   var_digits()
   capture(W_YOUWIN, "YOU WIN")
@@ -324,16 +354,18 @@ fn var_digits() {
   capture(W_DIGIT + 9, "9")
 }
 
-// Draw a captured word with blocks of `size`, a shadow, and colours c1 (upper rows)
-// and c2 (lower rows). wave > 0 makes the letters bob.
+// Draw a captured word with blocks of `size`, a shadow (none if sh < 0), and colours
+// c1 (upper rows) and c2 (lower rows). wave > 0 makes the letters bob.
 fn draw_word(slot: int, x0: int, y0: int, size: int, c1: int, c2: int, sh: int, wave: int) {
   let a = word_a[slot]
   let b = word_b[slot]
-  for i in a..b {
-    let lx = lit_x[i]
-    let oy = 0
-    if wave > 0 { oy = int(sin(fix(state_t) / 90 + fix(lx) / 40) * wave) }
-    fill(x0 + lx * size + 1, y0 + lit_y[i] * size + oy + 1, size, size, sh)
+  if sh >= 0 {
+    for i in a..b {
+      let lx = lit_x[i]
+      let oy = 0
+      if wave > 0 { oy = int(sin(fix(state_t) / 90 + fix(lx) / 40) * wave) }
+      fill(x0 + lx * size + 1, y0 + lit_y[i] * size + oy + 1, size, size, sh)
+    }
   }
   for i in a..b {
     let lx = lit_x[i]
@@ -344,6 +376,24 @@ fn draw_word(slot: int, x0: int, y0: int, size: int, c1: int, c2: int, sh: int, 
     if ly >= 4 { c = c2 }
     fill(x0 + lx * size, y0 + ly * size + oy, size, size, c)
   }
+}
+
+// The same, with a one-pixel outline in colour oc all round (for pale skies) and a
+// shadow below and to the right in the same colour.
+fn draw_word_outlined(slot: int, x0: int, y0: int, size: int, c1: int, c2: int, oc: int, wave: int) {
+  let a = word_a[slot]
+  let b = word_b[slot]
+  for i in a..b {
+    let lx = lit_x[i]
+    let oy = 0
+    if wave > 0 { oy = int(sin(fix(state_t) / 90 + fix(lx) / 40) * wave) }
+    let px = x0 + lx * size
+    let py = y0 + lit_y[i] * size + oy
+    fill(px - 1, py, size + 2, size, oc)
+    fill(px, py - 1, size, size + 2, oc)
+    fill(px + 1, py + 1, size, size + 1, oc)
+  }
+  draw_word(slot, x0, y0, size, c1, c2, -1, wave)
 }
 
 fn word_width(slot: int, size: int) -> int { return word_w[slot] * size }
@@ -1482,9 +1532,10 @@ fn draw_title() {
   clear(0)
   draw_sky(0, 0, 192, 72, 1)
   let tw = word_width(W_DUSK, 4)
-  draw_word(W_DUSK, 10, 6, 4, 15, 3, 1, 1)
-  draw_word(W_AMP, 62, 40, 3, 5, 4, 1, 0)
-  draw_word(W_DAWN, 182 - tw, 38, 4, 6, 7, 10, 1)
+  draw_word_outlined(W_DUSK, 10, 6, 4, 15, 3, 1, 1)
+  // the ampersand, outlined so it stands off the pale middle of the sky
+  draw_word_outlined(W_AMP, 61, 38, 2, 5, 4, 1, 0)
+  draw_word_outlined(W_DAWN, 182 - tw, 38, 4, 6, 7, 1, 1)
   // menu plaque
   fill(0, 72, 192, 56, 0)
   line(0, 72, 191, 72, 2)
@@ -1959,12 +2010,9 @@ fn draw_results() {
       print(res_margin, x3, y + 51, 6)
     } else if res_you_won && undos > 0 {
       // say why a won game set no record
-      let n4 = 15 + digits(undos)
-      if undos > 1 { n4 += 1 }
-      let x4 = cx - 6 * n4 / 2
-      x4 = print("WON WITH ", x4, y + 51, 2)
-      x4 = print(undos, x4, y + 51, 3)
-      if undos == 1 { print(" UNDO", x4, y + 51, 2) } else { print(" UNDOS", x4, y + 51, 2) }
+      let x4 = cx - 6 * 18 / 2
+      x4 = print("UNDO USED: ", x4, y + 51, 3)
+      print("NO BEST", x4, y + 51, 4)
     }
   }
 }
