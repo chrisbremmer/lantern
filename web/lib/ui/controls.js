@@ -203,6 +203,8 @@ export function tabs({ items, active, onChange, label, vertical = false, compact
     event.preventDefault()
     choose(target, true)
     buttons.get(target)?.focus()
+    // focus() leaves a half-hidden tab half hidden when the list scrolls sideways.
+    buttons.get(target)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   })
 
   paint()
