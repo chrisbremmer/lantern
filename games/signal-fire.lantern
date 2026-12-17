@@ -170,6 +170,7 @@ var gi = 0
 var g_left = 0
 var g_timer = 0
 var alive_n = 0
+var rem: int[4]           // shadows still to come in this wave, by kind (bottom strip)
 var kills = 0
 var kill_snd = 0
 var banner_t = 0
@@ -188,6 +189,7 @@ var deny_t = 0
 var sell_arm = false      // put out was chosen once; a second A confirms
 var last_kind = K_TORCH
 var built_any = false
+var ff_used = false       // fast-forward has been tried: stop showing the B hint
 var title_spawn = 0
 
 // palette
@@ -495,6 +497,7 @@ fn handle_input() {
     play(SFX_BLIP, 3)
   } else if pressed(BTN_B) {
     fast = !fast
+    ff_used = true
     play(SFX_BLIP, 3)
   }
 }
@@ -1173,7 +1176,7 @@ fn draw_glow() {
 }
 
 fn glow_r(i: int, t: ref Tower) -> int {
-  return 4 + t.kind * 3 + t.lvl * 2 + ((tick_n >> 3) + i) % 2
+  return 4 + t.kind * 3 + t.lvl * 4 + ((tick_n >> 3) + i) % 2
 }
 
 fn glow_pool(i: int, r: int) {
@@ -1260,8 +1263,36 @@ fn draw_towers() {
       if t.fx > 0 && t.kind == K_TORCH { remap(7, 6) }
       sprite(14 + t.kind * 2 + fr, x, y - 8 - lift, 0, 1, 2)
       remap()
-      for l in 0..t.lvl + 1 { fill(x + l * 3, y + 7, 2, 1, 6) }
+      if t.lvl > 0 { draw_crown(t, x, y - lift, fr) }
+      // level marks under the plot: one gold notch per level
+      for l in 0..t.lvl + 1 {
+        fill(x + l * 3 - 1, y + 7, 3, 2, 13)
+        fill(x + l * 3, y + 7, 2, 1, 6)
+      }
     }
+  }
+}
+
+// A raised fire burns taller: level 2 adds a tongue of flame, level 3 a tall white-hot one.
+fn draw_crown(t: ref Tower, x: int, y: int, fr: int) {
+  let cx = x + 4
+  let ty = y - 7
+  let hw = 1
+  if t.kind == K_BRAZIER {
+    ty = y - 4
+    hw = 2
+  } else if t.kind == K_BEACON {
+    ty = y - 8
+  }
+  if t.lvl == 1 {
+    fill(cx - hw, ty - 2, hw * 2, 3, 7)
+    plot(cx - 1 + fr, ty - 3, 8)
+  } else {
+    fill(cx - hw - 1, ty - 3, hw * 2 + 2, 4, 7)
+    fill(cx - hw, ty - 2, hw * 2, 3, 6)
+    fill(cx - hw, ty - 5, hw * 2, 2, 7)
+    plot(cx - 1 + fr, ty - 6, 8)
+    plot(cx - fr, ty - 2, 5)
   }
 }
 
@@ -1331,13 +1362,31 @@ fn draw_floaters() {
 
 fn draw_play() {
   draw_world()
-  draw_banner()
+  if !wave_on && !menu && ending == 0 && trans_out == 0 { draw_hints() }
   draw_floaters()
   draw_cursor()
+  draw_banner()
   draw_hud()
   draw_bottom()
   if menu { draw_menu() }
   if paused { draw_paused() }
+}
+
+// Between waves, show what the kindling in hand can buy: empty plots' embers glow when a
+// torch is affordable, and an arrow bobs beside each fire that can be raised.
+fn draw_hints() {
+  let on = (state_t >> 4) & 1 == 0
+  let bob = (state_t >> 3) & 1
+  for i in 0..plot_n {
+    let t = &towers[i]
+    let x = plot_x[i] * 8
+    let y = plot_y[i] * 8
+    if t.kind == K_NONE {
+      if kindling >= tw_cost[0] && on { fill(x + 3, y + 3, 2, 2, 6) }
+    } else if t.lvl < 2 && kindling >= tw_cost[(t.kind - 1) * 3 + t.lvl + 1] {
+      sprite(89, x + 6, y - 4 - bob)
+    }
+  }
 }
 
 fn sel_x() -> int { return plot_x[sel] * 8 + 4 }
@@ -1450,29 +1499,48 @@ fn draw_bottom() {
     if end_to == ST_WIN { center("THE LAST SHADOW FALLS", 120, 6) } else { center("THE LAST HEARTH GOES OUT", 120, 8) }
     return
   }
-  // the wave preview: who comes next
-  let w = wave
-  if wave_on { w = wave + 1 }
-  if w > WAVES {
-    print("LAST WAVE", 2, 120, 8)
+  if wave_on {
+    // what is still to come in this wave: on the path or yet to climb
+    for k in 0..4 { rem[k] = 0 }
+    for i in 0..MAX_SH {
+      if shadows[i].alive { rem[shadows[i].kind] += 1 }
+    }
+    for g in gi..3 {
+      let gidx = (wave - 1) * 3 + g
+      let n = wg_count[gidx]
+      if g == gi { n = g_left }
+      if n > 0 { rem[wg_kind[gidx]] += n }
+    }
+    let x = print("THIS WAVE", 2, 120, 3)
+    x += 4
+    for k in 3..-1 step -1 {
+      if rem[k] > 0 {
+        sprite(sh_icon[k], x, 120)
+        x = print(rem[k], x + 9, 120, 5)
+        x += 5
+      }
+    }
   } else {
-    let x = print("NEXT", 2, 120, 3)
+    // the wave preview: who comes next, and a bar counting down to it
+    let x = 0
+    if wave == WAVES { x = print("LAST", 2, 120, 8) } else { x = print("NEXT", 2, 120, 3) }
     x += 4
     for g in 0..3 {
-      let gidx = (w - 1) * 3 + g
+      let gidx = (wave - 1) * 3 + g
       if wg_count[gidx] > 0 {
         sprite(sh_icon[wg_kind[gidx]], x, 120)
         x = print(wg_count[gidx], x + 9, 120, 4)
         x += 5
       }
     }
-    if !wave_on {
-      // time until it comes
-      let bw = 40
-      let bx = 120
-      fill(bx, 122, bw, 3, 1)
-      fill(bx, 122, bw * countdown / countdown_max, 3, 7)
-    }
+    let bw = 40
+    let bx = 120
+    fill(bx, 122, bw, 3, 1)
+    fill(bx, 122, bw * countdown / countdown_max, 3, 7)
+  }
+  if !ff_used && !fast && wave >= 2 {
+    // until B has been tried once, a B button blinks beside >>
+    if (state_t >> 4) & 1 == 0 { sprite(88, 169, 120) }
   }
   if fast {
     if (state_t >> 3) & 1 == 1 { print(">>", 178, 120, 6) } else { print(">>", 178, 120, 7) }
@@ -1530,25 +1598,29 @@ fn draw_banner() {
     let k = fix(14 - banner_t) / 14
     x = int(lerp(0.0, 200.0, k * k))
   }
-  fill(x, 50, SCREEN_W, 14, 13)
-  line(x, 50, x + SCREEN_W, 50, 7)
-  line(x, 63, x + SCREEN_W, 63, 7)
+  // the banner keeps clear of the cursor: if the cursor is on the middle rows, it shows lower
+  let by = 50
+  let cy = plot_y[sel] * 8
+  if cy >= 40 && cy < 72 { by = 88 }
+  fill(x, by, SCREEN_W, 14, 13)
+  line(x, by, x + SCREEN_W, by, 7)
+  line(x, by + 13, x + SCREEN_W, by + 13, 7)
   if banner_kind == 0 {
     let boss = wave_has(banner_v, S_GLOOM)
     let w = 30 + 6 * digits(banner_v)
     if boss { w += 42 }
     let px = x + (SCREEN_W - w) / 2
-    px = shadow_text("WAVE", px, 53, 6)
-    px = shadow_num(banner_v, px + 6, 53, 5)
-    if boss { shadow_text(" GLOOM!", px, 53, 8) }
+    px = shadow_text("WAVE", px, by + 3, 6)
+    px = shadow_num(banner_v, px + 6, by + 3, 5)
+    if boss { shadow_text(" GLOOM!", px, by + 3, 8) }
   } else {
     let w = 66 + 6 * digits(banner_v)
     if banner_kind == 2 { w += 12 }
     let px = x + (SCREEN_W - w) / 2
-    if banner_kind == 1 { px = shadow_text("HELD!", px, 53, 6) } else { px = shadow_text("SURVIVED", px, 53, 4) }
-    sprite(80, px + 6, 53)
-    px = shadow_text("+", px + 16, 53, 5)
-    shadow_num(banner_v, px, 53, 5)
+    if banner_kind == 1 { px = shadow_text("HELD!", px, by + 3, 6) } else { px = shadow_text("SURVIVED", px, by + 3, 4) }
+    sprite(80, px + 6, by + 3)
+    px = shadow_text("+", px + 16, by + 3, 5)
+    shadow_num(banner_v, px, by + 3, 5)
   }
 }
 
@@ -2054,6 +2126,26 @@ d6dddd6d
 d6d66d6d
 d777777d
 .dddddd.
+; 88 the B button, shown beside >> until fast-forward has been tried
+# 88
+.dddddd.
+d666666d
+d6ddd66d
+d6d66d6d
+d6ddd66d
+d6d66d6d
+d7ddd77d
+.dddddd.
+; 89 a small up-arrow: this fire can be raised now
+# 89
+..d.....
+.d6d....
+d666d...
+dd6dd...
+.d7d....
+.ddd....
+........
+........
 ; 96 a village house, 16x16 (dark houses are drawn with the window colours remapped)
 # 96 2x2
 .......dd.......
