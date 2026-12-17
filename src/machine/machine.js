@@ -395,6 +395,9 @@ export class Machine {
   _runFrame(budget) {
     const useBreakpoints = this._syncBreakpoints()
     for (;;) {
+      // "Run until the budget is used up or a frame is presented": with no cycles
+      // left the tick's CPU work is over, even if only the present remains.
+      if (budget <= 0) return false
       if (!this._inEntry) {
         if (this._firmware()) return true
         if (!this._inEntry) continue

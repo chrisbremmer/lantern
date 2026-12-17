@@ -401,7 +401,7 @@ test('at most one frame per tick, however little work a frame is', () => {
   assert.equal(m.cpu.cycles - before, 10, 'one update and one draw, then the tick is over')
 })
 
-test('budget edge: an entry that ends exactly on the budget is not "mid-entry"', () => {
+test('budget edge: an entry that ends on the last cycle of the budget ends the tick', () => {
   // 3 NOPs + PUSH32 + 5 × 99,999 + RET = exactly 500,000 cycles
   const exact = `
     init:
@@ -416,14 +416,21 @@ test('budget edge: an entry that ends exactly on the budget is not "mid-entry"',
       NOP
       JNZ again
       RET`
+  // "Run until the budget is used up or a frame is presented": the budget is used up
+  // first, so the present waits for the next tick (which then costs no cycles).
   const only = bootAsm(exact).m
-  assert.deepEqual(only.tick(0, 0), { presented: true }, 'nothing left to run, so the frame is presented')
+  assert.deepEqual(only.tick(0, 0), { presented: false })
+  assert.equal(only.cpu.cycles, CYCLES_PER_TICK)
+  assert.equal(only.cpu.sp, 0, 'init did finish')
+  assert.deepEqual(only.tick(0, 0), { presented: true })
   assert.equal(only.cpu.cycles, CYCLES_PER_TICK)
 
-  const withUpdate = bootAsm(`${exact}\nupdate:\n${trace(2)}${END}`).m
-  assert.deepEqual(withUpdate.tick(0, 0), { presented: false }, 'update has no budget left this tick')
+  // With an update entry, the frame (and its input latch) starts on the next tick.
+  const withUpdate = bootAsm(`${exact}\nupdate:\nLDG8 0x7150\n${T}${END}`).m
+  assert.deepEqual(withUpdate.tick(1, 0), { presented: false })
+  assert.equal(withUpdate.ram[REG.BTN0], 0, 'no frame has started yet')
   assert.deepEqual(withUpdate.traceLog, [])
-  assert.deepEqual(withUpdate.tick(0, 0), { presented: true })
+  assert.deepEqual(withUpdate.tick(2, 0), { presented: true })
   assert.deepEqual(withUpdate.traceLog, ['2'])
 })
 
