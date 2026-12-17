@@ -13,7 +13,7 @@ import { h } from '../../lib/ui.js'
  * @param {(i: number, event: MouseEvent) => void} [o.onClick]
  * @param {(i: number, event: MouseEvent) => void} [o.onDblClick]
  * @param {number} [o.overscan]            extra rows drawn above and below
- * @returns {{ el: HTMLElement, viewport: HTMLElement, count: number, setCount(n: number): void,
+ * @returns {{ el: HTMLElement, viewport: HTMLElement, count: number, setCount(n: number, same?: boolean): void,
  *             refresh(): void, scrollTo(i: number, how?: 'center' | 'nearest' | 'top' | 'bottom'): void,
  *             isVisible(i: number): boolean, setWidth(css: string): void, rowAt(i: number): HTMLElement | null,
  *             atBottom(): boolean, destroy(): void }}
@@ -27,11 +27,13 @@ export function virtualList({ rowHeight, render, label, class: className, role =
   /** @type {HTMLElement[]} */
   const pool = []
   let pending = false
+  // The viewport's height and scroll position, kept from the resize observer and scroll
+  // events so that drawing while the console runs does not force a layout to read them.
+  let height = 0
+  let top = 0
 
   const draw = (force) => {
     pending = false
-    const height = viewport.clientHeight
-    const top = viewport.scrollTop
     const first = Math.max(0, Math.floor(top / rowHeight) - overscan)
     const last = height > 0 ? Math.min(count - 1, Math.ceil((top + height) / rowHeight) + overscan) : -1
     const next = new Map()
@@ -68,8 +70,15 @@ export function virtualList({ rowHeight, render, label, class: className, role =
     pending = true
     requestAnimationFrame(() => draw(false))
   }
-  viewport.addEventListener('scroll', () => draw(false), { passive: true })
-  const observer = new ResizeObserver(() => schedule())
+  viewport.addEventListener('scroll', () => {
+    top = viewport.scrollTop
+    draw(false)
+  }, { passive: true })
+  const observer = new ResizeObserver(() => {
+    height = viewport.clientHeight
+    top = viewport.scrollTop
+    schedule()
+  })
   observer.observe(viewport)
 
   const indexOf = (event) => {
@@ -91,30 +100,43 @@ export function virtualList({ rowHeight, render, label, class: className, role =
     get count() {
       return count
     },
-    setCount(n) {
+    /**
+     * @param {number} n
+     * @param {boolean} [same] the rows already drawn still show the same items
+     *   (a list that only grew at the end): draw only the new ones
+     */
+    setCount(n, same = false) {
       count = Math.max(0, n | 0)
       spacer.style.height = `${count * rowHeight}px`
-      draw(true)
+      draw(!same)
     },
     refresh() {
       draw(true)
     },
     scrollTo(i, how = 'nearest') {
       if (i < 0 || i >= count) return
-      const height = viewport.clientHeight
+      if (height === 0) {
+        // Not measured yet (just shown): read it once.
+        height = viewport.clientHeight
+        top = viewport.scrollTop
+      }
       const y = i * rowHeight
-      let target = viewport.scrollTop
+      let target = top
       if (how === 'top') target = y
       else if (how === 'bottom') target = y + rowHeight - height
       else if (how === 'center') target = y - (height - rowHeight) / 2
-      else if (y < viewport.scrollTop) target = y - rowHeight
-      else if (y + rowHeight > viewport.scrollTop + height) target = y + 2 * rowHeight - height
-      viewport.scrollTop = Math.max(0, target)
+      else if (y < top) target = y - rowHeight
+      else if (y + rowHeight > top + height) target = y + 2 * rowHeight - height
+      target = Math.round(Math.max(0, Math.min(target, count * rowHeight - height)))
+      if (target !== top) {
+        top = target
+        viewport.scrollTop = target
+      }
       draw(false)
     },
     isVisible(i) {
       const y = i * rowHeight
-      return y >= viewport.scrollTop && y + rowHeight <= viewport.scrollTop + viewport.clientHeight
+      return y >= top && y + rowHeight <= top + height
     },
     setWidth(css) {
       spacer.style.minWidth = css
@@ -123,7 +145,7 @@ export function virtualList({ rowHeight, render, label, class: className, role =
       return shown.get(i) ?? null
     },
     atBottom() {
-      return viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - rowHeight
+      return top + height >= count * rowHeight - rowHeight
     },
     destroy() {
       observer.disconnect()

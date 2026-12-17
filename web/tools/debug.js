@@ -774,7 +774,7 @@ export function mount(el, ctx) {
   updateStatus()
 
   // For tests and the performance check (docs: tests/ui/tool-debug/).
-  root.debugTool = { session, control, stats, get active() { return active } }
+  root.debugTool = { session, control, stats, panels: { strip, source, disasm, stack, calls, breakpoints: bpPanel, watch, memory, video, sound, trace }, get active() { return active } }
 
   return {
     activate() {

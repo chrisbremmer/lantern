@@ -25,7 +25,7 @@ export function stackPanel(session) {
   const cellsTitle = h('h4.debug-sub', null, 'Data stack')
   const cells = h('div.debug-cells', { role: 'table', 'aria-label': 'Data stack, top first' })
   const empty = h('div.debug-panel-empty')
-  const el = scrollArea({ class: 'debug-panel', label: 'Locals and data stack' }, empty, localsTitle, tree.el, cellsTitle, cells)
+  const el = scrollArea({ class: 'debug-panel debug-panel--stack', label: 'Locals and data stack' }, empty, localsTitle, tree.el, cellsTitle, cells)
 
   function refresh() {
     const program = session.program
@@ -83,7 +83,7 @@ export function stackPanel(session) {
 export function callsPanel(session) {
   const list = h('div.lt-list.debug-calls', { role: 'listbox', 'aria-label': 'Call stack, innermost first', tabIndex: 0 })
   const empty = h('div.debug-panel-empty')
-  const el = scrollArea({ class: 'debug-panel' }, empty, list)
+  const el = scrollArea({ class: 'debug-panel debug-panel--calls', label: 'Call stack' }, empty, list)
 
   list.addEventListener('keydown', (e) => {
     const n = session.frames.length

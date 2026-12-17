@@ -92,29 +92,57 @@ export function memoryPanel(session) {
     )
   }
 
+  /** The parts of each row element, made once and then updated in place. */
+  const parts = new WeakMap()
+
+  function partsOf(row) {
+    let p = parts.get(row)
+    if (!p || p.bytes.length !== perRow) {
+      const bytes = Array.from({ length: perRow }, () => h('span.debug-mem__b'))
+      p = {
+        addr: h('span.debug-mem__addr'),
+        bytes,
+        ascii: h('span.debug-mem__ascii'),
+        label: h('span.debug-mem__label'),
+        labelFor: -1,
+      }
+      row.replaceChildren(p.addr, h('span.debug-mem__bytes', null, bytes), p.ascii, p.label)
+      parts.set(row, p)
+    }
+    return p
+  }
+
   function renderRow(i, row) {
     const ram = session.machine.ram
     const base = session.baseRam()
     const start = i * perRow
     const r = regionAt(start)
-    row.className = `debug-vlist__row debug-mem__row debug-mem__row--${r.id}`
-    if (start === r.start) row.classList.add('is-region-start')
-    const bytes = []
+    const cls = `debug-vlist__row debug-mem__row debug-mem__row--${r.id}${start === r.start ? ' is-region-start' : ''}`
+    if (row.className !== cls) row.className = cls
+    const p = partsOf(row)
+    const addr = hex4(start).slice(2)
+    if (p.addr.textContent !== addr) p.addr.textContent = addr
     let ascii = ''
     for (let k = 0; k < perRow; k++) {
       const a = start + k
       const v = ram[a]
-      const changed = base !== null && base[a] !== v
-      bytes.push(h('span', { class: ['debug-mem__b', changed && 'is-changed', a === selected && 'is-selected'], dataset: { addr: String(a) } }, hex2(v)))
+      const el = p.bytes[k]
+      const text = hex2(v)
+      if (el.textContent !== text) el.textContent = text
+      el.dataset.addr = String(a)
+      el.classList.toggle('is-changed', base !== null && base[a] !== v)
+      el.classList.toggle('is-selected', a === selected)
       ascii += v >= 32 && v < 127 ? String.fromCharCode(v) : '·'
     }
-    const labels = labelsInRange(start, start + perRow, session.program?.values ?? null)
-    row.replaceChildren(
-      h('span.debug-mem__addr', null, hex4(start).slice(2)),
-      h('span.debug-mem__bytes', null, bytes),
-      h('span.debug-mem__ascii', null, ascii),
-      h('span.debug-mem__label', { title: labels.join(', ') }, labels.join(' · '))
-    )
+    if (p.ascii.textContent !== ascii) p.ascii.textContent = ascii
+    const version = session.programVersion
+    if (p.labelFor !== start || p.labelVersion !== version) {
+      const labels = labelsInRange(start, start + perRow, session.program?.values ?? null)
+      p.label.textContent = labels.join(' · ')
+      p.label.title = labels.join(', ')
+      p.labelFor = start
+      p.labelVersion = version
+    }
   }
 
   fitColumns()
@@ -234,7 +262,7 @@ export function videoPanel(session) {
 export function soundPanel(session) {
   const rows = []
   const table = h('div.debug-snd', { role: 'table', 'aria-label': 'Sound channels' },
-    h('div.debug-snd__row.debug-snd__head', { role: 'row' }, ...['Ch', 'Plays', 'Note', 'Hz', 'Wave', 'Inst', 'Level', 'Pattern'].map((t) => h('span', { role: 'columnheader' }, t))))
+    h('div.debug-snd__row.debug-snd__head', { role: 'row' }, ...[['Ch', 'Channel'], ['Plays', 'Music, a sound effect, or nothing'], ['Note', 'Nearest note'], ['Hz', 'Frequency'], ['Wave', 'Waveform'], ['Ins', 'Instrument'], ['Level', 'Envelope level'], ['Pat', 'Pattern and row']].map(([t, title]) => h('span', { role: 'columnheader', title }, t))))
   for (let c = 0; c < 4; c++) {
     const cells = Array.from({ length: 8 }, () => h('span', { role: 'cell' }))
     const level = h('span.debug-snd__level', null, h('i'))
@@ -280,6 +308,7 @@ export function tracePanel(session) {
     session.machine.traceLog.length = 0
     refresh(true)
   } })
+  clear.dataset.action = 'clear-trace'
   const list = virtualList({
     rowHeight: 18,
     label: 'Trace log',
@@ -293,6 +322,7 @@ export function tracePanel(session) {
   const empty = h('div.debug-panel-empty')
   const el = h('div.debug-panel.debug-panel--trace', null, h('div.debug-panel__bar', null, count, h('span.lt-spacer'), copy, clear), empty, list.el)
   let drawn = -1
+  let firstDrawn = -1
 
   function refresh(force = false) {
     if (!force && drawn === log.version) return
@@ -304,7 +334,10 @@ export function tracePanel(session) {
     empty.hidden = log.lines.length > 0
     list.el.hidden = log.lines.length === 0
     if (log.lines.length === 0) empty.replaceChildren(emptyState({ compact: true, icon: 'info', title: 'No traces yet', text: 'trace(value) in the code writes a line here while the cart runs.' }))
-    list.setCount(log.lines.length)
+    // Lines only added at the end since the last draw: the rows on screen stay as they are.
+    const head = log.lines[0]?.n ?? -1
+    list.setCount(log.lines.length, !force && head === firstDrawn)
+    firstDrawn = head
     if (follow) list.scrollTo(log.lines.length - 1, 'bottom')
   }
 
