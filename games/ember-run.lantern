@@ -82,6 +82,7 @@ const WJ_VY = 3.05
 const COYOTE = 6
 const BUFFER = 7
 const WALL_GRACE = 6
+const STEP_UP = 3                // pixels of lip the keeper is lifted over in the air
 const MIN_RISE = 2               // frames of a jump that a tap always gets
 
 // ---- the ember ---------------------------------------------------------------------
@@ -681,24 +682,36 @@ fn on_ledge() -> bool {
   return f & ONEWAY != 0 && f & SOLID == 0
 }
 
-// Move along x and stop at rock. The hitbox is x+1..x+6, y+1..y+7.
+// Move along x and stop at rock. The hitbox is x+1..x+6, y+1..y+7. In the air, a lip
+// of rock that only catches the feet (up to STEP_UP pixels) lifts the keeper onto it.
 fn move_x() {
   px += vx
   let t = int(py) + 1
   let b = int(py) + 7
   if vx > 0 {
     let r = int(px) + 6
-    if solid_col(r, t, b) {
+    if solid_col(r, t, b) && !step_up(r) {
       px = fix((r >> 3) * 8 - 7)
       vx = 0.0
     }
   } else if vx < 0 {
     let l = int(px) + 1
-    if solid_col(l, t, b) {
+    if solid_col(l, t, b) && !step_up(l) {
       px = fix(((l >> 3) + 1) * 8 - 1)
       vx = 0.0
     }
   }
+}
+
+fn step_up(x: int) -> bool {
+  if grounded || vy < 0 { return false }
+  let b = int(py) + 7
+  let lift = (b & 7) + 1
+  if lift > STEP_UP { return false }
+  let t = int(py) + 1 - lift
+  if solid_col(x, t, b - lift) || solid_at(int(px) + 1, t) || solid_at(int(px) + 6, t) { return false }
+  py -= fix(lift)
+  return true
 }
 
 fn move_y() {
