@@ -1,0 +1,2105 @@
+lantern cart v1
+title: Wick & Wax
+author: Lantern Launch Team
+desc: You are a candle and every step melts you. Push crates, light the braziers and reach the door before you burn away.
+genre: Puzzle
+poster: 400
+demo: 0:- 40:A 42:-
+
+== code ==
+// WICK & WAX — a push puzzle for a candle that melts as it walks.
+//
+// Every room is a 12 x 7 grid of cells, one byte each: the low nibble is the ground
+// (floor, wall, exit, wax puddle, water, bridge, vent) and the high nibble what stands
+// on it (crate, brazier, lit brazier). Every action that changes the room costs one
+// wax. Puddles refill the candle. Light every brazier to open the exit; push crates
+// into water to make bridges and into drafts to block them.
+//
+// Undo keeps a ring of change records: the candle's cell and wax before the action and
+// up to three (cell, old byte) pairs. Restoring them in reverse order is exact.
+//
+// Screens: TITLE -> SELECT -> PLAY (with solved / burnt / blown / pause overlays) -> END.
+
+const GW = 12
+const GH = 7
+const NCELL = 84
+const CELL = 16
+const OY = 16                // the room starts below the 16-pixel HUD strip
+const NLEV = 16
+
+// ground (low nibble)
+const T_VOID = 0
+const T_FLOOR = 1
+const T_WALL = 2
+const T_EXIT = 3
+const T_PUDDLE = 4
+const T_WATER = 5
+const T_BRIDGE = 6
+const T_VENT = 7             // 7 + direction: blows right, left, up, down
+
+// things (high nibble)
+const O_NONE = 0
+const O_CRATE = 1
+const O_BRAZ = 2
+const O_LIT = 3
+
+var dir_dx: int[4] = [1, -1, 0, 0]
+var dir_dy: int[4] = [0, 0, -1, 1]
+var dir_btn: int[4] = [BTN_RIGHT, BTN_LEFT, BTN_UP, BTN_DOWN]
+
+const ST_TITLE = 0
+const ST_SELECT = 1
+const ST_PLAY = 2
+const ST_END = 3
+
+const P_PLAY = 0
+const P_SOLVED = 1
+const P_BURNT = 2
+const P_BLOWN = 3
+const P_PAUSE = 4
+
+// sprites (16 x 16 blocks unless noted)
+const SPR_FLOOR = 2
+const SPR_FLOOR2 = 4
+const SPR_WALL = 6
+const SPR_WALLFACE = 8
+const SPR_EXIT = 10
+const SPR_EXIT_OPEN = 12
+const SPR_PUDDLE = 14
+const SPR_CRATE = 32
+const SPR_BRAZ = 34
+const SPR_LIT = 36           // and 38
+const SPR_WATER = 40         // and 42
+const SPR_BRIDGE = 44
+const SPR_VENT_SIDE = 46     // blows right; mirrored for left
+const SPR_VENT_UP = 64       // blows up; flipped for down
+const SPR_FLAME = 72         // 8 x 8, three frames 72-74
+const SPR_ICON_FLAME = 75    // 8 x 8 icons
+const SPR_ICON_GOLD = 76
+const SPR_ICON_LOCK = 77
+const SPR_DISH = 66          // 16 x 8
+
+// sound effect patterns
+const SFX_STEP = 20
+const SFX_STEP2 = 21
+const SFX_PUSH = 22
+const SFX_BUMP = 23
+const SFX_LIGHT = 24
+const SFX_REFILL = 25
+const SFX_SPLASH = 26
+const SFX_UNDO = 27
+const SFX_DOOR = 28
+const SFX_SOLVED = 29
+const SFX_BURNT = 30
+const SFX_BLOWN = 31
+const SFX_MOVE = 32
+const SFX_SELECT = 33
+const SFX_LOW = 34
+const SFX_HISS = 35
+const SFX_LOCKED = 36
+
+const MOVE_T = 6             // frames for the candle to slide one cell
+const REP_DELAY = 13         // a held direction repeats after this many frames
+const REP_RATE = 7           // and then every this many
+const RESTART_HOLD = 40      // frames A must be held to restart
+const FADE = 10              // frames of each half of a screen transition
+
+// The rooms: 7 rows of 12 per room.  # wall  . floor  @ start  E exit  o wax puddle
+// B brazier  C crate  ~ water  > < ^ v vents.  Par is the shortest solution, found by
+// a breadth-first search over every reachable state, including the wax.
+var lv_rows: str[112] = [
+  // 1 First Light: par 9, wax 30
+  "            ",
+  " ########   ",
+  " #@.....#   ",
+  " #####..### ",
+  "     #...E# ",
+  "     ###### ",
+  "            ",
+  // 2 Drip: par 11, wax 7
+  "            ",
+  "            ",
+  "############",
+  "#@........E#",
+  "#####o######",
+  "    ###     ",
+  "            ",
+  // 3 Kindle: par 14, wax 20
+  "            ",
+  " #########  ",
+  " #@......#  ",
+  " #.####B.#  ",
+  " #.#  ####  ",
+  " #E#        ",
+  " ###        ",
+  // 4 Two Flames: par 23, wax 15
+  "############",
+  "#B.o......B#",
+  "#####.######",
+  "    #.#     ",
+  "    #@#     ",
+  "    #E#     ",
+  "    ###     ",
+  // 5 Push: par 10, wax 16
+  "            ",
+  " ########## ",
+  " #@..#....# ",
+  " #...C..#E# ",
+  " #...#....# ",
+  " ########## ",
+  "            ",
+  // 6 Corner: par 15, wax 18
+  "            ",
+  " ########## ",
+  " #####..E## ",
+  " #B...C..@# ",
+  " #####.#### ",
+  "     ###    ",
+  "            ",
+  // 7 Storeroom: par 31, wax 17
+  "############",
+  "#@..#.C..#  ",
+  "#.#.C.#..#  ",
+  "#...#.C#.#  ",
+  "#o#....BE#  ",
+  "##########  ",
+  "            ",
+  // 8 Moat: par 8, wax 14
+  " #########  ",
+  " #...#..B#  ",
+  " #@C.~...#  ",
+  " #...#..E#  ",
+  " #########  ",
+  "            ",
+  "            ",
+  // 9 Side by Side: par 36, wax 50
+  "############",
+  "#@..#.~~...#",
+  "#.CC..~~...#",
+  "#.#...~~.BE#",
+  "#...#.~~...#",
+  "############",
+  "            ",
+  // 10 Draft: par 19, wax 24
+  "############",
+  "#@........E#",
+  "#.###.######",
+  "#..C.......#",
+  "#..........#",
+  "#####^######",
+  "            ",
+  // 11 Crosswind: par 21, wax 24
+  "############",
+  "#@...#.....#",
+  "#.B........<",
+  "#.#CC#..#..#",
+  "#....~....E#",
+  "######v#####",
+  "            ",
+  // 12 Long Night: par 49, wax 18
+  "############",
+  "#@...o#..BB#",
+  "#.###.#.##o#",
+  "#.#.....#..#",
+  "#o#.###.#.##",
+  "#....#....E#",
+  "############",
+  // 13 Ferry: par 56, wax 38
+  "############",
+  "#@...~.B...#",
+  "#..#C~.#...#",
+  "##.C.~~~...#",
+  "#...#..~C#.#",
+  "#...o..~..E#",
+  "############",
+  // 14 Gale: par 48, wax 22
+  "############",
+  "#@...#....B#",
+  "#..#.CC#.o.<",
+  "#..........#",
+  ">..#.o.#...#",
+  "#....#....E#",
+  "############",
+  // 15 Ember Sea: par 27, wax 18
+  "####v#######",
+  "#@C...#.B..#",
+  "#C.#....#..<",
+  ">....#...oo#",
+  "#.#....#C.E#",
+  "#######^####",
+  "            ",
+  // 16 Last Light: par 27, wax 18
+  "####v#######",
+  "#@C...#.B..#",
+  "#C.#....#..<",
+  ">....#...oo#",
+  "#.#....#C.E#",
+  "#######^####",
+  "            ",
+]
+var lv_names: str[16] = ["FIRST LIGHT", "DRIP", "KINDLE", "TWO FLAMES", "PUSH", "CORNER", "STOREROOM", "MOAT", "SIDE BY SIDE", "DRAFT", "CROSSWIND", "LONG NIGHT", "FERRY", "GALE", "EMBER SEA", "LAST LIGHT"]
+var lv_wax: int[16] = [30, 7, 20, 15, 16, 18, 17, 14, 50, 24, 24, 18, 38, 22, 18, 18]
+var lv_par: int[16] = [9, 11, 14, 23, 10, 15, 31, 8, 36, 19, 21, 49, 56, 48, 27, 27]
+
+// ---------------------------------------------------------------- state
+
+var grid: byte[NCELL]
+var draft: byte[NCELL]       // 0, or 1 + direction of the wind blowing through the cell
+var shade: byte[NCELL]       // light level for drawing: 0 dark, 1 dim, 2 lit
+var level = 0
+var ppos = 0                 // the candle's cell
+var wax = 0
+var wax_max = 1
+var steps = 0
+var unlit = 0
+var exit_open = false
+
+var state = ST_TITLE
+var state_t = 0
+var pstate = P_PLAY
+var pstate_t = 0
+var pause_sel = 0
+var next_state = 0
+var fade_out = 0
+var fade_in = 0
+
+// undo: a ring of change records
+const UMAX = 1000
+var u_pos: byte[UMAX]
+var u_wax: byte[UMAX]
+var u_n: byte[UMAX]
+var u_ci: byte[UMAX * 3]
+var u_cv: byte[UMAX * 3]
+var u_head = 0
+var u_len = 0
+var rec = 0
+
+// saves: best steps per room, two 16-bit halves per slot; 0 = not solved
+var best: int[NLEV]
+var sel = 0                  // level select cursor
+var new_best = false
+var was_best = 0
+
+// input
+var rep_dir = -1
+var rep_t = 0
+var undo_t = 0
+var hold_a = 0
+
+// the candle as drawn
+var vis_x = 0.0
+var vis_y = 0.0
+var from_x = 0.0
+var from_y = 0.0
+var move_t = MOVE_T
+var lean = 0.0               // flame lean in pixels, set by movement, eases back
+var wax_shown = 0.0
+var bump_dir = 0
+var bump_t = 0
+var melt_t = 0               // frames since burning or blowing out
+var low_t = 0
+
+// a crate on its way from one cell to another
+var mc_from = -1
+var mc_to = -1
+var mc_t = 0
+var mc_splash = false
+
+// effects
+var shake = 0
+var flash = 0
+var freeze = 0
+var door_t = 0               // frames since the exit opened
+var banner_t = 0
+
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, max: int, kind: int }
+const NPART = 72
+var parts: Part[NPART]
+const K_SPARK = 0
+const K_SMOKE = 1
+const K_SPLASH = 2
+const K_WAX = 3
+const K_WIND = 4
+
+const PALETTE_REGS = 0x7100
+var base_pal: byte[48]
+var pal_dirty = false
+
+// the title lettering, captured from the font at power-on
+const MAX_LIT = 320
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var title_ramp: int[8] = [6, 6, 6, 7, 7, 7, 8, 8]
+
+// ---------------------------------------------------------------- entries
+
+fn init() {
+  for i in 0..48 { base_pal[i] = peek(PALETTE_REGS + i) }
+  for i in 0..8 {
+    let v = load(i)
+    best[i * 2] = v & 0xFFFF
+    best[i * 2 + 1] = (v >> 16) & 0xFFFF
+  }
+  capture("WICK & WAX")
+  music(0)
+}
+
+fn update() {
+  state_t += 1
+  update_parts()
+  if shake > 0 { shake -= 1 }
+  if flash > 0 { flash -= 1 }
+  if fade_out > 0 {
+    fade_out -= 1
+    if fade_out == 0 { enter(next_state) }
+    return
+  }
+  if fade_in > 0 { fade_in -= 1 }
+  if state == ST_TITLE { update_title() }
+  else if state == ST_SELECT { update_select() }
+  else if state == ST_PLAY { update_play() }
+  else { update_end() }
+}
+
+fn draw() {
+  clear(0)
+  if state == ST_TITLE { draw_title() }
+  else if state == ST_SELECT { draw_select() }
+  else if state == ST_PLAY { draw_play() }
+  else { draw_end() }
+  apply_palette()
+}
+
+// Start a fade to another screen; enter() runs when the screen is dark.
+fn go(s: int) {
+  if fade_out > 0 { return }
+  next_state = s
+  fade_out = FADE
+}
+
+fn enter(s: int) {
+  state = s
+  state_t = 0
+  fade_in = FADE
+  clear_parts()
+  if s == ST_PLAY { start_level(level) }
+  if s == ST_SELECT { sel = level }
+}
+
+// ---------------------------------------------------------------- saves
+
+fn solved(n: int) -> bool { return best[n] > 0 }
+
+fn unlocked(n: int) -> bool {
+  if n <= 1 { return true }
+  return solved(n - 1) || solved(n - 2)
+}
+
+fn solved_count() -> int {
+  let c = 0
+  for i in 0..NLEV { if solved(i) { c += 1 } }
+  return c
+}
+
+fn perfect_count() -> int {
+  let c = 0
+  for i in 0..NLEV { if solved(i) && best[i] <= lv_par[i] { c += 1 } }
+  return c
+}
+
+fn first_unsolved() -> int {
+  for i in 0..NLEV { if !solved(i) { return i } }
+  return 0
+}
+
+fn store_best(n: int) {
+  let s = n / 2
+  save(s, best[s * 2] | (best[s * 2 + 1] << 16))
+}
+
+// ---------------------------------------------------------------- the room
+
+fn start_level(n: int) {
+  level = n
+  for y in 0..GH {
+    let row = lv_rows[n * GH + y]
+    for x in 0..GW {
+      let i = y * GW + x
+      let ch = char_at(row, x)
+      let c = T_VOID
+      if ch == '#' { c = T_WALL }
+      else if ch == '.' { c = T_FLOOR }
+      else if ch == '@' { c = T_FLOOR; ppos = i }
+      else if ch == 'E' { c = T_EXIT }
+      else if ch == 'o' { c = T_PUDDLE }
+      else if ch == '~' { c = T_WATER }
+      else if ch == 'B' { c = T_FLOOR | (O_BRAZ << 4) }
+      else if ch == 'C' { c = T_FLOOR | (O_CRATE << 4) }
+      else if ch == '>' { c = T_VENT }
+      else if ch == '<' { c = T_VENT + 1 }
+      else if ch == '^' { c = T_VENT + 2 }
+      else if ch == 'v' { c = T_VENT + 3 }
+      grid[i] = c
+    }
+  }
+  wax_max = lv_wax[n]
+  wax = wax_max
+  wax_shown = fix(wax)
+  steps = 0
+  u_head = 0
+  u_len = 0
+  pstate = P_PLAY
+  pstate_t = 0
+  melt_t = 0
+  mc_from = -1
+  hold_a = 0
+  rep_dir = -1
+  count_unlit()
+  exit_open = unlit == 0
+  door_t = 99
+  compute_draft()
+  snap_candle()
+}
+
+fn snap_candle() {
+  vis_x = fix(cell_x(ppos))
+  vis_y = fix(cell_y(ppos))
+  from_x = vis_x
+  from_y = vis_y
+  move_t = MOVE_T
+  lean = 0.0
+}
+
+fn cell_x(i: int) -> int { return (i % GW) * CELL }
+fn cell_y(i: int) -> int { return OY + (i / GW) * CELL }
+fn ground(i: int) -> int { return grid[i] & 15 }
+fn thing(i: int) -> int { return grid[i] >> 4 }
+
+fn count_unlit() {
+  unlit = 0
+  for i in 0..NCELL { if thing(i) == O_BRAZ { unlit += 1 } }
+}
+
+// Can the wind pass through cell i?
+fn airy(i: int) -> bool {
+  if thing(i) != O_NONE { return false }
+  let g = ground(i)
+  if g == T_EXIT { return exit_open }
+  return g == T_FLOOR || g == T_BRIDGE || g == T_PUDDLE || g == T_WATER
+}
+
+fn compute_draft() {
+  for i in 0..NCELL { draft[i] = 0 }
+  for i in 0..NCELL {
+    let g = ground(i)
+    if g >= T_VENT {
+      let d = g - T_VENT
+      let x = i % GW + dir_dx[d]
+      let y = i / GW + dir_dy[d]
+      while x >= 0 && x < GW && y >= 0 && y < GH && airy(y * GW + x) {
+        draft[y * GW + x] = d + 1
+        x += dir_dx[d]
+        y += dir_dy[d]
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- undo records
+
+fn rec_begin() {
+  rec = u_head
+  u_pos[rec] = ppos
+  u_wax[rec] = wax
+  u_n[rec] = 0
+}
+
+// Change a cell, remembering what it was.
+fn rec_set(i: int, v: int) {
+  let n = u_n[rec]
+  if n < 3 {
+    u_ci[rec * 3 + n] = i
+    u_cv[rec * 3 + n] = grid[i]
+    u_n[rec] = n + 1
+  }
+  grid[i] = v
+}
+
+fn rec_commit() {
+  u_head = (u_head + 1) % UMAX
+  if u_len < UMAX { u_len += 1 }
+}
+
+fn undo() -> bool {
+  if u_len == 0 { return false }
+  u_head = (u_head + UMAX - 1) % UMAX
+  u_len -= 1
+  let r = u_head
+  for k in 0..u_n[r] {
+    let j = u_n[r] - 1 - k
+    grid[u_ci[r * 3 + j]] = u_cv[r * 3 + j]
+  }
+  let old = ppos
+  ppos = u_pos[r]
+  wax = u_wax[r]
+  steps -= 1
+  count_unlit()
+  exit_open = unlit == 0
+  compute_draft()
+  // slide back
+  from_x = vis_x
+  from_y = vis_y
+  move_t = 0
+  mc_from = -1
+  if old != ppos { lean = fix(sgn(cell_x(old) - cell_x(ppos))) * 2.0 }
+  return true
+}
+
+// ---------------------------------------------------------------- the rules
+
+fn try_move(d: int) {
+  let x = ppos % GW + dir_dx[d]
+  let y = ppos / GW + dir_dy[d]
+  if x < 0 || x >= GW || y < 0 || y >= GH { bump(d, SFX_BUMP); return }
+  let t = y * GW + x
+  let o = thing(t)
+  let g = ground(t)
+
+  if o == O_BRAZ {
+    rec_begin()
+    rec_set(t, g | (O_LIT << 4))
+    act_done()
+    unlit -= 1
+    play(SFX_LIGHT)
+    burst(cell_x(t) + 8, cell_y(t) + 4, 14, K_SPARK)
+    flash = 3
+    lean = fix(dir_dx[d]) * 3.0
+    bump_dir = d
+    bump_t = 8
+    if unlit == 0 { open_exit() }
+    compute_draft()
+    after_action()
+    return
+  }
+  if o == O_LIT { bump(d, SFX_BUMP); return }
+  if o == O_CRATE {
+    let x2 = x + dir_dx[d]
+    let y2 = y + dir_dy[d]
+    if x2 < 0 || x2 >= GW || y2 < 0 || y2 >= GH { bump(d, SFX_BUMP); return }
+    let u = y2 * GW + x2
+    let gu = ground(u)
+    if thing(u) != O_NONE || !(gu == T_FLOOR || gu == T_BRIDGE || gu == T_WATER) {
+      bump(d, SFX_BUMP)
+      return
+    }
+    rec_begin()
+    rec_set(t, g)
+    if gu == T_WATER { rec_set(u, T_BRIDGE) } else { rec_set(u, gu | (O_CRATE << 4)) }
+    mc_from = t
+    mc_to = u
+    mc_t = 0
+    mc_splash = gu == T_WATER
+    play(SFX_PUSH)
+    shake = 2
+    step_to(t, d)
+    return
+  }
+  if g == T_WALL || g == T_VOID || g >= T_VENT { bump(d, SFX_BUMP); return }
+  if g == T_WATER { bump(d, SFX_HISS); burst(cell_x(t) + 8, cell_y(t) + 8, 3, K_SMOKE); return }
+  if g == T_EXIT && !exit_open { bump(d, SFX_LOCKED); return }
+  rec_begin()
+  if steps % 2 == 0 { play(SFX_STEP) } else { play(SFX_STEP2) }
+  step_to(t, d)
+}
+
+// The candle moves into cell t (the record has begun).
+fn step_to(t: int, d: int) {
+  from_x = vis_x
+  from_y = vis_y
+  move_t = 0
+  ppos = t
+  lean = -fix(dir_dx[d]) * 3.0
+  act_done()
+  if ground(t) == T_PUDDLE {
+    rec_set(t, T_FLOOR)
+    wax = wax_max
+    play(SFX_REFILL)
+    burst(cell_x(t) + 8, cell_y(t) + 12, 10, K_WAX)
+  }
+  compute_draft()
+  after_action()
+}
+
+// Every action costs a step and a drop of wax.
+fn act_done() {
+  wax -= 1
+  steps += 1
+  rec_commit()
+}
+
+fn after_action() {
+  if ground(ppos) == T_EXIT && exit_open {
+    level_solved()
+    return
+  }
+  if draft[ppos] != 0 {
+    pstate = P_BLOWN
+    pstate_t = 0
+    melt_t = 0
+    play(SFX_BLOWN)
+    shake = 8
+    let d = draft[ppos] - 1
+    for k in 0..10 {
+      spawn(K_WIND, fix(cell_x(ppos) + 8), fix(cell_y(ppos) - 2 + rnd(6)),
+            fix(dir_dx[d]) * (1.0 + rndf() * 2.0), fix(dir_dy[d]) * (1.0 + rndf() * 2.0) - 0.2, 20 + rnd(20))
+    }
+    return
+  }
+  if wax <= 0 {
+    wax = 0
+    pstate = P_BURNT
+    pstate_t = 0
+    melt_t = 0
+    play(SFX_BURNT)
+    return
+  }
+  if wax <= 3 { play(SFX_LOW) }
+}
+
+fn bump(d: int, sfx: int) {
+  bump_dir = d
+  bump_t = 8
+  play(sfx)
+}
+
+fn open_exit() {
+  exit_open = true
+  door_t = 0
+  play(SFX_DOOR)
+  for i in 0..NCELL {
+    if ground(i) == T_EXIT { burst(cell_x(i) + 8, cell_y(i) + 8, 16, K_SPARK) }
+  }
+}
+
+fn level_solved() {
+  pstate = P_SOLVED
+  pstate_t = 0
+  banner_t = 0
+  freeze = 8
+  flash = 8
+  shake = 6
+  play(SFX_SOLVED)
+  burst(cell_x(ppos) + 8, cell_y(ppos) + 6, 28, K_SPARK)
+  was_best = best[level]
+  new_best = was_best == 0 || steps < was_best
+  if new_best {
+    best[level] = steps
+    store_best(level)
+  }
+}
+
+// ---------------------------------------------------------------- play: update
+
+fn dir_input() -> int {
+  for d in 0..4 {
+    if pressed(dir_btn[d]) {
+      rep_dir = d
+      rep_t = 0
+      return d
+    }
+  }
+  if rep_dir >= 0 && held(dir_btn[rep_dir]) {
+    rep_t += 1
+    if rep_t >= REP_DELAY && (rep_t - REP_DELAY) % REP_RATE == 0 { return rep_dir }
+    return -1
+  }
+  rep_dir = -1
+  return -1
+}
+
+fn undo_input() -> bool {
+  if pressed(BTN_B) {
+    undo_t = 0
+    return true
+  }
+  if held(BTN_B) {
+    undo_t += 1
+    if undo_t >= 16 && undo_t % 4 == 0 { return true }
+  }
+  return false
+}
+
+fn do_undo() {
+  if undo() {
+    play(SFX_UNDO)
+    pstate = P_PLAY
+    pstate_t = 0
+  } else {
+    bump(D_NONE_BUMP, SFX_BUMP)
+  }
+}
+const D_NONE_BUMP = 4
+
+fn update_play() {
+  pstate_t += 1
+  animate_candle()
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  if pstate == P_PAUSE { update_pause(); return }
+  if pressed(BTN_START) && pstate == P_PLAY {
+    pstate = P_PAUSE
+    pause_sel = 0
+    play(SFX_SELECT)
+    return
+  }
+  if pstate == P_SOLVED {
+    banner_t += 1
+    if banner_t > 30 && pressed(BTN_A) || banner_t > 30 && pressed(BTN_START) {
+      play(SFX_SELECT)
+      if level == NLEV - 1 { go(ST_END) }
+      else {
+        level += 1
+        go(ST_PLAY)
+      }
+    } else if banner_t > 30 && pressed(BTN_B) {
+      play(SFX_SELECT)
+      go(ST_SELECT)
+    }
+    return
+  }
+  if pstate == P_BURNT || pstate == P_BLOWN {
+    melt_t += 1
+    if pressed(BTN_B) { do_undo(); return }
+    if melt_t > 20 && pressed(BTN_A) { restart(); return }
+    if pressed(BTN_START) { pstate_t = 0; pstate = P_PAUSE; pause_sel = 1; return }
+    return
+  }
+  // playing
+  if undo_input() { do_undo(); return }
+  if held(BTN_A) {
+    hold_a += 1
+    if hold_a >= RESTART_HOLD { restart(); return }
+  } else { hold_a = 0 }
+  let d = dir_input()
+  if d >= 0 { try_move(d) }
+  if wax <= 3 && wax > 0 {
+    low_t += 1
+  } else { low_t = 0 }
+}
+
+fn restart() {
+  play(SFX_UNDO)
+  start_level(level)
+  flash = 4
+  burst(cell_x(ppos) + 8, cell_y(ppos) + 4, 10, K_SPARK)
+}
+
+fn update_pause() {
+  if pressed(BTN_UP) { pause_sel = (pause_sel + 2) % 3; play(SFX_MOVE) }
+  if pressed(BTN_DOWN) { pause_sel = (pause_sel + 1) % 3; play(SFX_MOVE) }
+  if pressed(BTN_START) || pressed(BTN_B) {
+    pstate = P_PLAY
+    if wax <= 0 { pstate = P_BURNT }
+    play(SFX_SELECT)
+    return
+  }
+  if pressed(BTN_A) {
+    play(SFX_SELECT)
+    if pause_sel == 0 {
+      pstate = P_PLAY
+      if wax <= 0 { pstate = P_BURNT }
+      else if draft[ppos] != 0 { pstate = P_BLOWN }
+    } else if pause_sel == 1 { restart() }
+    else { go(ST_SELECT) }
+  }
+}
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+
+fn animate_candle() {
+  if move_t < MOVE_T { move_t += 1 }
+  let k = ease_out(fix(move_t) / MOVE_T)
+  vis_x = lerp(from_x, fix(cell_x(ppos)), k)
+  vis_y = lerp(from_y, fix(cell_y(ppos)), k)
+  lean = lean * 0.85
+  wax_shown = wax_shown + (fix(wax) - wax_shown) * 0.25
+  if bump_t > 0 { bump_t -= 1 }
+  if door_t < 99 { door_t += 1 }
+  if mc_from >= 0 {
+    mc_t += 1
+    if mc_t >= MOVE_T {
+      if mc_splash {
+        play(SFX_SPLASH)
+        burst(cell_x(mc_to) + 8, cell_y(mc_to) + 8, 12, K_SPLASH)
+        shake = 3
+      }
+      mc_from = -1
+    }
+  }
+}
+
+// ---------------------------------------------------------------- particles
+
+fn clear_parts() { for i in 0..NPART { parts[i].life = 0 } }
+
+fn spawn(kind: int, x: fix, y: fix, vx: fix, vy: fix, life: int) {
+  for i in 0..NPART {
+    let p = &parts[i]
+    if p.life <= 0 {
+      p.kind = kind
+      p.x = x
+      p.y = y
+      p.vx = vx
+      p.vy = vy
+      p.life = life
+      p.max = life
+      return
+    }
+  }
+}
+
+fn burst(x: int, y: int, n: int, kind: int) {
+  for k in 0..n {
+    let a = rndf()
+    let v = 0.4 + rndf() * 1.4
+    if kind == K_SPARK { spawn(kind, fix(x), fix(y), cos(a) * v, sin(a) * v - 0.8, 18 + rnd(18)) }
+    else if kind == K_SMOKE { spawn(kind, fix(x - 3 + rnd(7)), fix(y), (rndf() - 0.5) * 0.4, -0.3 - rndf() * 0.4, 24 + rnd(16)) }
+    else if kind == K_SPLASH { spawn(kind, fix(x), fix(y), cos(a) * v, -1.0 - rndf() * 1.5, 16 + rnd(10)) }
+    else { spawn(kind, fix(x - 5 + rnd(11)), fix(y), (rndf() - 0.5) * 0.6, -0.6 - rndf() * 1.2, 14 + rnd(10)) }
+  }
+}
+
+fn update_parts() {
+  for i in 0..NPART {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      if p.kind == K_SPARK { p.vy += 0.04; p.vx = p.vx * 0.96 }
+      else if p.kind == K_SMOKE { p.vx = p.vx * 0.95 }
+      else if p.kind == K_SPLASH || p.kind == K_WAX { p.vy += 0.12 }
+      else { p.vx = p.vx * 0.97; p.vy = p.vy * 0.97 }
+    }
+  }
+}
+
+fn draw_parts() {
+  for i in 0..NPART {
+    let p = &parts[i]
+    if p.life > 0 {
+      let age = (p.max - p.life) * 4 / p.max     // 0..3
+      let c = 5
+      if p.kind == K_SPARK {
+        if age == 0 { c = 5 } else if age == 1 { c = 6 } else if age == 2 { c = 7 } else { c = 8 }
+        plot(p.x, p.y, c)
+      } else if p.kind == K_SMOKE {
+        if age < 2 { c = 3 } else { c = 2 }
+        fill(p.x, p.y, 2, 2, c)
+      } else if p.kind == K_SPLASH {
+        if age < 2 { c = 15 } else { c = 14 }
+        plot(p.x, p.y, c)
+      } else if p.kind == K_WAX {
+        if age < 2 { c = 5 } else { c = 4 }
+        plot(p.x, p.y, c)
+      } else {
+        if age < 2 { c = 15 } else { c = 4 }
+        line(p.x, p.y, p.x - p.vx * 2, p.y - p.vy * 2, c)
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- play: draw
+
+fn compute_shade() {
+  // The candle lights a circle that shrinks as it melts; lit braziers and an open
+  // exit light their neighbours. Everything else is in the dark.
+  let cx = ppos % GW
+  let cy = ppos / GW
+  let r = 1 + (3 * wax + wax_max - 1) / wax_max
+  if pstate == P_BURNT || pstate == P_BLOWN { r = 0 }
+  for i in 0..NCELL {
+    let dx = abs(i % GW - cx)
+    let dy = abs(i / GW - cy)
+    let d2 = dx * dx + dy * dy
+    let s = 0
+    if d2 <= r * r { s = 2 } else if d2 <= (r + 1) * (r + 1) { s = 1 }
+    shade[i] = s
+  }
+  for i in 0..NCELL {
+    let o = thing(i)
+    if o == O_LIT || ground(i) == T_EXIT && exit_open {
+      let x = i % GW
+      let y = i / GW
+      for yy in max(0, y - 2)..min(GH, y + 3) {
+        for xx in max(0, x - 2)..min(GW, x + 3) {
+          let j = yy * GW + xx
+          let dd = abs(xx - x) + abs(yy - y)
+          if dd <= 2 && shade[j] < 2 { shade[j] = 2 }
+          else if dd <= 3 && shade[j] < 1 { shade[j] = 1 }
+        }
+      }
+    }
+  }
+}
+
+fn set_shade(s: int) {
+  remap()
+  if s == 1 { remap(2, 1); remap(4, 3) }
+  else if s == 0 { remap(1, 0); remap(2, 1); remap(3, 2); remap(4, 2) }
+}
+
+fn draw_room() {
+  compute_shade()
+  let anim = (state_t / 20) % 2
+  for i in 0..NCELL {
+    let g = ground(i)
+    let x = cell_x(i)
+    let y = cell_y(i)
+    if g != T_VOID {
+      set_shade(shade[i])
+      if g == T_WALL {
+        let below = i + GW
+        if below < NCELL && ground(below) != T_WALL && ground(below) < T_VENT {
+          sprite(SPR_WALLFACE, x, y, 0, 2, 2)
+        } else {
+          sprite(SPR_WALL, x, y, 0, 2, 2)
+        }
+      } else if g >= T_VENT {
+        let d = g - T_VENT
+        if d == 0 { sprite(SPR_VENT_SIDE, x, y, 0, 2, 2) }
+        else if d == 1 { sprite(SPR_VENT_SIDE, x, y, 1, 2, 2) }
+        else if d == 2 { sprite(SPR_VENT_UP, x, y, 0, 2, 2) }
+        else { sprite(SPR_VENT_UP, x, y, 2, 2, 2) }
+      } else {
+        if (i * 7 + i / GW) % 5 == 0 { sprite(SPR_FLOOR2, x, y, 0, 2, 2) }
+        else { sprite(SPR_FLOOR, x, y, 0, 2, 2) }
+        remap()
+        if g == T_WATER { sprite(SPR_WATER + anim * 2, x, y, 0, 2, 2) }
+        else if g == T_BRIDGE { sprite(SPR_BRIDGE, x, y, 0, 2, 2) }
+        else if g == T_PUDDLE { draw_puddle(x, y) }
+        else if g == T_EXIT { draw_exit(x, y) }
+      }
+    }
+  }
+  remap()
+  draw_drafts()
+  // things, row by row so tall ones overlap correctly
+  for i in 0..NCELL {
+    let o = thing(i)
+    let x = cell_x(i)
+    let y = cell_y(i)
+    if o == O_CRATE && !(mc_from >= 0 && i == mc_to) { sprite(SPR_CRATE, x, y, 0, 2, 2) }
+    else if o == O_BRAZ { sprite(SPR_BRAZ, x, y, 0, 2, 2) }
+    else if o == O_LIT { draw_lit(i, x, y) }
+    if i % GW == GW - 1 && i / GW == ppos / GW { draw_player() }
+  }
+  // the moving crate, on top
+  if mc_from >= 0 {
+    let k = ease_out(fix(mc_t) / MOVE_T)
+    let x = lerp(fix(cell_x(mc_from)), fix(cell_x(mc_to)), k)
+    let y = lerp(fix(cell_y(mc_from)), fix(cell_y(mc_to)), k)
+    sprite(SPR_CRATE, x, y, 0, 2, 2)
+  }
+}
+
+fn draw_puddle(x: int, y: int) {
+  sprite(SPR_PUDDLE, x, y, 0, 2, 2)
+  // a glint that wanders across the wax
+  let g = (state_t / 6 + x / 4) % 24
+  if g < 6 { plot(x + 5 + g, y + 9, 5) }
+}
+
+fn draw_exit(x: int, y: int) {
+  if exit_open {
+    sprite(SPR_EXIT_OPEN, x, y, 0, 2, 2)
+    let glow = (state_t / 8) % 3
+    fill(x + 6, y + 4 + glow, 4, 1, 5)
+    if door_t < 20 {
+      // the grate lifts away
+      let lift = door_t
+      clip(x, y, 16, 16)
+      sprite(SPR_EXIT, x, y - lift, 0, 2, 2)
+      clip()
+    }
+  } else {
+    sprite(SPR_EXIT, x, y, 0, 2, 2)
+  }
+}
+
+fn draw_lit(i: int, x: int, y: int) {
+  sprite(SPR_LIT + ((state_t / 7 + i) % 2) * 2, x, y, 0, 2, 2)
+  sprite(SPR_FLAME + (state_t / 5 + i) % 3, x + 4, y - 3)
+  if (state_t + i * 13) % 23 == 0 {
+    spawn(K_SPARK, fix(x + 6 + rnd(5)), fix(y + 1), (rndf() - 0.5) * 0.3, -0.6 - rndf() * 0.5, 20 + rnd(10))
+  }
+}
+
+fn draw_drafts() {
+  // Four lanes of wind per cell, moving at two speeds: the draft must be obvious,
+  // because stepping into it puts the candle out.
+  for i in 0..NCELL {
+    let d = draft[i]
+    if d != 0 {
+      let x = cell_x(i)
+      let y = cell_y(i)
+      let dir = d - 1
+      for k in 0..4 {
+        let lane = 2 + k * 4
+        let o = (state_t * (2 + k % 2) + i * 5 + k * 6) % 16
+        if dir == 0 { streak_h(x + o, y + lane, x + 15) }
+        else if dir == 1 { streak_h(x + 10 - o, y + lane, x + 15) }
+        else if dir == 2 { streak_v(x + lane, y + 10 - o, y + 15) }
+        else { streak_v(x + lane, y + o, y + 15) }
+      }
+    }
+  }
+}
+
+fn streak_h(x: int, y: int, xmax: int) {
+  let x0 = max(x, xmax - 15)
+  let x1 = min(x + 5, xmax)
+  if x1 > x0 { line(x0, y, x1, y, 15) }
+}
+
+fn streak_v(x: int, y: int, ymax: int) {
+  let y0 = max(y, ymax - 15)
+  let y1 = min(y + 5, ymax)
+  if y1 > y0 { line(x, y0, x, y1, 15) }
+}
+
+fn draw_player() {
+  let x = int(vis_x)
+  let y = int(vis_y)
+  if bump_t > 0 && bump_dir < 4 {
+    let k = bump_t
+    if k > 4 { k = 8 - k }
+    x += dir_dx[bump_dir] * k / 2
+    y += dir_dy[bump_dir] * k / 2
+  }
+  let h = 2 + int(9.0 * wax_shown / wax_max)
+  let flame = true
+  if pstate == P_BURNT {
+    h = max(0, h - melt_t / 3)
+    flame = melt_t < 6
+    if melt_t % 6 == 0 && melt_t < 60 { burst(x + 8, y + 12 - h - 2, 1, K_SMOKE) }
+  } else if pstate == P_BLOWN {
+    flame = false
+    if melt_t % 5 == 0 && melt_t < 50 { burst(x + 8, y + 12 - h - 3, 1, K_SMOKE) }
+  }
+  // the lift of a step: a little hop while sliding
+  let hop = 0
+  if move_t < MOVE_T { hop = (move_t * (MOVE_T - move_t)) / 4 }
+  draw_candle(x + 8, y + 12 - hop, h, flame, int(lean))
+  // restart ring while A is held
+  if hold_a > 6 && pstate == P_PLAY {
+    let k = (hold_a - 6) * 16 / (RESTART_HOLD - 6)
+    for a in 0..k {
+      let t = fix(a) / 16
+      plot(x + 8 + int(cos(t) * 11.0), y + 6 + int(sin(t) * 11.0), 6)
+    }
+  }
+}
+
+// The candle: a dish, a wax body as tall as the wax left, a wick and a flame.
+// cx is the centre, by the top of the dish, h the body height in pixels.
+fn draw_candle(cx: int, by: int, h: int, flame: bool, lean_px: int) {
+  sprite(SPR_DISH, cx - 8, by - 1, 0, 2, 1)
+  if h <= 0 {
+    fill(cx - 4, by - 1, 8, 1, 4)
+    return
+  }
+  let top = by - h
+  fill(cx - 4, top, 8, h, 5)
+  fill(cx + 1, top + 1, 2, h - 1, 4)
+  line(cx - 5, top, cx - 5, by - 1, 1)
+  line(cx + 4, top, cx + 4, by - 1, 1)
+  line(cx - 4, top - 1, cx + 3, top - 1, 1)
+  // a drip down the front
+  if h > 4 { line(cx - 3, top + 1, cx - 3, top + 3, 4) }
+  plot(cx - 1, top, 4)
+  plot(cx, top, 4)
+  // wick
+  line(cx, top - 2, cx, top - 1, 1)
+  if flame {
+    let f = (state_t / 5) % 3
+    sprite(SPR_FLAME + f, cx - 4 + clamp(lean_px, -2, 2), top - 10)
+  }
+}
+
+fn draw_play() {
+  if shake > 0 {
+    let a = shake / 3 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+  draw_room()
+  draw_parts()
+  camera()
+  draw_hud()
+  if pstate == P_SOLVED { draw_solved() }
+  else if pstate == P_BURNT || pstate == P_BLOWN { draw_failed() }
+  else if pstate == P_PAUSE { draw_pause() }
+}
+
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, OY, 1)
+  line(0, OY - 1, SCREEN_W - 1, OY - 1, 0)
+  let x = print(level + 1, 4, 2, 6)
+  print(lv_names[level], x + 6, 2, 4)
+  // steps / par, right-aligned
+  let px = 188 - 6 * digits(lv_par[level]) - 6
+  print("/", px, 2, 3)
+  print(lv_par[level], px + 6, 2, 3)
+  let sc = 5
+  if steps > lv_par[level] { sc = 4 }
+  print(steps, px - 6 * digits(steps), 2, sc)
+  // the wax: a burning fuse across the strip
+  let w = int(fix(176) * wax_shown / wax_max)
+  fill(8, 12, 176, 2, 0)
+  let fc = 5
+  if wax <= 3 && (state_t / 8) % 2 == 0 { fc = 8 }
+  if w > 0 { fill(8, 12, w, 2, fc) }
+  if wax > 0 && pstate != P_BURNT {
+    let fx = 8 + w
+    let f = (state_t / 4) % 2
+    plot(fx, 9 - f, 6)
+    fill(fx - 1, 10, 3, 2, 7)
+    plot(fx, 11, 6)
+  }
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  if n < 0 { n = -n }
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn center(s: str, y: int, c: int) { print(s, (SCREEN_W - 6 * len(s)) / 2, y, c) }
+
+fn shadow_center(s: str, y: int, c: int) {
+  let x = (SCREEN_W - 6 * len(s)) / 2
+  print(s, x + 1, y + 1, 0)
+  print(s, x, y, c)
+}
+
+fn panel(x: int, y: int, w: int, h: int) {
+  fill(x + 2, y + 2, w, h, 0)
+  fill(x, y, w, h, 1)
+  rect(x, y, w, h, 3)
+  line(x + 1, y + 1, x + w - 2, y + 1, 2)
+}
+
+fn draw_solved() {
+  let t = min(banner_t, 20)
+  let k = ease_back(fix(t) / 20)
+  let y = int(lerp(-50.0, 34.0, k))
+  panel(36, y, 120, 54)
+  // two flames either side of the words
+  sprite(SPR_FLAME + (state_t / 5) % 3, 46, y + 6)
+  sprite(SPR_FLAME + (state_t / 5 + 1) % 3, 138, y + 6)
+  shadow_center("ROOM LIT", y + 7, 6)
+  let x = print("STEPS ", 54, y + 20, 4)
+  x = print(steps, x, y + 20, 5)
+  x = print("  PAR ", x, y + 20, 4)
+  print(lv_par[level], x, y + 20, 5)
+  if steps <= lv_par[level] {
+    sprite(SPR_ICON_GOLD, 52, y + 30)
+    print("PERFECT FLAME", 63, y + 31, 6)
+  } else if new_best && was_best > 0 {
+    center("NEW BEST", y + 31, 6)
+  } else if new_best {
+    center("SOLVED", y + 31, 4)
+  } else {
+    let bx = print("BEST ", 72, y + 31, 3)
+    print(best[level], bx, y + 31, 3)
+  }
+  if banner_t > 30 && (state_t / 16) % 2 == 0 {
+    if level == NLEV - 1 { center("A ONWARD", y + 43, 5) }
+    else { center("A NEXT   B ROOMS", y + 43, 5) }
+  }
+}
+
+fn ease_back(t: fix) -> fix {
+  let s = t - 1.0
+  return 1.0 + s * s * (2.7 * s + 1.7)
+}
+
+fn draw_failed() {
+  if melt_t < 24 { return }
+  let t = min(melt_t - 24, 14)
+  let y = int(lerp(128.0, 82.0, ease_out(fix(t) / 14)))
+  panel(40, y, 112, 34)
+  if pstate == P_BURNT { shadow_center("BURNT OUT", y + 6, 8) }
+  else { shadow_center("BLOWN OUT", y + 6, 15) }
+  center("B UNDO  A RESTART", y + 20, 4)
+}
+
+fn draw_pause() {
+  // darken the room behind the menu with dark scanlines
+  for yy in OY..SCREEN_H step 2 { line(0, yy, SCREEN_W - 1, yy, 0) }
+  panel(56, 34, 80, 62)
+  shadow_center("PAUSED", 40, 6)
+  pause_item("RESUME", 0, 56)
+  pause_item("RESTART", 1, 68)
+  pause_item("ROOMS", 2, 80)
+}
+
+fn pause_item(s: str, n: int, y: int) {
+  let c = 3
+  if pause_sel == n {
+    c = 5
+    sprite(SPR_FLAME + (state_t / 5) % 3, 66, y - 1)
+  }
+  print(s, 78, y, c)
+}
+
+// ---------------------------------------------------------------- title
+
+fn capture(word: str) {
+  clear(0)
+  print(word, 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn draw_logo(x0: int, y0: int, size: int) {
+  for i in 0..lit_n {
+    fill(x0 + lit_x[i] * size + 1, y0 + lit_y[i] * size + 2, size, size, 1)
+  }
+  for i in 0..lit_n {
+    let x = lit_x[i]
+    let y = lit_y[i]
+    // the letters melt a little: a slow drip down some columns
+    let drip = 0
+    if y == 7 && (x * 7) % 5 == 0 { drip = int((sin(fix(state_t + x * 30) / 240) + 1.0) * 2.0) }
+    fill(x0 + x * size, y0 + y * size, size, size + drip, title_ramp[y])
+  }
+}
+
+fn update_title() {
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    play(SFX_SELECT)
+    flash = 4
+    if solved_count() == 0 {
+      level = 0
+      go(ST_PLAY)
+    } else {
+      level = first_unsolved()
+      go(ST_SELECT)
+    }
+  }
+  if state_t % 9 == 0 {
+    let k = rnd(5)
+    spawn(K_SPARK, fix(24 + k * 36 + rnd(3)), 98.0, (rndf() - 0.5) * 0.3, -0.5 - rndf() * 0.6, 30 + rnd(20))
+  }
+}
+
+fn draw_title() {
+  // a floor of stone in the dark, a row of candles of every height
+  for yy in 0..3 {
+    for xx in 0..12 {
+      sprite(SPR_FLOOR, xx * 16, 80 + yy * 16, 0, 2, 2)
+    }
+  }
+  fill(0, 80, SCREEN_W, 4, 0)
+  draw_parts()
+  for k in 0..5 {
+    let h = 3 + ((k * 5 + 3) % 9)
+    if k == 2 { h = 11 }
+    let lean_px = int(sin(fix(state_t + k * 40) / 120) * 1.5)
+    draw_candle(24 + k * 36, 110, h, true, lean_px)
+  }
+  draw_logo(6, 18, 3)
+  center("LIGHT THE FIRES BEFORE YOU MELT", 52, 4)
+  // progress from save memory
+  let sc = solved_count()
+  if sc > 0 {
+    let x = print("ROOMS LIT ", 34, 66, 3)
+    x = print(sc, x, 66, 6)
+    x = print("/16  ", x, 66, 3)
+    sprite(SPR_ICON_GOLD, x, 65)
+    print(perfect_count(), x + 10, 66, 6)
+  }
+  if (state_t / 20) % 2 == 0 { shadow_center("PRESS A", 116, 5) }
+}
+
+// ---------------------------------------------------------------- level select
+
+fn update_select() {
+  let moved = false
+  if pressed(BTN_LEFT) && sel % 4 > 0 { sel -= 1; moved = true }
+  if pressed(BTN_RIGHT) && sel % 4 < 3 { sel += 1; moved = true }
+  if pressed(BTN_UP) && sel >= 4 { sel -= 4; moved = true }
+  if pressed(BTN_DOWN) && sel < 12 { sel += 4; moved = true }
+  if moved { play(SFX_MOVE) }
+  if state_t > 8 && (pressed(BTN_A) || pressed(BTN_START)) {
+    if unlocked(sel) {
+      play(SFX_SELECT)
+      level = sel
+      go(ST_PLAY)
+    } else {
+      play(SFX_LOCKED)
+      shake = 4
+    }
+  }
+  if pressed(BTN_B) {
+    play(SFX_MOVE)
+    go(ST_TITLE)
+  }
+}
+
+fn draw_select() {
+  fill(0, 0, SCREEN_W, 14, 1)
+  print("CHOOSE A ROOM", 4, 3, 6)
+  let x = print(solved_count(), 136, 3, 5)
+  print("/16 LIT", x, 3, 3)
+  for n in 0..NLEV {
+    let cx = 8 + (n % 4) * 24
+    let cy = 20 + (n / 4) * 24
+    let bg = 1
+    if n == sel { bg = 2 }
+    fill(cx, cy, 20, 20, bg)
+    if n == sel { rect(cx - 1, cy - 1, 22, 22, 6) } else { rect(cx, cy, 20, 20, 2) }
+    if !unlocked(n) {
+      sprite(SPR_ICON_LOCK, cx + 6, cy + 6)
+    } else {
+      let nc = 4
+      if solved(n) { nc = 5 }
+      let tx = cx + 10 - 3 * digits(n + 1)
+      print(n + 1, tx, cy + 3, nc)
+      if solved(n) {
+        if best[n] <= lv_par[n] { sprite(SPR_ICON_GOLD, cx + 6, cy + 11) }
+        else { sprite(SPR_ICON_FLAME, cx + 6, cy + 11) }
+      }
+    }
+  }
+  // the chosen room: a map in miniature and its numbers
+  let px = 116
+  let py = 22
+  fill(px - 2, py - 2, 52, 32, 0)
+  rect(px - 3, py - 3, 54, 34, 2)
+  if unlocked(sel) {
+    draw_mini(sel, px, py)
+  } else {
+    sprite(SPR_ICON_LOCK, px + 20, py + 10)
+  }
+  let name = lv_names[sel]
+  print(name, 140 - 3 * len(name), 62, 5)
+  if unlocked(sel) {
+    let bx = print("BEST ", 110, 76, 3)
+    if solved(sel) { print(best[sel], bx, 76, 5) } else { print("-", bx, 76, 2) }
+    bx = print("PAR  ", 110, 86, 3)
+    print(lv_par[sel], bx, 86, 5)
+    bx = print("WAX  ", 110, 96, 3)
+    print(lv_wax[sel], bx, 96, 5)
+  } else {
+    print("LIGHT AN", 116, 78, 3)
+    print("EARLIER ROOM", 104, 88, 3)
+  }
+  fill(0, 118, SCREEN_W, 10, 1)
+  print("A PLAY   B TITLE", 48, 119, 4)
+}
+
+fn draw_mini(n: int, x0: int, y0: int) {
+  for y in 0..GH {
+    let row = lv_rows[n * GH + y]
+    for x in 0..GW {
+      let ch = char_at(row, x)
+      let c = -1
+      if ch == '#' { c = 3 }
+      else if ch == '.' { c = 1 }
+      else if ch == '@' { c = 5 }
+      else if ch == 'E' { c = 6 }
+      else if ch == 'o' { c = 4 }
+      else if ch == '~' { c = 14 }
+      else if ch == 'B' { c = 8 }
+      else if ch == 'C' { c = 11 }
+      else if ch == '>' || ch == '<' || ch == '^' || ch == 'v' { c = 15 }
+      if c >= 0 { fill(x0 + x * 4, y0 + y * 4, 4, 4, c) }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the end
+
+fn update_end() {
+  if state_t % 5 == 0 {
+    burst(20 + rnd(152), 30 + rnd(60), 6, K_SPARK)
+  }
+  if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(SFX_SELECT)
+    go(ST_TITLE)
+  }
+}
+
+fn draw_end() {
+  draw_parts()
+  draw_logo(6, 14, 3)
+  shadow_center("EVERY FIRE IS LIT", 48, 6)
+  let total = 0
+  for i in 0..NLEV { total += best[i] }
+  let x = print("ROOMS LIT  ", 42, 66, 3)
+  x = print(solved_count(), x, 66, 5)
+  print("/16", x, 66, 3)
+  x = print("PERFECT    ", 42, 76, 3)
+  x = print(perfect_count(), x, 76, 5)
+  print("/16", x, 76, 3)
+  x = print("ALL STEPS  ", 42, 86, 3)
+  print(total, x, 86, 5)
+  draw_candle(96, 116, 11, true, 0)
+  if state_t > 60 && (state_t / 20) % 2 == 0 { shadow_center("PRESS A", 120, 5) }
+}
+
+// ---------------------------------------------------------------- palette effects
+
+fn apply_palette() {
+  let f = 1.0
+  if fade_out > 0 { f = fix(fade_out) / FADE }
+  else if fade_in > 0 { f = 1.0 - fix(fade_in) / FADE }
+  let fl = 0.0
+  if flash > 0 { fl = fix(flash) / 16 }
+  let dim = 1.0
+  if state == ST_PLAY && (pstate == P_BURNT || pstate == P_BLOWN) {
+    dim = 1.0 - min(fix(melt_t) / 60, 0.35)
+  }
+  f = f * dim
+  if f >= 1.0 && fl <= 0.0 {
+    if pal_dirty {
+      palette()
+      pal_dirty = false
+    }
+    return
+  }
+  pal_dirty = true
+  for i in 0..16 {
+    let r = fix(base_pal[i * 3]) * f
+    let g = fix(base_pal[i * 3 + 1]) * f
+    let b = fix(base_pal[i * 3 + 2]) * f
+    if fl > 0.0 {
+      r = lerp(r, 255.0, fl)
+      g = lerp(g, 230.0, fl)
+      b = lerp(b, 180.0, fl)
+    }
+    palette(i, int(r), int(g), int(b))
+  }
+}
+== sprites ==
+; Palette in use: stone 0 1 2 3 4 (night to mist), wax 5 4, fire 6 7 8, bronze 9,
+; wood 11 10 (clay, bark), water 13 14, cold air 15. Light falls from the top-left.
+;
+; 2: floor, plum slabs with a dusk top edge; joints are 0 (the dark between stones)
+# 2 2x2
+2222222.2222222.
+1111111.1111111.
+1111111.1121111.
+1111111.1111111.
+1112111.1111111.
+1111111.1111111.
+1111111.1111111.
+................
+222.22222222.222
+111.11111111.111
+111.11111111.111
+111.11112111.111
+111.11111111.111
+121.11111111.111
+111.11111111.111
+................
+; 4: floor with a crack
+# 4 2x2
+2222222.2222222.
+1111111.1111111.
+1111111.1111111.
+1111.11.1111111.
+11111.1.1111111.
+111111..1111111.
+1111111.1111111.
+................
+222.22222222.222
+111.11111111.111
+111.11111111.111
+111.111111.1.111
+111.1111111..111
+111.11111111.111
+111.11111111.111
+................
+; 6: wall seen from above, lavender bricks lit on top
+# 6 2x2
+4444444444444444
+3333333233333332
+3333333233333332
+3333333233333332
+3333333233333332
+3333333233333332
+3333333233333332
+2222222222222222
+4442444444424444
+3332333333323333
+3332333333323333
+3332333333323333
+3332333333323333
+3332333333323333
+3332333333323333
+2222222222222222
+; 8: wall with its front face showing (the cell below is open)
+# 8 2x2
+4444444444444444
+3333333233333332
+3333333233333332
+3333333233333332
+3333333233333332
+3333333233333332
+2222222222222222
+2222212222222122
+2222212222222122
+2222212222222122
+1111111111111111
+2212222222122222
+2212222222122222
+2212222222122222
+1111111111111111
+1111111111111111
+; 10: the exit, barred
+# 10 2x2
+....11111111....
+..113333333311..
+.13344444444331.
+.13411111111431.
+1341414114141431
+1341414114141431
+1341414114141431
+1344444444444431
+1341414114141431
+1341414114141431
+1341414114141431
+1341414114141431
+1344444444444431
+1341111111111431
+1333333333333331
+.11111111111111.
+; 12: the exit, open: light pours in from beyond
+# 12 2x2
+....11111111....
+..113333333311..
+.13344444444331.
+.13488888888431.
+1348888888888431
+1348877777788431
+1347777777777431
+1347777777777431
+1347766666677431
+1347666666666431
+1346666666666431
+1346666555666431
+1346665555566431
+1346655555556431
+1333333333333331
+.11111111111111.
+; 14: a puddle of wax
+# 14 2x2
+................
+................
+................
+................
+................
+.....111111.....
+...1155555511...
+..155555555551..
+.15555544555551.
+.15555555555441.
+.14555555554441.
+..144455544441..
+...1144444411...
+.....111111.....
+................
+................
+; 32: a crate, clay planks with a bark brace
+# 32 2x2
+.11111111111111.
+1bbbbbbbbbbbbbb1
+1bb1111111111ba1
+1b1bbaaaaaaaa1a1
+1b1abbaaaaaaa1a1
+1b1aabbaaaaaa1a1
+1b1aaabbaaaaa1a1
+1b1aaaabbaaaa1a1
+1b1aaaaabbaaa1a1
+1b1aaaaaabbaa1a1
+1b1aaaaaaabba1a1
+1b1aaaaaaaabb1a1
+1bb1111111111aa1
+1baaaaaaaaaaaaa1
+1aaaaaaaaaaaaaa1
+.11111111111111.
+; 34: a cold brazier: a bronze bowl of grey coals
+# 34 2x2
+................
+................
+................
+................
+................
+..111111111111..
+.18888888888881.
+1822323232232281
+1899999999999991
+.19999999999991.
+..199999999991..
+...1119999111...
+.....198891.....
+.....199991.....
+....19999991....
+....11111111....
+; 36, 38: a lit brazier, two frames
+# 36 2x2
+................
+................
+...7.......7....
+...87..7..78....
+..8778.77.878...
+..177777777771..
+.18666566656681.
+1876757675765781
+1899999999999991
+.19999999999991.
+..199999999991..
+...1119999111...
+.....198891.....
+.....199991.....
+....19999991....
+....11111111....
+# 38 2x2
+................
+................
+.....7....7.....
+....778..787....
+..7.8777.878.7..
+..177777777771..
+.18665666566581.
+1875767576757681
+1899999999999991
+.19999999999991.
+..199999999991..
+...1119999111...
+.....198891.....
+.....199991.....
+....19999991....
+....11111111....
+; 40, 42: water, two frames of ripples
+# 40 2x2
+dddddddddddddddd
+ddeeeddddddddddd
+dddddddddeeedddd
+dddddddddddddddd
+dddddddddddddddd
+deeedddddddddddd
+dddddddeeedddddd
+dddddddddddddddd
+dddddddddddddddd
+ddddddddddeeeddd
+ddeeeddddddddddd
+dddddddddddddddd
+dddddddddddddddd
+dddddeeedddddddd
+ddddddddddddeeed
+dddddddddddddddd
+# 42 2x2
+dddddddddddddddd
+ddddeeeddddddddd
+dddddddddddeeedd
+dddddddddddddddd
+dddddddddddddddd
+dddeeedddddddddd
+dddddddddeeedddd
+dddddddddddddddd
+dddddddddddddddd
+eddddddddddddeee
+ddddeeeddddddddd
+dddddddddddddddd
+dddddddddddddddd
+dddddddeeedddddd
+deeddddddddddddd
+dddddddddddddddd
+; 44: a crate sunk in water: a raft to walk on
+# 44 2x2
+dddddddddddddddd
+deedddddddddeedd
+d11111111111111d
+d1bbbbbbbbbbbb1d
+d1aaaaaaaaaaaa1d
+d1bbbbbbbbbbbb1d
+d1aaaaaaaaaaaa1d
+d1bbbbbbbbbbbb1d
+d1aaaaaaaaaaaa1d
+d1bbbbbbbbbbbb1d
+d1aaaaaaaaaaaa1d
+d11111111111111d
+ddeeeddddddeeedd
+dddddddddddddddd
+dddeedddddddeedd
+dddddddddddddddd
+; 46: a vent in the wall blowing right (mirrored for left)
+# 46 2x2
+4444444444444444
+3333333333333333
+3332222222222222
+3321111111111111
+332fffffffffffff
+3321111111111111
+332fffffffffffff
+3321111111111111
+332fffffffffffff
+3321111111111111
+332fffffffffffff
+3321111111111111
+3332222222222222
+3333333333333333
+3333333333333333
+2222222222222222
+; 64: a vent blowing up (flipped for down)
+# 64 2x2
+432f1f1f1f1f1f34
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+332f1f1f1f1f1f33
+3322222222222233
+3333333333333333
+3333333333333333
+3333333333333333
+3333333333333333
+2222222222222222
+; 66: the candle's dish (16 x 8)
+# 66 2x1
+................
+..111111111111..
+.16666666666661.
+1b6bbbbbbbbbb6a1
+1abbbbbbbbbbbaa1
+.1aaaaaaaaaaaa1.
+..111111111111..
+................
+; 72-74: the flame, three frames
+# 72
+....8...
+...87...
+...778..
+..8767..
+..7667..
+.876567.
+.765567.
+..7667..
+# 73
+...8....
+...78...
+..877...
+..7678..
+..7667..
+.765678.
+.765567.
+..7667..
+# 74
+....8...
+....78..
+...778..
+..87668.
+..7667..
+.876567.
+.765567.
+..7667..
+; 75: a solved room; 76: solved within par; 77: locked
+# 75
+...8....
+..887...
+..8778..
+.87667..
+.876568.
+.765567.
+..7667..
+...77...
+# 76
+5...6..5
+...665..
+..6556..
+.65556..
+.655556.
+.655556.
+..6556..
+...66...
+# 77
+..3333..
+.33..33.
+.3....3.
+.444444.
+.433334.
+.431134.
+.433334.
+.444444.
+== instruments ==
+; 0 lead: soft pulse that settles and holds, slow vibrato like a guttering flame
+0: wave=1 attack=2 decay=10 sustain=7 release=10 vibrato=2 vibspeed=5
+; 1 bass: triangle, short decay so repeated notes stay apart
+1: wave=3 decay=12 sustain=6 release=5
+; 2 kick, 3 hat: quiet drums
+2: wave=5 decay=5 release=1 sweep=-48
+3: wave=5 decay=2 release=1
+; 5-15 sound effects (every one has a release, so the last row is not cut)
+5: wave=3 decay=3 release=1
+6: wave=5 decay=8 release=2 sweep=-24
+7: wave=1 decay=4 release=1 sweep=-12
+8: wave=5 attack=2 decay=10 release=3 sweep=16
+9: wave=2 decay=10 release=4
+10: wave=3 decay=4 sustain=6 release=3 vibrato=6 vibspeed=8
+11: wave=5 decay=14 release=4 sweep=-10
+12: wave=1 decay=3 release=1
+13: wave=4 decay=40 release=10 sweep=-8
+14: wave=5 attack=2 decay=36 release=10 sweep=-6
+15: wave=2 decay=2 release=1
+== patterns ==
+; THE SONG "Taper": D minor, four order rows of 16 rows at speed 8 (about 8.5 s a loop).
+; Chords, two per order row:
+;   row 0  Dm  Bb     row 1  F  C     row 2  Dm  Bb     row 3  Gm  A (A leads home)
+; Channel 0 melody, 1 bass, 2 drums; channel 3 is left free for sound effects.
+; 0: melody over Dm, Bb
+# 0 speed=8
+A-4 0 a
+...
+D-5 0 a
+F-5 0 a
+E-5 0 9
+...
+D-5 0 a
+...
+F-5 0 a
+...
+D-5 0 9
+...
+A#4 0 9
+...
+C-5 0 9
+...
+; 1: melody over F, C
+# 1 speed=8
+A-4 0 a
+...
+C-5 0 a
+F-5 0 a
+A-5 0 a
+...
+G-5 0 9
+F-5 0 9
+E-5 0 a
+...
+G-5 0 a
+...
+C-5 0 9
+...
+E-5 0 9
+off
+; 2: melody over Dm, Bb, climbing
+# 2 speed=8
+D-5 0 a
+...
+A-5 0 a
+...
+G-5 0 9
+F-5 0 9
+E-5 0 9
+F-5 0 a
+D-5 0 a
+...
+...
+...
+D-5 0 9
+F-5 0 9
+A#5 0 a
+...
+; 3: melody over Gm, A
+# 3 speed=8
+G-5 0 a
+...
+A#5 0 a
+...
+A-5 0 9
+G-5 0 9
+F-5 0 9
+D-5 0 9
+E-5 0 a
+...
+C#5 0 a
+...
+A-4 0 9
+...
+...
+off
+; 4: bass under Dm, Bb
+# 4 speed=8
+D-3 1 c
+...
+...
+A-2 1 9
+...
+...
+D-3 1 b
+...
+A#2 1 c
+...
+...
+F-2 1 9
+...
+...
+A#2 1 b
+...
+; 5: bass under F, C
+# 5 speed=8
+F-2 1 c
+...
+...
+C-3 1 9
+...
+...
+F-3 1 b
+...
+C-3 1 c
+...
+...
+G-2 1 9
+...
+...
+C-3 1 b
+...
+; 6: bass under Gm, A
+# 6 speed=8
+G-2 1 c
+...
+...
+D-3 1 9
+...
+...
+G-3 1 b
+...
+A-2 1 c
+...
+...
+E-2 1 9
+...
+...
+A-2 1 b
+...
+; 7: drums, soft: kick on the half bar, hats between
+# 7 speed=8
+C-3 2 b
+...
+C-7 3 3
+...
+C-7 3 5
+...
+C-7 3 3
+...
+C-3 2 9
+...
+C-7 3 3
+...
+C-7 3 5
+...
+C-7 3 3
+C-7 3 2
+; SOUND EFFECTS
+; 20, 21: a step (two pitches, alternating)
+# 20 speed=2
+G-4 5 6
+# 21 speed=2
+A-4 5 6
+; 22: a crate pushed: a scrape of noise and a low knock
+# 22 speed=4
+C-3 6 d
+G-2 7 8
+; 23: bump into something that will not move
+# 23 speed=4
+D-3 7 9
+; 24: a brazier catches: a whoosh, then a bright D minor chime
+# 24 speed=3
+C-4 8 c
+D-5 9 b
+A-5 9 b
+D-6 9 a
+; 25: wax refilled: a rising A major ripple
+# 25 speed=2
+A-4 a b
+C#5 a b
+E-5 a b
+A-5 a c
+; 26: a crate sinks into water
+# 26 speed=12
+E-5 b d
+; 27: undo: a quick fall
+# 27 speed=2
+E-5 c 9
+A-4 c 8
+; 28: the exit opens
+# 28 speed=4
+D-5 9 c
+F-5 9 c
+A-5 9 c
+D-6 9 d
+; 29: room solved
+# 29 speed=5
+D-5 0 d
+F-5 0 d
+A-5 0 d
+D-6 0 e
+...
+A-5 0 c
+D-6 0 e
+...
+; 30: burnt out: a long falling saw
+# 30 speed=20
+A-4 d c
+...
+; 31: blown out: a long falling rush of air
+# 31 speed=30
+C-6 e d
+; 32: menu move, 33: menu choose
+# 32 speed=2
+A-5 c 7
+# 33 speed=3
+D-6 9 a
+A-6 9 a
+; 34: low wax tick
+# 34 speed=3
+E-6 f 6
+; 35: hiss (the flame near water)
+# 35 speed=6
+C-7 b 7
+; 36: locked: a dull double knock
+# 36 speed=3
+C-4 6 a
+C-4 6 8
+== order ==
+00 04 07 --
+01 05 07 --
+02 04 07 --
+03 06 07 --
+== songs ==
+0: start=0 end=3 loop=0
