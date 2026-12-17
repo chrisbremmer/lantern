@@ -77,6 +77,7 @@ const SPR_FLAME = 72         // 8 x 8, three frames 72-74
 const SPR_ICON_FLAME = 75    // 8 x 8 icons
 const SPR_ICON_GOLD = 76
 const SPR_ICON_LOCK = 77
+const SPR_ICON_WAX = 78
 const SPR_DISH = 66          // 16 x 8
 
 // sound effect patterns
@@ -97,12 +98,22 @@ const SFX_SELECT = 33
 const SFX_LOW = 34
 const SFX_HISS = 35
 const SFX_LOCKED = 36
+const SFX_LOOK = 37
+
+// songs
+const SONG_EARLY = 0         // "Taper", the title and rooms 1-8
+const SONG_LATE = 1          // "Ember", rooms 9-16: slower and lower
+const SONG_END = 2           // "Every Fire", the ending
 
 const MOVE_T = 6             // frames for the candle to slide one cell
 const REP_DELAY = 13         // a held direction repeats after this many frames
 const REP_RATE = 7           // and then every this many
 const RESTART_HOLD = 40      // frames A must be held to restart
 const FADE = 10              // frames of each half of a screen transition
+const LOOK_START = 80        // a room starts fully lit for this long, then the dark closes in
+const LOOK_TAP = 150         // a tap of A lights the whole room for this long
+const LOOK_FADE = 14         // the last frames of a look, when the light draws back
+const BANNER_READY = 20      // the solved banner takes presses (buffered before) once it lands
 
 // The rooms: 7 rows of 12 per room.  # wall  . floor  @ start  E exit  o wax puddle
 // B brazier  C crate  ~ water  > < ^ v vents.  Par is the shortest solution, found by
@@ -275,6 +286,16 @@ var u_head = 0
 var u_len = 0
 var rec = 0
 
+// the room as it was before the last restart, so that B can take a restart back
+var snap_ok = false
+var snap_grid: byte[NCELL]
+var snap_ppos = 0
+var snap_wax = 0
+var snap_steps = 0
+var snap_head = 0
+var snap_len = 0
+var snap_used = 0            // ring records written since the restart (they overwrite old ones)
+
 // saves: best steps per room, two 16-bit halves per slot; 0 = not solved
 var best: int[NLEV]
 var sel = 0                  // level select cursor
@@ -286,6 +307,10 @@ var rep_dir = -1
 var rep_t = 0
 var undo_t = 0
 var hold_a = 0
+var a_wait = false           // A must be let go before it can start another restart
+var banner_req = 0           // a press on the solved banner, kept until it can act: 1 next, 2 rooms
+var cur_song = -1
+var look_t = 0               // frames left of the whole room lit (room start, or a tap of A)
 
 // the candle as drawn
 var vis_x = 0.0
@@ -344,7 +369,7 @@ fn init() {
     best[i * 2 + 1] = (v >> 16) & 0xFFFF
   }
   capture("WICK & WAX")
-  music(0)
+  song(SONG_EARLY)
 }
 
 fn update() {
@@ -387,6 +412,21 @@ fn enter(s: int) {
   clear_parts()
   if s == ST_PLAY { start_level(pending) }
   if s == ST_SELECT { sel = level }
+  if s == ST_TITLE { song(SONG_EARLY) }
+  if s == ST_END { song(SONG_END) }
+}
+
+// Start a song unless it is already playing; -1 stops the music.
+fn song(n: int) {
+  if n == cur_song { return }
+  cur_song = n
+  if n < 0 { music() } else { music(n) }
+}
+
+// The song of the room being played: Taper early on, Ember from room 9.
+fn room_song() -> int {
+  if level >= 8 { return SONG_LATE }
+  return SONG_EARLY
 }
 
 // ---------------------------------------------------------------- saves
@@ -452,12 +492,17 @@ fn start_level(n: int) {
   steps = 0
   u_head = 0
   u_len = 0
+  snap_ok = false
   pstate = P_PLAY
   pstate_t = 0
   melt_t = 0
   mc_from = -1
   hold_a = 0
+  a_wait = true
+  banner_req = 0
+  look_t = LOOK_START
   rep_dir = -1
+  song(room_song())
   count_unlit()
   exit_open = unlit == 0
   door_t = 99
@@ -532,9 +577,59 @@ fn rec_set(i: int, v: int) {
 fn rec_commit() {
   u_head = (u_head + 1) % UMAX
   if u_len < UMAX { u_len += 1 }
+  if u_len > snap_used { snap_used = u_len }
+}
+
+// Restart the room, keeping what it was so that B can take the restart back. A
+// restart of a room that is already fresh keeps the older copy instead.
+fn restart() {
+  play(SFX_UNDO)
+  let fresh = steps == 0 && u_len == 0
+  if !fresh {
+    for i in 0..NCELL { snap_grid[i] = grid[i] }
+    snap_ppos = ppos
+    snap_wax = wax
+    snap_steps = steps
+    snap_head = u_head
+    snap_len = u_len
+  }
+  let keep = snap_ok || !fresh
+  let head = u_head
+  start_level(level)
+  // new actions go on after the old records instead of over the newest ones
+  u_head = head
+  snap_ok = keep
+  if !fresh { snap_used = 0 }
+  flash = 4
+  burst(cell_x(ppos) + 8, cell_y(ppos) + 4, 10, K_SPARK)
+}
+
+// Put back the room as it was before the last restart.
+fn unrestart() {
+  for i in 0..NCELL { grid[i] = snap_grid[i] }
+  ppos = snap_ppos
+  wax = snap_wax
+  steps = snap_steps
+  u_head = snap_head
+  u_len = min(snap_len, UMAX - snap_used)
+  snap_ok = false
+  count_unlit()
+  exit_open = unlit == 0
+  door_t = 99
+  hint_t = 0
+  compute_draft()
+  snap_candle()
+  wax_shown = fix(wax)
+  mc_from = -1
+  flash = 4
+  look_t = 0
 }
 
 fn undo() -> bool {
+  if u_len == 0 && steps == 0 && snap_ok {
+    unrestart()
+    return true
+  }
   if u_len == 0 { return false }
   u_head = (u_head + UMAX - 1) % UMAX
   u_len -= 1
@@ -666,6 +761,7 @@ fn after_action() {
     pstate_t = 0
     melt_t = 0
     play(SFX_BLOWN)
+    song(-1)
     shake = 8
     let d = draft[ppos] - 1
     for k in 0..10 {
@@ -680,6 +776,7 @@ fn after_action() {
     pstate_t = 0
     melt_t = 0
     play(SFX_BURNT)
+    song(-1)
     return
   }
   if wax <= 3 { play(SFX_LOW) }
@@ -751,8 +848,10 @@ fn undo_input() -> bool {
 fn do_undo() {
   if undo() {
     play(SFX_UNDO)
-    pstate = P_PLAY
     pstate_t = 0
+    // only a taken-back restart can land on a candle that is already out
+    resume()
+    if pstate != P_PLAY { melt_t = 24 } else { song(room_song()) }
   } else {
     bump(D_NONE_BUMP, SFX_BUMP)
   }
@@ -762,6 +861,12 @@ const D_NONE_BUMP = 4
 fn update_play() {
   pstate_t += 1
   animate_candle()
+  if look_t > 0 { look_t -= 1 }
+  // presses on the solved banner are kept, even during the freeze, until it lands
+  if pstate == P_SOLVED && banner_req == 0 {
+    if pressed(BTN_A) || pressed(BTN_START) { banner_req = 1 }
+    else if pressed(BTN_B) { banner_req = 2 }
+  }
   if freeze > 0 {
     freeze -= 1
     return
@@ -775,15 +880,17 @@ fn update_play() {
   }
   if pstate == P_SOLVED {
     banner_t += 1
-    if banner_t > 30 && pressed(BTN_A) || banner_t > 30 && pressed(BTN_START) {
+    if banner_t >= BANNER_READY && banner_req == 1 {
       play(SFX_SELECT)
+      banner_req = 3
       if level == NLEV - 1 { go(ST_END) }
       else {
         pending = level + 1
         go(ST_PLAY)
       }
-    } else if banner_t > 30 && pressed(BTN_B) {
+    } else if banner_t >= BANNER_READY && banner_req == 2 {
       play(SFX_SELECT)
+      banner_req = 3
       go(ST_SELECT)
     }
     return
@@ -797,23 +904,26 @@ fn update_play() {
   }
   // playing
   if undo_input() { do_undo(); return }
-  if held(BTN_A) {
+  // A: a tap lights the whole room for a look; held, it restarts (once per press)
+  if !held(BTN_A) { a_wait = false }
+  if pressed(BTN_A) && !a_wait {
+    if look_t < LOOK_TAP - 20 { play(SFX_LOOK) }
+    look_t = LOOK_TAP
+  }
+  if held(BTN_A) && !a_wait {
     hold_a += 1
     if hold_a >= RESTART_HOLD { restart(); return }
   } else { hold_a = 0 }
   let d = dir_input()
-  if d >= 0 { try_move(d) }
+  if d >= 0 {
+    let before = steps
+    try_move(d)
+    // acting draws the light back to the candle
+    if steps != before { look_t = min(look_t, LOOK_FADE) }
+  }
   if wax <= 3 && wax > 0 {
     low_t += 1
   } else { low_t = 0 }
-}
-
-fn restart() {
-  play(SFX_UNDO)
-  start_level(level)
-  hint_t = 0
-  flash = 4
-  burst(cell_x(ppos) + 8, cell_y(ppos) + 4, 10, K_SPARK)
 }
 
 fn update_pause() {
@@ -945,6 +1055,11 @@ fn compute_shade() {
   let cy = ppos / GW
   let r = 1 + (3 * wax + wax_max - 1) / wax_max
   if pstate == P_BURNT || pstate == P_BLOWN { r = 0 }
+  // a look lights everything, then the dark closes in ring by ring
+  if look_t > 0 && pstate != P_BURNT && pstate != P_BLOWN {
+    r = max(r, look_t * 13 / LOOK_FADE - 1)
+  }
+  if pstate == P_PAUSE { r = 13 }
   for i in 0..NCELL {
     let dx = abs(i % GW - cx)
     let dy = abs(i / GW - cy)
@@ -970,10 +1085,15 @@ fn compute_shade() {
   }
 }
 
-fn set_shade(s: int) {
+// Darken a cell. Walls lose one step and floors two, so that in the dark the
+// walls still stand out from the floor between them.
+fn set_shade(s: int, wall: bool) {
   remap()
   if s == 1 { remap(2, 1); remap(4, 3) }
-  else if s == 0 { remap(1, 0); remap(2, 1); remap(3, 2); remap(4, 2) }
+  else if s == 0 {
+    if wall { remap(4, 3); remap(3, 2); remap(2, 1) }
+    else { remap(1, 0); remap(2, 1) }
+  }
 }
 
 fn draw_room() {
@@ -984,7 +1104,7 @@ fn draw_room() {
     let x = cell_x(i)
     let y = cell_y(i)
     if g != T_VOID {
-      set_shade(shade[i])
+      set_shade(shade[i], g == T_WALL || g >= T_VENT)
       if g == T_WALL {
         let below = i + GW
         if below < NCELL && ground(below) != T_WALL && ground(below) < T_VENT {
@@ -1189,19 +1309,26 @@ fn draw_hud() {
   line(0, OY - 1, SCREEN_W - 1, OY - 1, 0)
   let x = print(level + 1, 4, 2, 6)
   print(lv_names[level], x + 6, 2, 4)
-  // steps / par, right-aligned
-  let px = 188 - 6 * digits(lv_par[level]) - 6
-  print("/", px, 2, 3)
-  print(lv_par[level], px + 6, 2, 3)
+  // drops of wax left, as a number beside a drop
+  let low = wax <= 3 && (state_t / 8) % 2 == 0
+  sprite(SPR_ICON_WAX, 98, 1)
+  let wc = 5
+  if low { wc = 8 }
+  print(wax, 108, 2, wc)
+  // steps and par, right-aligned: "12 PAR 31"
+  let px = 188 - 6 * digits(lv_par[level])
+  print(lv_par[level], px, 2, 4)
+  print("PAR", px - 22, 2, 3)
   let sc = 5
   if steps > lv_par[level] { sc = 4 }
-  print(steps, px - 6 * digits(steps), 2, sc)
-  // the wax: a burning fuse across the strip
+  print(steps, px - 26 - 6 * digits(steps), 2, sc)
+  // the wax again: a burning fuse across the strip, one notch per drop
   let w = int(fix(176) * wax_shown / wax_max)
   fill(8, 12, 176, 2, 0)
   let fc = 5
-  if wax <= 3 && (state_t / 8) % 2 == 0 { fc = 8 }
+  if low { fc = 8 }
   if w > 0 { fill(8, 12, w, 2, fc) }
+  for k in 1..wax_max { fill(8 + 176 * k / wax_max, 12, 1, 2, 1) }
   if wax > 0 && pstate != P_BURNT {
     let fx = 8 + w
     let f = (state_t / 4) % 2
@@ -1260,7 +1387,7 @@ fn draw_solved() {
     let bx = print("BEST ", 72, y + 31, 3)
     print(best[level], bx, y + 31, 3)
   }
-  if banner_t > 30 && (state_t / 16) % 2 == 0 {
+  if banner_t >= BANNER_READY && (state_t / 16) % 2 == 0 {
     if level == NLEV - 1 { center("A ONWARD", y + 43, 5) }
     else { center("A NEXT   B ROOMS", y + 43, 5) }
   }
@@ -1284,14 +1411,21 @@ fn draw_failed() {
 fn draw_pause() {
   // darken the room behind the menu with dark scanlines
   for yy in OY..SCREEN_H step 2 { line(0, yy, SCREEN_W - 1, yy, 0) }
-  panel(40, 26, 112, 82)
-  shadow_center("PAUSED", 32, 6)
-  pause_item("RESUME", 0, 48)
-  pause_item("RESTART", 1, 60)
-  pause_item("ROOMS", 2, 72)
-  line(48, 86, 143, 86, 2)
-  print("B      UNDO", 52, 90, 3)
-  print("HOLD A RESTART", 52, 99, 3)
+  panel(40, 20, 112, 98)
+  shadow_center("PAUSED", 26, 6)
+  pause_item("RESUME", 0, 41)
+  pause_item("RESTART", 1, 53)
+  pause_item("ROOMS", 2, 65)
+  line(48, 79, 143, 79, 2)
+  // the controls, as a table: the button, then what it does
+  legend("B", "UNDO", 84)
+  legend("A", "LOOK", 94)
+  legend("HOLD A", "RESTART", 104)
+}
+
+fn legend(key: str, what: str, y: int) {
+  print(key, 52, y, 4)
+  print(what, 98, y, 3)
 }
 
 fn pause_item(s: str, n: int, y: int) {
@@ -1900,6 +2034,16 @@ dddddddddddddddd
 .431134.
 .433334.
 .444444.
+; 78: a drop of wax, for the HUD
+# 78
+...5....
+...55...
+..5554..
+.555554.
+.555544.
+.555544.
+..5444..
+...44...
 == instruments ==
 ; 0 lead: soft pulse that settles and holds, slow vibrato like a guttering flame
 0: wave=1 attack=2 decay=10 sustain=7 release=10 vibrato=2 vibspeed=5
@@ -1908,6 +2052,8 @@ dddddddddddddddd
 ; 2 kick, 3 hat: quiet drums
 2: wave=5 decay=5 release=1 sweep=-48
 3: wave=5 decay=2 release=1
+; 4 Ember lead: a soft triangle that swells and fades slowly
+4: wave=3 attack=3 decay=16 sustain=6 release=12 vibrato=3 vibspeed=4
 ; 5-15 sound effects (every one has a release, so the last row is not cut)
 5: wave=3 decay=3 release=1
 6: wave=5 decay=8 release=2 sweep=-24
@@ -2196,6 +2342,283 @@ E-3 1 9
 ...
 C#3 1 b
 ...
+; THE SECOND SONG "Ember" (rooms 9-16): A minor, four order rows at speed 12
+; (13 s a loop), slower and lower than Taper, a soft triangle lead and only a pulse
+; of drums. Chords, two per order row:
+;   row 0  Am  F     row 1  C  G     row 2  Am  F     row 3  Dm  E (leads home to Am)
+; 38: Ember melody over Am, F
+# 38 speed=12
+E-5 4 9
+...
+...
+...
+D-5 4 7
+C-5 4 8
+...
+A-4 4 8
+F-5 4 9
+...
+...
+...
+C-5 4 7
+...
+A-4 4 7
+...
+; 39: Ember melody over C, G
+# 39 speed=12
+G-4 4 8
+...
+C-5 4 9
+...
+E-5 4 9
+...
+...
+D-5 4 7
+D-5 4 9
+...
+B-4 4 8
+...
+G-4 4 8
+...
+...
+...
+; 40: Ember melody over Am, F, reaching up
+# 40 speed=12
+A-5 4 9
+...
+...
+G-5 4 7
+E-5 4 8
+...
+...
+...
+F-5 4 8
+...
+A-5 4 9
+...
+C-6 4 8
+...
+...
+...
+; 41: Ember melody over Dm, E: the turn home
+# 41 speed=12
+D-5 4 9
+...
+F-5 4 8
+...
+A-5 4 8
+...
+...
+...
+G#5 4 9
+...
+...
+E-5 4 8
+...
+B-4 4 7
+...
+off
+; 42: Ember bass under Am, F
+# 42 speed=12
+A-2 1 c
+...
+...
+...
+E-3 1 9
+...
+...
+...
+F-2 1 c
+...
+...
+...
+C-3 1 9
+...
+...
+...
+; 43: Ember bass under C, G
+# 43 speed=12
+C-3 1 c
+...
+...
+...
+G-2 1 9
+...
+...
+...
+G-2 1 c
+...
+...
+...
+D-3 1 9
+...
+...
+...
+; 44: Ember bass under Dm, E
+# 44 speed=12
+D-3 1 c
+...
+...
+...
+A-2 1 9
+...
+...
+...
+E-2 1 c
+...
+...
+...
+B-2 1 9
+...
+...
+...
+; 45: Ember drums: a soft heartbeat
+# 45 speed=12
+C-3 2 9
+...
+C-3 2 5
+...
+...
+...
+...
+...
+C-7 3 3
+...
+...
+...
+C-7 3 2
+...
+...
+...
+; THE ENDING "Every Fire": D major, the minor of Taper turned bright. Four order rows
+; at speed 8 with Taper's drums.
+;   row 0  D  G     row 1  A  D     row 2  Bm  G     row 3  A  D
+; 15: ending melody over D, G
+# 15 speed=8
+D-5 0 b
+...
+F#5 0 a
+...
+A-5 0 a
+...
+D-6 0 c
+...
+B-5 0 b
+...
+...
+...
+G-5 0 a
+...
+D-5 0 9
+...
+; 16: ending melody over A, D
+# 16 speed=8
+C#6 0 b
+...
+...
+...
+A-5 0 a
+...
+E-5 0 9
+...
+F#5 0 b
+...
+...
+...
+D-5 0 a
+...
+...
+...
+; 17: ending melody over Bm, G
+# 17 speed=8
+B-4 0 a
+...
+D-5 0 a
+...
+F#5 0 a
+...
+B-5 0 b
+...
+D-6 0 c
+...
+B-5 0 a
+...
+G-5 0 a
+...
+...
+...
+; 18: ending melody over A, D: home
+# 18 speed=8
+E-5 0 a
+...
+A-5 0 a
+...
+C#6 0 b
+...
+...
+...
+D-6 0 c
+...
+...
+...
+...
+...
+A-5 0 8
+...
+; 19: ending bass under D, G
+# 19 speed=8
+D-3 1 c
+...
+...
+...
+A-2 1 9
+...
+...
+...
+G-2 1 c
+...
+...
+...
+D-3 1 9
+...
+...
+...
+; 46: ending bass under A, D
+# 46 speed=8
+A-2 1 c
+...
+...
+...
+E-3 1 9
+...
+...
+...
+D-3 1 c
+...
+...
+...
+A-2 1 9
+...
+...
+...
+; 47: ending bass under Bm, G
+# 47 speed=8
+B-2 1 c
+...
+...
+...
+F#2 1 9
+...
+...
+...
+G-2 1 c
+...
+...
+...
+D-3 1 9
+...
+...
+...
 ; SOUND EFFECTS
 ; 20, 21: a step (two pitches, alternating)
 # 20 speed=2
@@ -2267,7 +2690,13 @@ C-7 b 7
 # 36 speed=3
 C-4 6 a
 C-4 6 8
+; 37: a look: the flame flares and the room shows (soft rising shimmer)
+# 37 speed=3
+D-5 a 6
+A-5 a 7
+D-6 a 6
 == order ==
+; 0-7 Taper, 8-11 Ember, 12-15 Every Fire
 00 04 07 --
 01 05 07 --
 02 04 07 --
@@ -2276,5 +2705,15 @@ C-4 6 8
 09 13 07 --
 10 12 07 --
 11 14 07 --
+38 42 45 --
+39 43 45 --
+40 42 45 --
+41 44 45 --
+15 19 07 --
+16 46 07 --
+17 47 07 --
+18 46 07 --
 == songs ==
 0: start=0 end=7 loop=0
+1: start=8 end=11 loop=8
+2: start=12 end=15 loop=12
