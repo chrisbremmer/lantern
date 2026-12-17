@@ -1,0 +1,141 @@
+/* Lantern design tokens.
+ *
+ * Everything the UI is painted with is defined here once. Other style sheets use
+ * these custom properties and never a literal colour.
+ *
+ * The 16 paints are the console's own palette, Lantern-16 (src/spec/memory.js);
+ * tests/unit/web/ui/tokens.test.js keeps this file and that table in step.
+ */
+
+:root {
+  /* ── Lantern-16, by name ─────────────────────────────────────────────── */
+  --c-night: #0d0b1a;
+  --c-plum: #2b2140;
+  --c-dusk: #4a3a6b;
+  --c-lavender: #7b6aa0;
+  --c-mist: #c9c3d9;
+  --c-paper: #fff8e7;
+  --c-lantern: #ffd866;
+  --c-flame: #ff9e3d;
+  --c-ember: #e8553a;
+  --c-wine: #9c2f4a;
+  --c-bark: #5a3a2e;
+  --c-clay: #a8704a;
+  --c-moss: #3fa66b;
+  --c-teal: #1f5c5a;
+  --c-sky: #3b8fd9;
+  --c-ice: #8fe0e8;
+
+  /* ── Lantern-16, by index (for swatches and anything that shows the palette) ── */
+  --pal-0: var(--c-night);
+  --pal-1: var(--c-plum);
+  --pal-2: var(--c-dusk);
+  --pal-3: var(--c-lavender);
+  --pal-4: var(--c-mist);
+  --pal-5: var(--c-paper);
+  --pal-6: var(--c-lantern);
+  --pal-7: var(--c-flame);
+  --pal-8: var(--c-ember);
+  --pal-9: var(--c-wine);
+  --pal-10: var(--c-bark);
+  --pal-11: var(--c-clay);
+  --pal-12: var(--c-moss);
+  --pal-13: var(--c-teal);
+  --pal-14: var(--c-sky);
+  --pal-15: var(--c-ice);
+
+  /* ── Surfaces: night and plum, and the steps between them ────────────── */
+  --bg-well: #080712; /* sunken: text boxes, code, canvases' surroundings */
+  --bg: var(--c-night); /* the room */
+  --bg-peg: #1e1730; /* the dots of the pegboard on the wall */
+  --bg-bench: #181327; /* panels and bars: night, a third of the way to plum */
+  --bg-raised: #201933; /* panel headers, cards, menus: two thirds of the way */
+  --bg-control: var(--c-plum); /* buttons and other things you press */
+  --bg-control-hover: #372b51; /* plum, 40% of the way to dusk */
+  --bg-selected: #3a2d55; /* a selected row: half way between plum and dusk */
+
+  /* ── Lines ───────────────────────────────────────────────────────────── */
+  --line-soft: var(--c-plum); /* dividers inside a panel */
+  --line: #3a2d55; /* panel borders */
+  --line-strong: var(--c-dusk); /* borders of controls */
+  --line-hover: var(--c-lavender);
+
+  /* ── Text: paper and mist ────────────────────────────────────────────── */
+  --text: var(--c-paper); /* headings, values, anything important */
+  --text-body: var(--c-mist); /* running text and labels */
+  --text-dim: #9e92ba; /* secondary text: between lavender and mist, readable on every surface */
+  --text-faint: var(--c-lavender); /* disabled and decorative only */
+  --text-on-accent: var(--c-night);
+
+  /* ── Meaning ─────────────────────────────────────────────────────────── */
+  --accent: var(--c-lantern); /* the one accent: selection, focus, the primary action */
+  --accent-edge: var(--c-clay); /* the shaded edge of something lantern-coloured */
+  --warn: var(--c-flame);
+  --danger: var(--c-ember);
+  --danger-edge: var(--c-wine);
+  --ok: var(--c-moss);
+  --focus: var(--c-lantern);
+
+  /* The glow: "r g b" so it can be used with any alpha: rgb(var(--glow) / 0.4). */
+  --glow: 255 216 102;
+  --night-rgb: 13 11 26;
+
+  /* ── Type ────────────────────────────────────────────────────────────── */
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px; /* the UI */
+  --fs-lg: 16px; /* reading text: the manual, descriptions */
+  --fs-xl: 20px;
+  --lh-tight: 1.25;
+  --lh: 1.45;
+  --lh-read: 1.6;
+
+  /* ── Space: a 4 px grid (two UI pixels) ──────────────────────────────── */
+  --px: 2px; /* one UI pixel: icons and pixel text are drawn at this size */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+
+  /* ── Sizes ───────────────────────────────────────────────────────────── */
+  --ctl-sm: 24px; /* dense tool rows */
+  --ctl: 32px; /* the default control height */
+  --ctl-lg: 44px; /* calls to action and anything touched with a finger */
+  --bar-h: 48px; /* the top bar */
+  --border: 2px; /* borders of panels and controls */
+  --hair: 1px; /* dividers */
+  --radius: 0px; /* corners are square */
+  --radius-soft: 2px; /* …or barely rounded, for large surfaces */
+  --content-max: 1120px; /* widest comfortable page (library, manual) */
+  --read-max: 68ch; /* widest comfortable paragraph */
+
+  /* ── Layers ──────────────────────────────────────────────────────────── */
+  --z-bar: 10;
+  --z-popover: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
+
+  /* ── Motion: brief, and stepped like a low frame rate ────────────────── */
+  --t-fast: 80ms;
+  --t: 140ms;
+  --t-slow: 280ms;
+  --ease-step: steps(3, end);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t: 0ms;
+    --t-slow: 0ms;
+  }
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lantern — a fantasy console</title>
+    <meta name="claude:search" content="Lantern is an original fantasy console that runs in the browser. Play the games in its library on a 192 by 128 pixel, 16 colour screen. Open any game in the studio to edit its code, sprites, map and sound, and debug it. The manual teaches the Wick language and the hardware." />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Lantern is an original fantasy console: play its games, or make your own with the built-in code, sprite, map and sound editors." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d0b1a" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Crect width='12' height='12' fill='%230d0b1a'/%3E%3Cpath fill='%23a8704a' d='M4 1h4v1H4zM3 3h6v1H3zM2 10h8v1H2z'/%3E%3Cpath fill='%23ffd866' d='M2 4h8v5H2zM3 9h6v1H3z'/%3E%3Cpath fill='%23fff8e7' d='M5 5h2v3H5z'/%3E%3C/svg%3E" />
+
+    <!-- The design system, in this order. -->
+    <link rel="stylesheet" href="./web/styles/tokens.css" />
+    <link rel="stylesheet" href="./web/styles/base.css" />
+    <link rel="stylesheet" href="./web/styles/components.css" />
+    <!-- One sheet per view and per studio tool; each is owned by the module of the same name. -->
+    <link rel="stylesheet" href="./web/styles/library.css" />
+    <link rel="stylesheet" href="./web/styles/play.css" />
+    <link rel="stylesheet" href="./web/styles/studio.css" />
+    <link rel="stylesheet" href="./web/styles/manual.css" />
+    <link rel="stylesheet" href="./web/styles/tool-code.css" />
+    <link rel="stylesheet" href="./web/styles/tool-sprites.css" />
+    <link rel="stylesheet" href="./web/styles/tool-map.css" />
+    <link rel="stylesheet" href="./web/styles/tool-sound.css" />
+    <link rel="stylesheet" href="./web/styles/tool-debug.css" />
+  </head>
+  <body>
+    <div id="app" class="shell" data-state="booting">
+      <div class="shell-boot" role="status">
+        <span class="shell-boot__lamp" aria-hidden="true"></span>
+        <p>Lighting the lantern…</p>
+        <noscript><p>Lantern needs JavaScript: the whole console runs in your browser.</p></noscript>
+      </div>
+    </div>
+    <script type="module" src="./web/app.js"></script>
+  </body>
+</html>
