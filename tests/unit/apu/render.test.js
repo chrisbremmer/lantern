@@ -400,7 +400,9 @@ test('a call with a bad sample rate does not disturb the sound that follows', ()
   const clean = build(undefined)
   assert.ok(Math.abs(risingCrossings(clean) - 440) <= 1.5)
   for (const rate of [0, -1, NaN, Infinity]) {
-    assert.deepEqual(build(rate), clean, `after render(out, ${rate})`)
+    const after = build(rate)
+    const differs = after.findIndex((s, i) => s !== clean[i])
+    if (differs >= 0) assert.fail(`after render(out, ${rate}) sample ${differs} is ${after[differs]}, not ${clean[differs]}`)
   }
 })
 

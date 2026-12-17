@@ -106,8 +106,20 @@ test('reset() restores the power-on sound exactly: the same registers and the sa
   script(used.apu, used.ram) // leaves notes sounding, noise registers advanced, a song playing
   used.apu.reset()
   const again = script(used.apu, used.ram)
-  assert.deepEqual(again.mirror, expected.mirror)
-  assert.deepEqual(again.audio, expected.audio)
+  // compared element by element: a deepEqual on this much data takes minutes to
+  // describe a difference
+  for (let t = 0; t < expected.mirror.length; t++) {
+    for (let i = 0; i < expected.mirror[t].length; i++) {
+      if (again.mirror[t][i] !== expected.mirror[t][i]) {
+        assert.fail(`tick ${t}: register 0x${(0x7160 + i).toString(16)} is ${again.mirror[t][i]}, a new chip has ${expected.mirror[t][i]}`)
+      }
+    }
+    for (let i = 0; i < expected.audio[t].length; i++) {
+      if (again.audio[t][i] !== expected.audio[t][i]) {
+        assert.fail(`tick ${t}: sample ${i} is ${again.audio[t][i]}, a new chip gives ${expected.audio[t][i]}`)
+      }
+    }
+  }
   assert.ok(expected.audio.some((buf) => buf.some((s) => s !== 0)), 'the script makes sound')
 })
 
