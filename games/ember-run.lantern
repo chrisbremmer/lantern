@@ -91,6 +91,7 @@ const EMBER_LOW = 330
 const CINDER_GAIN = 210
 const DOUSE_LOSS = 330
 const BAT_LOSS = 270
+const SWOOP_WAKE = 60            // a hanging bat wakes when the keeper is this close sideways
 
 // ---- states ------------------------------------------------------------------------
 const ST_TITLE = 0
@@ -948,7 +949,7 @@ fn update_bats() {
     } else {
       if b.state == 0 {
         // hanging; wakes when the player passes beneath
-        if abs(pcx - (b.x + 4)) < 44 && pcy > b.y && pcy - b.y < 90 {
+        if abs(pcx - (b.x + 4)) < SWOOP_WAKE && pcy > b.y && pcy - b.y < 90 {
           b.state = 1
           b.t = 0
         }
@@ -965,7 +966,14 @@ fn update_bats() {
         b.y += b.vy
         b.vy -= 0.065
         if b.vy < -1.6 { b.vy = -1.6 }
-        if b.t > 30 && (b.y <= b.hy || solid_at(int(b.x) + 4, int(b.y) + 1)) {
+        if solid_at(int(b.x) + 4, int(b.y) + 1) {
+          // glance off the rock and climb away from it, never back along the swoop
+          b.x -= b.vx
+          b.y -= b.vy
+          b.vx = -b.vx
+          b.vy = min(b.vy, -0.8)
+        }
+        if (b.t > 30 && b.y <= b.hy) || b.t > 120 {
           b.state = 3
           b.t = 0
         }
