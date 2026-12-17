@@ -33,6 +33,10 @@ var kindt: byte[256]
 var fnext: byte[256]
 var awake: byte[64]
 var nxt: byte[64]
+// which way each water cell is flowing (0 = right, 1 = left). A cell keeps its way
+// until it is blocked, so a stream runs out into a pool instead of wandering.
+var wdir: byte[GN]
+const SPREAD = 4                // how far surface water may slide in one frame
 
 // ---- what a cell is made of ----
 const K_EMPTY = 0
@@ -159,6 +163,7 @@ const P_STEAM = 1
 const P_PETAL = 2
 const P_GLINT = 3
 const P_FLY = 4
+const P_BUBBLE = 5             // a splash of water: hops up and falls back
 struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, kind: int, c: int }
 const MAXP = 56
 var parts: Part[MAXP]
@@ -180,6 +185,9 @@ var flower_cells = 0            // challenge 5: cells of the white flower at the
 var flower_x = 0
 var flower_y = 0
 var weed_cells = 0
+var fail_why = 0                // which fail card: 0 the flower burned, 1 no seeds, 2 no water
+var fail_title: str[3] = ["THE FLOWER BURNED", "THE SEEDS BURNED", "THE WATER IS GONE"]
+var fail_hint: str[3] = ["Wet plants do not burn.", "Melt the wax, not seeds.", "Fire and water make steam."]
 
 var chal_names: str[6] = ["FIRST SPROUT", "TOUCH THE MOON", "MEND THE POND", "RAIN FROM WAX", "FIREBREAK", "FULL BLOOM"]
 var chal_goal1: str[6] = ["Water a seed and grow", "Grow a plant up to", "Fill the pond with water", "Melt the tank to water", "Burn every weed, but", "Make ten flowers bloom"]
@@ -401,7 +409,8 @@ fn span(x: int, y: int, st: int) {
           if k >= K_SAND {
             // settled water (full all round and below) is the common case in a pond: skip it here
             if k != K_WATER || grid[i + GW] == 0 || grid[i + GW - 1] == 0 || grid[i + GW + 1] == 0 || grid[i - 1] == 0 || grid[i + 1] == 0 {
-              if cell(i, i - row, y, c, k) == 1 { i += 1 }
+              let r = cell(i, i - row, y, c, k)
+              if r > 0 { i += r }
             }
           }
         }
@@ -421,7 +430,8 @@ fn span(x: int, y: int, st: int) {
           if k >= K_SAND {
             // settled water (full all round and below) is the common case in a pond: skip it here
             if k != K_WATER || grid[i + GW] == 0 || grid[i + GW - 1] == 0 || grid[i + GW + 1] == 0 || grid[i - 1] == 0 || grid[i + 1] == 0 {
-              if cell(i, i - row, y, c, k) == -1 { i -= 1 }
+              let r = cell(i, i - row, y, c, k)
+              if r < 0 { i += r }
             }
           }
         }
@@ -459,20 +469,40 @@ fn do_fall(i: int, x: int, y: int) -> int {
   return 0
 }
 
+// Water falls, then slides along the surface in the way it is already flowing, up to
+// SPREAD cells a frame (stopping early where it can drop). Blocked, it turns round.
+// Returns how far it moved sideways (so the scan can skip the cell it moved into).
 fn do_water(i: int, x: int, y: int, c: int) -> int {
   let b = i + GW
-  if grid[b] == 0 { mv(i, b, x, y, 0, 1); return 0 }
-  let d = 1
-  if rnd(2) == 0 { d = -1 }
-  if grid[b + d] == 0 { mv(i, b + d, x, y, d, 1); return 0 }
-  if grid[b - d] == 0 { mv(i, b - d, x, y, -d, 1); return 0 }
-  if grid[i + d] == 0 {
-    if rnd(8) == 0 { if c == 0xEE { grid[i] = 0xFE } else { grid[i] = 0xEE } }
-    mv(i, i + d, x, y, d, 0)
-    return d
+  let wd = wdir[i]
+  if grid[b] == 0 { mv(i, b, x, y, 0, 1); wdir[b] = wd; return 0 }
+  let d = 1 - wd * 2
+  if grid[b + d] == 0 { mv(i, b + d, x, y, d, 1); wdir[b + d] = wd; return 0 }
+  if grid[b - d] == 0 { mv(i, b - d, x, y, -d, 1); wdir[b - d] = 1 - wd; return 0 }
+  let s = slide(i, d)
+  if s == 0 {
+    d = -d
+    wd = 1 - wd
+    s = slide(i, d)
+    if s == 0 { return 0 }
   }
-  if grid[i - d] == 0 { mv(i, i - d, x, y, -d, 0); return -d }
-  return 0
+  let j = i + s * d
+  if rnd(8) == 0 { if c == 0xEE { grid[i] = 0xFE } else { grid[i] = 0xEE } }
+  mv(i, j, x, y, s * d, 0)
+  wdir[j] = wd
+  return s * d
+}
+
+// how many empty cells water at i can slide toward d (at most SPREAD; stops over a drop)
+fn slide(i: int, d: int) -> int {
+  let s = 0
+  let j = i + d
+  while s < SPREAD && grid[j] == 0 {
+    s += 1
+    if grid[j + GW] == 0 { return s }
+    j += d
+  }
+  return s
 }
 
 fn do_molten(i: int, x: int, y: int) -> int {
@@ -704,7 +734,7 @@ fn bloom(g: ref Grow) {
   blooms += 1
   if state == ST_PLAY {
     total_blooms += 1
-    if (total_blooms & 3) == 0 || mode == MODE_CHAL { save(SLOT_BLOOMS, total_blooms) }
+    save(SLOT_BLOOMS, total_blooms)
   }
   bloomed = true
   for k in 0..6 { spawn(fix(x * 2 + 1), fix(y * 2), P_PETAL) }
@@ -732,6 +762,8 @@ fn spawn(x: fix, y: fix, kind: int) {
         let a = rndf()
         let v = 0.6 + rndf() * 1.6
         p.vx = cos(a) * v; p.vy = sin(a) * v; p.life = 30 + rnd(20); p.c = 6
+      } else if kind == P_BUBBLE {
+        p.vx = (rndf() - 0.5) * 0.5; p.vy = -0.5 - rndf() * 0.5; p.life = 10 + rnd(8); p.c = 15
       } else {
         p.vx = 0.0; p.vy = 0.0; p.life = 200 + rnd(200); p.c = 15
       }
@@ -747,6 +779,7 @@ fn update_parts() {
       p.life -= 1
       if p.kind == P_PETAL { p.vy += 0.04; p.vx = p.vx * 0.96 }
       else if p.kind == P_GLINT { p.vx = p.vx * 0.94; p.vy = p.vy * 0.94 + 0.02 }
+      else if p.kind == P_BUBBLE { p.vy += 0.08 }
       else if p.kind == P_FLY {
         p.vx = clamp(p.vx + (rndf() - 0.5) * 0.08, -0.4, 0.4)
         p.vy = clamp(p.vy + (rndf() - 0.5) * 0.08, -0.3, 0.3)
@@ -774,6 +807,9 @@ fn draw_parts() {
         if p.life > 14 { plot(p.x + 1, p.y, c) }
       } else if p.kind == P_PETAL {
         if p.life < 10 { c = 9 }
+        plot(p.x, p.y, c)
+      } else if p.kind == P_BUBBLE {
+        if p.life < 6 { c = 14 }
         plot(p.x, p.y, c)
       } else if p.kind == P_GLINT {
         if p.life < 12 { c = 7 } else if p.life > 30 { c = 5 }
@@ -955,6 +991,24 @@ fn count_filled(x0: int, y: int, x1: int) -> int {
   let i = idx(x0, y)
   for x in x0..x1 {
     if grid[i] != 0 { n += 1 }
+    i += 1
+  }
+  return n
+}
+
+fn any_growing() -> bool {
+  for k in 0..MAXG { if grows[k].alive { return true } }
+  return false
+}
+
+// cells of kind k in rows y0 .. y1 - 1 (empty runs of four are skipped at once)
+fn count_kind(k: int, y0: int, y1: int) -> int {
+  let n = 0
+  let i = idx(0, y0)
+  let e = idx(0, y1)
+  while i < e {
+    if peek32(GBASE + i) == 0 { i += 4; continue }
+    if kindt[grid[i]] == k { n += 1 }
     i += 1
   }
   return n
@@ -1177,8 +1231,10 @@ fn tools_input() {
   if held(BTN_B) {
     if pressed(BTN_LEFT) { next_tool(-1); b_used = true }
     if pressed(BTN_RIGHT) { next_tool(1); b_used = true }
-    if pressed(BTN_UP) && brush < 3 { brush += 1; b_used = true; play(23); tool_popup = 40 }
-    if pressed(BTN_DOWN) && brush > 0 { brush -= 1; b_used = true; play(23); tool_popup = 40 }
+    // at the limit the press still counts as a brush press (so letting go of B does
+    // not switch the tool); it just gives a duller click
+    if pressed(BTN_UP) { b_used = true; tool_popup = 40; if brush < 3 { brush += 1; play(23) } else { play(29) } }
+    if pressed(BTN_DOWN) { b_used = true; tool_popup = 40; if brush > 0 { brush -= 1; play(23) } else { play(29) } }
   }
   if released(BTN_B) && !b_used { next_tool(1) }
 }
@@ -1248,9 +1304,15 @@ fn pour() {
     if inside(x, y) {
       let i = idx(x, y)
       let c = grid[i]
+      if tool == T_WATER && kindt[c] == K_WATER {
+        // pouring under the surface: the water wells up and the pool rises from the top
+        while y > 0 && kindt[grid[i]] == K_WATER { i -= GW; y -= 1 }
+        c = grid[i]
+        if c == 0 && (k & 3) == 0 { spawn(fix(x * 2 + 1), fix(y * 2 + 1), P_BUBBLE) }
+      }
       if c == 0 {
         if tool == T_SAND { grid[i] = tex(K_SAND) }
-        else if tool == T_WATER { grid[i] = tex(K_WATER) }
+        else if tool == T_WATER { grid[i] = tex(K_WATER); wdir[i] = rnd(2) }
         else if tool == T_SEED { grid[i] = tex(K_SEED) }
         else if tool == T_WAX { grid[i] = tex(K_MOLTEN) }
         else { grid[i] = B_EMBER }
@@ -1292,12 +1354,18 @@ fn check_goal() -> int {
   } else if chal == 3 {
     prog = blooms; prog_max = 3
     if blooms >= 3 { return 1 }
+    // once the flames are out and nothing is growing, a run with no seeds or no water
+    // left can never be won: say so instead of leaving the player stuck
+    if fire_n == 0 && !any_growing() {
+      if count_kind(K_SEED, 0, GH - 1) == 0 { fail_why = 1; return -1 }
+      if count_kind(K_WATER, 0, GH - 1) == 0 { fail_why = 2; return -1 }
+    }
   } else if chal == 4 {
     let w = count_plants(1, 0, 43, 57)
     prog_max = weed_cells - weed_cells / 8
     prog = weed_cells - w
     let f = count_byte2(flower_x - 2, flower_y - 2, flower_x + 3, flower_y + 3, B_BLOOMWHITE, B_CENTRE)
-    if f * 3 < flower_cells * 2 { return -1 }
+    if f * 3 < flower_cells * 2 { fail_why = 0; return -1 }
     if prog >= prog_max && fire_n == 0 { return 1 }      // only once every flame is out
   } else {
     prog = blooms; prog_max = 10
@@ -1607,9 +1675,9 @@ fn draw_clear() {
 }
 
 fn draw_fail() {
-  panel(30, 26, 132, 44)
-  say_c("THE FLOWER BURNED", 33, 8)
-  say_c("Wet plants do not burn.", 45, 3)
+  panel(10, 26, 172, 44)
+  say_c(fail_title[fail_why], 33, 8)
+  say_c(fail_hint[fail_why], 45, 5)
   if state_t > 40 && ((state_t >> 4) & 1) == 0 { say_c("A: TRY AGAIN", 57, 4) }
 }
 
