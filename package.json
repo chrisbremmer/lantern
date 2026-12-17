@@ -2,6 +2,7 @@
   "name": "lantern",
   "version": "0.1.0",
   "description": "Lantern — an original fantasy console built from scratch: CPU, graphics, sound, the Wick language, editors and games.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
