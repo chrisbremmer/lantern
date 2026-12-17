@@ -139,7 +139,7 @@ streaks, the "B" bubble), it blows from ~1145 to ~1205 and the bot holds B throu
 The cart's `demo:` line is a full run recorded by a bot (`out/games/paper-boat/bot.mjs`,
 not committed: it steers toward the safe path `pth[]` a little ahead, goes for petals
 near the path, holds B in gusts and darts out of whirlpools). It passes the first
-bridge (WILLOW BEND) at tick ~2800. The poster (tick 2765) is the boat just before that
+bridge (WILLOW BEND) at tick ~2800. The poster (tick 2790) is the boat just before that
 bridge. Longer bot runs: the skilled bot reaches 600–1000 m (one run 1023 m); a bot
 that swerves off the path every ten seconds dies at 60–270 m.
 
