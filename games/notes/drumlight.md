@@ -45,6 +45,18 @@ note near costs 1 point of flame once the song is under way (so mashing fails).
 `resync()` re-aligns `clk` to the order row the sequencer reports if a frame ever
 lagged (`drift` counts corrections; it has stayed 0 in every run).
 
+## Feel, and one thing left out on purpose
+
+Hits light the drum in the lane's colour, push a beam of light up the lane, throw
+sparks and an expanding ring (a second, ice-blue ring for PERFECT), and pop the
+judgement (with EARLY/LATE under GREAT and GOOD). Misses grey the light out and let it
+fall past the drum, shake the field when lanterns were lit, and the lit lanterns cool
+through ember colours and go dark. Below a quarter of the candle the sky pulses red.
+The receptors and beat lines pulse on every beat; a full string of twelve lanterns
+flashes the screen. There is **no freeze frame**: stopping the game for even a few
+frames would stop the notes while the music plays on, which in a rhythm game reads as
+lag. Fades cover every screen change instead.
+
 ## Important globals
 
 | Global | Meaning |
