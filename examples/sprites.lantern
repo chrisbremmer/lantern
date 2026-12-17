@@ -1,0 +1,226 @@
+lantern cart v1
+title: Sprites
+author: Lantern examples
+desc: The same sprites flat and finished, on dark and light ground, and enlarged to study.
+genre: Example
+poster: 130
+demo: 0:- 150:RIGHT 152:- 300:RIGHT 302:- 450:RIGHT 452:- 600:RIGHT 602:-
+
+== code ==
+// SPRITES — making small pictures read.
+//
+// Each sprite is shown twice: FLAT (one colour per part) and DONE (finished), and the
+// finished one again on dark, middle and light ground. On the right, the chosen sprite
+// is drawn enlarged by reading the sprite sheet's bytes with peek().
+//
+// The recipe used for every DONE sprite:
+//   1. A clear silhouette first: it must read as one solid colour at 1x.
+//   2. A dark outline (colour 1, plum). Not colour 0: 0 is transparent in sprites.
+//   3. Light from the top-left: a lighter shade on top and left edges, a darker one
+//      on the bottom and right. Three shades of one ramp per material:
+//        warm  9 8 7 6 5     purple 1 2 3 4 5     green 13 12     wood 10 11     blue 13 14 15
+//   4. One or two bright pixels (a glint, an eye) where the eye should go.
+//   5. Check it: "lantern sheet examples/sprites.lantern -o sheet.png", and screenshots
+//      of it in the game on every background it will meet.
+//
+// LEFT/RIGHT choose which sprite to enlarge.
+
+const SHEET = 0x3000
+const COUNT = 5
+
+var names: str[COUNT] = ["SLIME", "HEART", "LANTERN", "LAMPLIGHTER", "CHEST"]
+var flat_n: int[COUNT] = [1, 2, 3, 4, 8]
+var done_n: int[COUNT] = [17, 18, 19, 6, 10]
+var size: int[COUNT] = [1, 1, 1, 2, 2]          // in sprites: 1 = 8 x 8, 2 = 16 x 16
+var chosen = 0
+
+fn update() {
+  if pressed(BTN_RIGHT) { chosen = (chosen + 1) % COUNT }
+  if pressed(BTN_LEFT) { chosen = (chosen + COUNT - 1) % COUNT }
+}
+
+// The colour of one pixel of the sprite sheet: two pixels per byte, the even x in the
+// low nibble.
+fn sheet_pixel(sx: int, sy: int) -> int {
+  let b = peek(SHEET + sy * 64 + sx / 2)
+  if sx % 2 == 0 { return b & 15 }
+  return b >> 4
+}
+
+// Sprite n (w x h sprites) drawn `scale` times larger; colour 0 is left out, as
+// sprite() leaves it out.
+fn zoom(n: int, w: int, h: int, x: int, y: int, scale: int) {
+  let sx0 = n % 16 * 8
+  let sy0 = n / 16 * 8
+  for py in 0..h * 8 {
+    for px in 0..w * 8 {
+      let c = sheet_pixel(sx0 + px, sy0 + py)
+      if c != 0 { fill(x + px * scale, y + py * scale, scale, scale, c) }
+    }
+  }
+}
+
+fn draw() {
+  clear(0)
+  print("SPRITES", 4, 3, 6)
+  print("FLAT DONE ON GROUND", 4, 13, 3)
+
+  let y = 24
+  for i in 0..COUNT {
+    let s = size[i]
+    let pad = (2 - s) * 4                     // centre 8 x 8 sprites in 16 x 16 cells
+    if i == chosen { rect(1, y - 3, 104, 22, 6) }
+    sprite(flat_n[i], 4 + pad, y + pad, 0, s, s)
+    sprite(done_n[i], 24 + pad, y + pad, 0, s, s)
+    // The finished sprite on dark, middle and light ground.
+    fill(44, y - 2, 20, 20, 0)
+    fill(64, y - 2, 20, 20, 2)
+    fill(84, y - 2, 20, 20, 4)
+    for k in 0..3 { sprite(done_n[i], 46 + k * 20 + pad, y + pad, 0, s, s) }
+    y += 21
+  }
+
+  // The enlarged view of the chosen sprite: 8 pixels per sprite pixel at 8 x 8,
+  // 4 at 16 x 16.
+  let s = size[chosen]
+  let scale = 8 / s
+  rect(108, 20, 80, 80, 2)
+  zoom(done_n[chosen], s, s, 116, 28, scale)
+  print(names[chosen], 108 + (80 - len(names[chosen]) * 6) / 2, 104, 5)
+  print("< >", 139, 116, 3)
+}
+== sprites ==
+; FLAT versions: one colour per part, no outline.
+; 1: slime
+# 1
+........
+...cc...
+..cccc..
+.c2cc2c.
+.cccccc.
+.cccccc.
+..cccc..
+........
+; 2: heart
+# 2
+........
+.88.88..
+8888888.
+8888888.
+.88888..
+..888...
+...8....
+........
+; 3: lantern
+# 3
+........
+...22...
+..7777..
+.766667.
+.766667.
+..7777..
+...22...
+........
+; 4: the lamplighter (16 x 16)
+# 4 2x2
+................
+.....22222......
+.....22222......
+....2222222..66.
+......bbb...6766
+......b1b....66.
+......bbb.....a.
+.....33333...a..
+....3333333.a...
+....33.3333a....
+....33.333......
+.....33333......
+.....33.33......
+.....22.22......
+....222.222.....
+................
+; 8: chest (16 x 16)
+# 8 2x2
+................
+................
+...bbbbbbbbbb...
+..bbbbbbbbbbbb..
+..bbbbbbbbbbbb..
+..666666666666..
+..bbbbb66bbbbb..
+..bbbbb626bbbb..
+..bbbbb66bbbbb..
+..bbbbbbbbbbbb..
+..bbbbbbbbbbbb..
+..666666666666..
+..bbbbbbbbbbbb..
+...bbbbbbbbbb...
+................
+................
+; DONE versions: outline in 1, light from the top-left, a glint.
+; 17: slime — the wet sheen is ice (15) on moss (12), shadow in deep teal (13)
+# 17
+...11...
+..1fc1..
+.1fccc1.
+1f1cc1c1
+1fccccd1
+1cccccd1
+.1cddd1.
+..1111..
+; 18: heart — ember (8), wine (9) shadow, flame (7) and paper (5) glint
+# 18
+.11.11..
+1571881.
+17888891
+18888891
+.188891.
+..1891..
+...11...
+........
+; 19: lantern — a light, so brightest in the middle
+# 19
+...11...
+..1321..
+.177771.
+17655671
+17655671
+.177771.
+..1221..
+...11...
+; 6: the lamplighter
+# 6 2x2
+....111111......
+...13333221.....
+...13322221.....
+..11111111111...
+....1bbbb1..111.
+....1b1ba1.17661
+....1bbaa1.16551
+...1433331.17671
+..143433321.111.
+..1314333211a1..
+..131433321a1...
+...11433221.....
+....1432321.....
+....1321221.....
+...112211221....
+...111111111....
+; 10: chest
+# 10 2x2
+................
+...1111111111...
+..1666666666b1..
+.16bbbbbbbbbbb1.
+.16bbbbbbbbbba1.
+.15666666666671.
+.16bbbb66bbbba1.
+.16bbbb616bbba1.
+.16bbbb66bbbba1.
+.16bbbbbbbbbba1.
+.16bbbbbbbbbba1.
+.15666666666671.
+.1bbbbbbbbbbba1.
+..1baaaaaaaaa1..
+...1111111111...
+................
