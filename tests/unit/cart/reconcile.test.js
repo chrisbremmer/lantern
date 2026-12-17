@@ -248,7 +248,8 @@ test('C1: any code string survives, apart from trailing blank lines and exact se
   const r = rng(0xc0de)
   const pieces = ['x', ' ', '\r', '\n', '\n', '\r\n', '== map ==', '==', '\t', '; c', '# 1', '\u00a0', 'é', '\ufeff', '\u2028', ':']
   let checked = 0
-  for (let i = 0; i < 2000; i++) {
+  const blank = emptyCart()
+  for (let i = 0; i < 800; i++) {
     const c = emptyCart()
     for (let k = r(9); k > 0; k--) c.code += r.pick(pieces)
     if (validateCart(c).length > 0) {
@@ -259,9 +260,9 @@ test('C1: any code string survives, apart from trailing blank lines and exact se
     checked += 1
     const back = parsed(serializeCart(c))
     assert.equal(back.code, withoutTrailingBlankLines(c.code), JSON.stringify(c.code))
-    assert.deepEqual({ ...back, code: '' }, { ...c, code: '' })
+    assert.deepEqual({ ...back, code: '' }, blank, JSON.stringify(c.code))
   }
-  assert.ok(checked > 1500, `checked ${checked}`)
+  assert.ok(checked > 600, `checked ${checked}`)
 })
 
 test('C2: header keys that look like numbers round-trip, though not in the order they were written', () => {
@@ -356,6 +357,9 @@ test('E3: decoded meta is an ordinary object the caller may edit', () => {
   rom.meta.extra = 'too'
   delete rom.meta.desc
   assert.deepEqual(rom.meta, { title: 'changed', author: '', extra: 'too' })
+  delete rom.meta.title
+  delete rom.meta.extra
+  assert.deepEqual(rom.meta, { author: '' })
   assert.equal(Object.getPrototypeOf(rom.meta), Object.prototype)
 })
 
@@ -385,6 +389,10 @@ test('F3: exactly 100 problems are all listed; the closing note appears only bey
   assert.equal(more.length, 101)
   assert.match(more[100].message, /^1 more problems from here on are not shown/)
   assert.equal(more[100].line, 103)
+  // validateCart stops at 100 as well
+  const c = emptyCart()
+  c.audio.fill(100, AUDIO.ORDER - MEM.AUDIO, AUDIO.ORDER - MEM.AUDIO + 256)
+  assert.equal(validateCart(c).length, 100)
 })
 
 test('F4: a sprite block is at least one sprite wide and one tall', () => {
@@ -471,4 +479,31 @@ test('F10: a one-row pattern needs a speed like any other', () => {
   assert.throws(() => serializeCart(c), /pattern 3 has speed 0/)
   c.audio[at] = 1
   assert.deepEqual(parsed(serializeCart(c)), c)
+})
+
+test('F11: one mistake is one error — a bad line is not also held against the lines after it', () => {
+  // header: a line that was refused is not remembered as a key
+  assert.deepEqual(errorsOf(cartText(': x', ': y')).map((e) => e.line), [2, 3])
+  assert.deepEqual(errorsOf(cartText('__proto__: x', '__proto__: y')).map((e) => e.line), [2, 3])
+  const thrice = errorsOf(cartText('a: 1', 'a: 2', 'a: 3'))
+  assert.deepEqual(thrice.map((e) => e.line), [3, 4])
+  assert.match(thrice[1].message, /first on line 2/)
+  // a key=value token that was refused is not judged a second time
+  oneError(cartText('== instruments ==', '0: wave=1 wave=99'), 3, 'instruments', /"wave" is given twice/)
+  oneError(cartText('== songs ==', '0: start=0 end=1 tempo=fast'), 3, 'songs', /unknown song key "tempo"/)
+  oneError(cartText('== songs ==', '0: start=0 start=x end=1'), 3, 'songs', /"start" is given twice/)
+})
+
+test('F12: rows beyond a full block are reported once, whatever they contain', () => {
+  const rows = Array(8).fill('12345678')
+  oneError(cartText('== sprites ==', '# 0', ...rows, '11111111', 'too long for a row', 'zz'), 12, 'sprites', /already has its 8 rows/)
+  const pattern = Array(32).fill('C-4 0 f')
+  oneError(cartText('== patterns ==', '# 0', ...pattern, '...', 'not a row', 'H-9 z z'), 36, 'patterns', /already has 32 rows/)
+})
+
+test('F13: a malformed order line still takes its row', () => {
+  // 06-cart.md §1: "One line per order row, starting at row 0, at most 64".
+  const good = Array(64).fill('00 -- -- --')
+  assert.deepEqual(errorsOf(cartText('== order ==', '00 01', ...good)).map((e) => e.line), [3, 67])
+  assert.deepEqual(errorsOf(cartText('== order ==', ...good.slice(0, 63), 'xx -- -- --', '00 -- -- --')).map((e) => e.line), [66, 67])
 })

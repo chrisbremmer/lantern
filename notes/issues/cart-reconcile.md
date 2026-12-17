@@ -132,8 +132,8 @@ is something the text format can hold, so the cart is valid and has to be writte
 as it is. `serializeCart` now writes such a line followed by one more `\r` and the
 `\n` (reading removes exactly that one), and `validateCart` tests the line as it is.
 Every cart `parseCart` returns now round-trips exactly — checked on 1,500 mutated carts
-with carriage returns in the mix, on 2,000 random code strings, and on the 90,000 carts
-of the differential fuzz.
+with carriage returns in the mix, on 800 random code strings, and on the 90,000 carts
+of the differential fuzz (about 16,600 of which parse).
 
 What this changes for callers: a cart object whose code has `\r\n` line ends used to be
 saved with `\n`; it is now saved faithfully (`\r\r\n` in the file). It compiles to the
@@ -176,31 +176,49 @@ outcomes was left as it is, and a test of its own now states the decision.
 
 ## E. Found by mutating the code
 
-Every operator, constant and `continue` in `src/cart/` was mutated one at a time in a
-private copy of the tree and the three test sets were run against each mutant (843
-mutants). The survivors that were real gaps in the tests, all in behaviour the
-implementation already had right, are now pinned (tests E1–E3 and F1–F10):
+Every comparison, boolean operator, small constant, `± 1`, `continue`, `.trim()` and
+`!` in `src/cart/` was mutated one at a time in a private copy of the tree
+(`out/cart-reconcile/automut.mjs`; 843 mutants: 652 in `text.js`, 167 in `rom.js`, 24 in
+`build.js`) and the three test sets were run against each mutant.
+
+- Before this stage's tests: 753 killed, 90 survived.
+- With them: 796 killed, 47 survived. (One full run with the first batch of new tests
+  gave 784; the 12 survivors pinned after that were re-checked one mutant at a time
+  against `reconcile.test.js` and all 12 were killed.)
+
+The survivors that were real gaps in the tests, all in behaviour the implementation
+already had right, are now pinned (tests E1–E3 and F1–F13):
 
 - ROM: only the asset sections are trimmed (source text ending in NUL characters is
   kept); a one-byte section inside another is an overlap; a zero-length entry never is;
   decoded `meta` is an ordinary editable object.
 - Header lines of only white space are blank; a code section of only blank lines is
   empty code.
-- Exactly 100 problems are listed without the closing note (a mutant crashed there).
+- Exactly 100 problems are listed without the closing note (a mutant crashed there);
+  `validateCart` stops at 100 too.
 - `# 0 1x0` is refused like `# 0 0x1`.
 - One warning per redefining sprite block, not one per sprite.
 - After a malformed `@` line the rows under it are skipped until the next `@`.
 - A bad pattern header is one error with or without rows under it.
 - More than 72 order rows is still one error (a mutant wrote past the songs table and
-  threw).
+  threw); a malformed order line still takes its row.
 - A line with an error defines nothing, so a correct line for the same index after it
-  is not reported as a redefinition.
+  is not reported as a redefinition; a refused header line or `key=value` token is not
+  judged a second time; rows beyond a full sprite or pattern block are reported once.
 - A one-row pattern with speed 0 is refused by `validateCart`.
+- `codeStartLine` of a failed build.
 
-The remaining survivors are equivalent mutants (for example a loop bound that reads one
-undefined byte), wording of messages, or the `E_INTERNAL` path of `buildCart`, which
-only runs if the compiler breaks its promise not to throw and cannot be reached from a
-test without replacing the compiler.
+The 47 that remain:
+
+- 29 cannot change any result (for example a loop that reads one byte past an array and
+  gets `undefined`, a default that is overwritten before use, the `asset` flag on
+  sections that are never trimmed, a tie-break in a sort that is stable anyway);
+- 10 change only the wording of a message, which of two messages a malformed line
+  gets, or the `section` label of an error about a malformed section line;
+- 3 change bytes written into a cart that is already being rejected;
+- 5 are the `E_INTERNAL` path of `buildCart`, which runs only if the compiler breaks its
+  promise not to throw and cannot be reached from a test without replacing the
+  compiler.
 
 ## F. For the spec's author
 
