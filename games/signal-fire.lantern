@@ -1,0 +1,2248 @@
+lantern cart v1
+title: Signal Fire
+author: Lantern Launch Team
+desc: Shadows climb the mountain path at night. Light watch-fires beside it and keep the village's hearths burning for twenty waves.
+genre: Tower defence
+poster: 900
+demo: 0:- 30:A 32:- 60:A 62:- 90:A 92:-
+
+== code ==
+// SIGNAL FIRE — shadows climb a winding mountain path towards the village. Light
+// watch-fires on the stone plots beside the path to burn them away.
+//
+// Controls: the d-pad jumps the cursor between plots; A opens the fire menu (d-pad
+// picks, A builds or upgrades, B closes); B fast-forwards; START pauses.
+//
+// The path is read from the tile map at power-on: path tiles (8-13) are walked from
+// the one on the top row to the end at the village gate. Plots are the tiles numbered 7.
+
+const ST_TITLE = 0
+const ST_PLAY = 1
+const ST_OVER = 2
+const ST_WIN = 3
+
+const SLOT_BEST = 0          // best score
+const SLOT_WAVE = 1          // most waves cleared
+
+const MAP_W = 24
+const WAVES = 20
+const HEARTHS = 10
+const START_KINDLING = 35
+const FIRST_WAIT = 600       // frames before wave 1
+const WAVE_WAIT = 420        // frames between waves
+
+const T_PLOT = 7
+const T_PATH_FIRST = 8
+const T_PATH_LAST = 13
+
+const K_NONE = 0
+const K_TORCH = 1
+const K_BRAZIER = 2
+const K_BEACON = 3
+
+const S_WISP = 0
+const S_SHADE = 1
+const S_HUSK = 2
+const S_GLOOM = 3
+
+// sound effect patterns
+const SFX_BUILD = 10
+const SFX_POP = 11
+const SFX_BEAM = 12
+const SFX_WHOOMP = 13
+const SFX_LOST = 14
+const SFX_HORN = 15
+const SFX_BLIP = 16
+const SFX_DENY = 17
+const SFX_BOOM = 18
+const SFX_CHIME = 19
+const SFX_SELL = 20
+const SFX_UPGRADE = 21
+const SFX_DARK = 22
+const SFX_DAWN = 23
+
+// Fire stats, indexed by (kind - 1) * 3 + level.
+var tw_cost: int[9] = [10, 15, 25, 20, 30, 45, 30, 40, 60]
+var tw_range: int[9] = [22, 25, 28, 18, 21, 24, 46, 52, 58]
+var tw_cd: int[9] = [14, 11, 8, 50, 44, 38, 80, 72, 64]
+var tw_dmg: int[9] = [2, 3, 5, 4, 7, 11, 18, 30, 50]
+var tw_names: str[3] = ["TORCH", "BRAZIER", "BEACON"]
+var tw_blurb: str[3] = ["quick sparks", "burns all near", "slow, far, strong"]
+
+// Shadow stats by kind.
+var sh_hp: int[4] = [5, 12, 40, 220]
+var sh_speed: fix[4] = [0.85, 0.5, 0.32, 0.22]
+var sh_reward: int[4] = [1, 2, 6, 40]
+var sh_sprite: int[4] = [48, 50, 52, 54]
+var sh_icon: int[4] = [48, 50, 52, 58]
+
+// Twenty waves, three groups each: kind, count (0 = none), frames between spawns.
+var wg_kind: int[60] = [1,0,0, 1,0,0, 0,0,0, 1,0,0, 2,1,0, 0,0,0, 1,2,0, 0,1,0, 2,0,0, 3,1,0,
+                        1,0,0, 0,0,0, 2,1,0, 0,2,0, 3,0,0, 1,2,0, 0,0,0, 2,0,0, 1,0,2, 3,2,0]
+var wg_count: int[60] = [5,0,0, 8,0,0, 10,0,0, 8,6,0, 2,8,0, 16,0,0, 12,3,0, 12,10,0, 6,10,0, 1,10,0,
+                         18,0,0, 24,0,0, 8,12,0, 16,6,0, 2,12,0, 24,6,0, 30,0,0, 14,0,0, 20,20,8, 3,8,20]
+var wg_gap: int[60] = [70,0,0, 55,0,0, 30,0,0, 45,25,0, 120,40,0, 20,0,0, 32,90,0, 18,28,0, 70,16,0, 60,30,0,
+                       22,0,0, 12,0,0, 55,24,0, 14,50,0, 200,15,0, 18,45,0, 10,0,0, 40,0,0, 18,12,40, 240,45,12]
+
+struct Shadow {
+  alive: bool
+  kind: int
+  d: fix          // distance walked along the path, in pixels
+  spd: fix
+  hp: int
+  maxhp: int
+  x: fix
+  y: fix
+  hit: int        // frames of white hit flash
+  anim: int
+}
+
+struct Tower {
+  kind: int
+  lvl: int        // 0..2
+  cd: int         // frames until it may fire
+  spent: int      // kindling put in, for the refund
+  fx: int         // frames of the firing effect
+  bx: int         // where the beacon's beam struck
+  by: int
+  built: int      // frames of the build pop
+}
+
+struct Spark { alive: bool, x: fix, y: fix, tx: fix, ty: fix, tgt: int, dmg: int }
+struct Part { life: int, x: fix, y: fix, vx: fix, vy: fix, g: fix, c: int, ramp: int }
+struct Floater { life: int, x: int, y: fix, v: int }
+
+const MAX_SH = 48
+const MAX_SP = 24
+const MAX_PT = 96
+const MAX_FL = 10
+const MAX_PLOTS = 16
+const MAX_PATH = 80
+const MAX_LIT = 400
+
+var shadows: Shadow[MAX_SH]
+var towers: Tower[MAX_PLOTS]
+var sparks: Spark[MAX_SP]
+var parts: Part[MAX_PT]
+var floaters: Floater[MAX_FL]
+var pt_next = 0
+var fl_next = 0
+
+var plot_x: int[MAX_PLOTS]
+var plot_y: int[MAX_PLOTS]
+var plot_n = 0
+var path_px: int[MAX_PATH]
+var path_py: int[MAX_PATH]
+var path_n = 0
+var path_len = 0.0
+
+// game state
+var state = ST_TITLE
+var state_t = 0
+var next_state = 0
+var trans_out = 0
+var tick_n = 0
+var paused = false
+var fast = false
+var freeze = 0
+var shake = 0
+var flash_red = 0
+var flash_white = 0
+var ending = 0
+var end_to = 0
+var new_best = false
+
+var kindling = 0
+var hearths = 0
+var score = 0
+var best = 0
+var best_wave = 0
+var wave = 1
+var wave_on = false
+var countdown = 0
+var countdown_max = 1
+var gi = 0
+var g_left = 0
+var g_timer = 0
+var alive_n = 0
+var kills = 0
+var kill_snd = 0
+var banner_t = 0
+var banner_kind = 0
+var banner_v = 0
+
+// cursor and menu
+var sel = 0
+var cur_x = 0.0
+var cur_y = 0.0
+var menu = false
+var mopt = 0              // 0 left, 1 up, 2 right, 3 down
+var menu_t = 0
+var deny_t = 0
+var last_kind = K_TORCH
+var built_any = false
+var title_spawn = 0
+
+// palette
+var base_pal: byte[48]
+
+// big lettering
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var word_a: int[3]
+var word_b: int[3]
+
+// ------------------------------------------------------------------ start-up
+
+fn init() {
+  for i in 0..48 { base_pal[i] = peek(0x7100 + i) }
+  // colour 13 becomes the near-black outline of every sprite
+  base_pal[39] = 8
+  base_pal[40] = 6
+  base_pal[41] = 16
+  best = load(SLOT_BEST)
+  best_wave = load(SLOT_WAVE)
+  scan_map()
+  capture(0, "SIGNAL")
+  capture(1, "FIRE")
+  capture(2, "DAWN")
+  go(ST_TITLE)
+}
+
+fn is_path(mx: int, my: int) -> bool {
+  let t = tile(mx, my)
+  return t >= T_PATH_FIRST && t <= T_PATH_LAST
+}
+
+fn add_point(x: int, y: int) {
+  if path_n < MAX_PATH {
+    path_px[path_n] = x
+    path_py[path_n] = y
+    path_n += 1
+  }
+}
+
+// Find the plots and walk the path, from the tile on the top row to the village.
+fn scan_map() {
+  plot_n = 0
+  let sx = 0
+  for my in 0..16 {
+    for mx in 0..MAP_W {
+      if tile(mx, my) == T_PLOT && plot_n < MAX_PLOTS {
+        plot_x[plot_n] = mx
+        plot_y[plot_n] = my
+        plot_n += 1
+      }
+    }
+  }
+  for mx in 0..MAP_W {
+    if is_path(mx, 0) { sx = mx }
+  }
+  path_n = 0
+  add_point(sx * 8 + 4, -4)
+  let x = sx
+  let y = 0
+  let px = sx
+  let py = -1
+  loop {
+    add_point(x * 8 + 4, y * 8 + 4)
+    let found = false
+    let nx = 0
+    let ny = 0
+    if is_path(x + 1, y) && !(x + 1 == px && y == py) {
+      nx = x + 1
+      ny = y
+      found = true
+    } else if is_path(x - 1, y) && !(x - 1 == px && y == py) {
+      nx = x - 1
+      ny = y
+      found = true
+    } else if is_path(x, y + 1) && !(x == px && y + 1 == py) {
+      nx = x
+      ny = y + 1
+      found = true
+    } else if is_path(x, y - 1) && !(x == px && y - 1 == py) {
+      nx = x
+      ny = y - 1
+      found = true
+    }
+    if !found || path_n >= MAX_PATH { break }
+    px = x
+    py = y
+    x = nx
+    y = ny
+  }
+  path_len = fix((path_n - 1) * 8)
+}
+
+// Print a word once, read its pixels back, and keep the lit ones for big lettering.
+fn capture(w: int, text: str) {
+  clear(0)
+  print(text, 0, 0, 1)
+  word_a[w] = lit_n
+  for y in 0..8 {
+    for x in 0..6 * len(text) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  word_b[w] = lit_n
+  clear(0)
+}
+
+fn go(s: int) {
+  state = s
+  state_t = 0
+  if s == ST_TITLE {
+    clear_world()
+    hearths = HEARTHS
+    // a few fires burn on the mountain behind the title
+    towers[nearest_plot(2, 6)].kind = K_BEACON
+    towers[nearest_plot(19, 9)].kind = K_BRAZIER
+    towers[nearest_plot(15, 2)].kind = K_TORCH
+    towers[nearest_plot(11, 10)].kind = K_TORCH
+    music(0)
+  } else if s == ST_PLAY {
+    new_game()
+  }
+}
+
+fn go_soon(s: int) {
+  next_state = s
+  trans_out = 16
+}
+
+fn clear_world() {
+  for i in 0..MAX_SH { shadows[i].alive = false }
+  for i in 0..MAX_SP { sparks[i].alive = false }
+  for i in 0..MAX_PT { parts[i].life = 0 }
+  for i in 0..MAX_FL { floaters[i].life = 0 }
+  for i in 0..MAX_PLOTS {
+    let t = &towers[i]
+    t.kind = K_NONE
+    t.lvl = 0
+    t.fx = 0
+    t.built = 0
+  }
+}
+
+fn new_game() {
+  clear_world()
+  kindling = START_KINDLING
+  hearths = HEARTHS
+  score = 0
+  kills = 0
+  wave = 1
+  wave_on = false
+  countdown = FIRST_WAIT
+  countdown_max = FIRST_WAIT
+  gi = 0
+  g_left = 0
+  menu = false
+  fast = false
+  paused = false
+  ending = 0
+  freeze = 0
+  shake = 0
+  flash_red = 0
+  flash_white = 0
+  built_any = false
+  new_best = false
+  last_kind = K_TORCH
+  sel = nearest_plot(8, 3)
+  cur_x = fix(plot_x[sel] * 8)
+  cur_y = fix(plot_y[sel] * 8)
+}
+
+fn nearest_plot(cx: int, cy: int) -> int {
+  let best_i = 0
+  let best_d = 9999
+  for i in 0..plot_n {
+    let d = abs(plot_x[i] - cx) + abs(plot_y[i] - cy)
+    if d < best_d {
+      best_d = d
+      best_i = i
+    }
+  }
+  return best_i
+}
+
+// ------------------------------------------------------------------ update
+
+fn update() {
+  state_t += 1
+  if trans_out > 0 {
+    trans_out -= 1
+    if trans_out == 0 { go(next_state) }
+    return
+  }
+  if state == ST_TITLE {
+    update_title()
+  } else if state == ST_PLAY {
+    update_play()
+  } else {
+    move_parts()
+    if state_t > 40 && (pressed(BTN_A) || pressed(BTN_START)) {
+      play(SFX_BLIP, 3)
+      go_soon(ST_TITLE)
+    }
+  }
+}
+
+fn update_title() {
+  // shadows wander up the path behind the title
+  tick_n += 1
+  title_spawn -= 1
+  if title_spawn <= 0 {
+    spawn_shadow(rnd(3))
+    title_spawn = 70 + rnd(60)
+  }
+  move_shadows()
+  move_parts()
+  if rnd(4) == 0 { ember(fix(72 + rnd(48)), 80.0, 1) }
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    play(SFX_BUILD, 3)
+    go_soon(ST_PLAY)
+  }
+}
+
+fn update_play() {
+  if ending > 0 {
+    ending -= 1
+    move_parts()
+    if shake > 0 { shake -= 1 }
+    if ending == 0 { go_soon(end_to) }
+    return
+  }
+  if pressed(BTN_START) {
+    paused = !paused
+    menu = false
+    play(SFX_BLIP, 3)
+  }
+  if paused { return }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  handle_input()
+  let n = 1
+  if fast && !menu { n = 3 }
+  for k in 0..n {
+    if ending == 0 { sim() }
+  }
+  cur_x = lerp(cur_x, fix(plot_x[sel] * 8), 0.35)
+  cur_y = lerp(cur_y, fix(plot_y[sel] * 8), 0.35)
+  if menu_t < 100 { menu_t += 1 }
+  if deny_t > 0 { deny_t -= 1 }
+  if banner_t > 0 { banner_t -= 1 }
+  if kill_snd > 0 { kill_snd -= 1 }
+  if flash_red > 0 { flash_red -= 1 }
+  if flash_white > 0 { flash_white -= 1 }
+}
+
+fn handle_input() {
+  if menu {
+    if pressed(BTN_LEFT) { pick_option(0) }
+    if pressed(BTN_UP) { pick_option(1) }
+    if pressed(BTN_RIGHT) { pick_option(2) }
+    if pressed(BTN_DOWN) { pick_option(3) }
+    if pressed(BTN_B) {
+      menu = false
+      play(SFX_BLIP, 3)
+    } else if pressed(BTN_A) {
+      confirm()
+    }
+    return
+  }
+  if pressed(BTN_LEFT) { move_cursor(0) }
+  if pressed(BTN_RIGHT) { move_cursor(1) }
+  if pressed(BTN_UP) { move_cursor(2) }
+  if pressed(BTN_DOWN) { move_cursor(3) }
+  if pressed(BTN_A) {
+    menu = true
+    menu_t = 0
+    if towers[sel].kind == K_NONE { mopt = last_kind - 1 } else { mopt = 1 }
+    play(SFX_BLIP, 3)
+  } else if pressed(BTN_B) {
+    fast = !fast
+    play(SFX_BLIP, 3)
+  }
+}
+
+// Jump to the nearest plot in a direction: 0 left, 1 right, 2 up, 3 down.
+fn move_cursor(dir: int) {
+  let x0 = plot_x[sel]
+  let y0 = plot_y[sel]
+  let best_i = -1
+  let best_s = 9999
+  for i in 0..plot_n {
+    if i != sel {
+      let dx = plot_x[i] - x0
+      let dy = plot_y[i] - y0
+      let a = dx
+      let b = dy
+      if dir == 0 {
+        a = -dx
+      } else if dir == 2 {
+        a = -dy
+        b = dx
+      } else if dir == 3 {
+        a = dy
+        b = dx
+      }
+      if a > 0 {
+        let s = a + abs(b) * 2
+        if abs(b) > a * 2 { s += 40 }
+        if s < best_s {
+          best_s = s
+          best_i = i
+        }
+      }
+    }
+  }
+  if best_i >= 0 {
+    sel = best_i
+    play(SFX_BLIP, 3)
+  }
+}
+
+fn pick_option(o: int) {
+  if towers[sel].kind == K_NONE {
+    if o == 3 {
+      menu = false
+      play(SFX_BLIP, 3)
+      return
+    }
+    if mopt != o { play(SFX_BLIP, 3) }
+    mopt = o
+  } else if o == 1 || o == 3 {
+    if mopt != o { play(SFX_BLIP, 3) }
+    mopt = o
+  }
+}
+
+fn deny() {
+  deny_t = 12
+  play(SFX_DENY, 3)
+}
+
+fn confirm() {
+  let t = &towers[sel]
+  let cx = fix(plot_x[sel] * 8 + 4)
+  let cy = fix(plot_y[sel] * 8 + 4)
+  if t.kind == K_NONE {
+    let k = mopt + 1
+    let cost = tw_cost[(k - 1) * 3]
+    if kindling < cost {
+      deny()
+      return
+    }
+    kindling -= cost
+    t.kind = k
+    t.lvl = 0
+    t.cd = 20
+    t.spent = cost
+    t.built = 14
+    t.fx = 0
+    last_kind = k
+    built_any = true
+    menu = false
+    play(SFX_BUILD, 3)
+    burst(cx, cy - 4.0, 10, 1)
+  } else if mopt == 1 {
+    if t.lvl >= 2 {
+      deny()
+      return
+    }
+    let cost = tw_cost[(t.kind - 1) * 3 + t.lvl + 1]
+    if kindling < cost {
+      deny()
+      return
+    }
+    kindling -= cost
+    t.lvl += 1
+    t.spent += cost
+    t.built = 14
+    menu = false
+    play(SFX_UPGRADE, 3)
+    burst(cx, cy - 6.0, 14, 1)
+  } else if mopt == 3 {
+    let refund = t.spent / 2
+    kindling += refund
+    add_floater(int(cx), cy - 10.0, refund)
+    t.kind = K_NONE
+    t.lvl = 0
+    menu = false
+    play(SFX_SELL, 3)
+    burst(cx, cy, 10, 2)
+  }
+}
+
+// ------------------------------------------------------------------ simulation
+
+fn sim() {
+  tick_n += 1
+  if wave_on {
+    run_spawner()
+  } else if countdown > 0 {
+    countdown -= 1
+  } else {
+    start_wave()
+  }
+  move_shadows()
+  run_towers()
+  move_sparks()
+  move_parts()
+  move_floaters()
+  if wave_on && gi >= 3 && alive_n == 0 && ending == 0 { wave_cleared() }
+  if shake > 0 { shake -= 1 }
+}
+
+fn start_wave() {
+  wave_on = true
+  gi = 0
+  g_left = wg_count[(wave - 1) * 3]
+  g_timer = 0
+  banner_t = 100
+  banner_kind = 0
+  banner_v = wave
+  play(SFX_HORN, 3)
+}
+
+fn run_spawner() {
+  if gi >= 3 { return }
+  if g_timer > 0 {
+    g_timer -= 1
+    return
+  }
+  let gidx = (wave - 1) * 3 + gi
+  if g_left > 0 {
+    spawn_shadow(wg_kind[gidx])
+    g_left -= 1
+    g_timer = wg_gap[gidx]
+  }
+  if g_left <= 0 {
+    gi += 1
+    if gi < 3 {
+      g_left = wg_count[(wave - 1) * 3 + gi]
+      if g_left > 0 { g_timer = max(g_timer, 60) }
+    }
+  }
+}
+
+fn wave_cleared() {
+  wave_on = false
+  let bonus = 4 + wave
+  kindling += bonus
+  score += wave * 25
+  banner_t = 100
+  banner_kind = 1
+  banner_v = bonus
+  play(SFX_CHIME, 3)
+  if wave >= WAVES {
+    win()
+    return
+  }
+  wave += 1
+  countdown = WAVE_WAIT
+  countdown_max = WAVE_WAIT
+}
+
+fn spawn_shadow(kind: int) {
+  for i in 0..MAX_SH {
+    let s = &shadows[i]
+    if !s.alive {
+      let w = wave - 1
+      let mul = 16 + 3 * w + w * w / 5
+      s.alive = true
+      s.kind = kind
+      s.d = 0.0
+      s.maxhp = sh_hp[kind] * mul / 16
+      s.hp = s.maxhp
+      s.spd = sh_speed[kind] * (1.0 + fix(w) * 0.012)
+      s.hit = 0
+      s.anim = rnd(16)
+      place(s)
+      return
+    }
+  }
+}
+
+// Put a shadow at its distance along the path. Neighbouring path points are 8 px apart.
+fn place(s: ref Shadow) {
+  let i = int(s.d) >> 3
+  if i < 0 { i = 0 }
+  if i > path_n - 2 { i = path_n - 2 }
+  let f = s.d - fix(i * 8)
+  s.x = fix(path_px[i]) + fix(sgn(path_px[i + 1] - path_px[i])) * f
+  s.y = fix(path_py[i]) + fix(sgn(path_py[i + 1] - path_py[i])) * f
+}
+
+fn move_shadows() {
+  alive_n = 0
+  for i in 0..MAX_SH {
+    let s = &shadows[i]
+    if s.alive {
+      s.d += s.spd
+      s.anim += 1
+      if s.hit > 0 { s.hit -= 1 }
+      if s.d >= path_len {
+        s.alive = false
+        if state == ST_PLAY { reach_village(s.kind) }
+      } else {
+        place(s)
+        alive_n += 1
+      }
+    }
+  }
+}
+
+fn reach_village(kind: int) {
+  let loss = 1
+  if kind == S_GLOOM { loss = 2 }
+  hearths = max(hearths - loss, 0)
+  shake = 14
+  flash_red = 18
+  play(SFX_LOST, 2)
+  burst(172.0, 100.0, 12, 2)
+  if hearths == 0 && ending == 0 { game_over() }
+}
+
+fn near(x: fix, y: fix, cx: fix, cy: fix, r: fix) -> bool {
+  let dx = abs(x - cx)
+  let dy = abs(y - cy)
+  if dx > r || dy > r { return false }
+  return dx * dx + dy * dy <= r * r
+}
+
+// The shadow in range that is furthest along (or has most life, for the beacon).
+fn find_target(cx: fix, cy: fix, r: fix, strongest: bool) -> int {
+  let best_i = -1
+  let best_v = -1.0
+  for j in 0..MAX_SH {
+    let e = &shadows[j]
+    if e.alive && e.y > 7.0 && near(e.x, e.y, cx, cy, r) {
+      let v = e.d
+      if strongest { v = fix(e.hp) + e.d / 1024 }
+      if v > best_v {
+        best_v = v
+        best_i = j
+      }
+    }
+  }
+  return best_i
+}
+
+fn run_towers() {
+  for i in 0..plot_n {
+    let t = &towers[i]
+    if t.kind != K_NONE {
+      if t.fx > 0 { t.fx -= 1 }
+      if t.built > 0 { t.built -= 1 }
+      if t.cd > 0 {
+        t.cd -= 1
+      } else {
+        fire(i, t)
+      }
+      if rnd(28 - t.lvl * 6) == 0 {
+        ember(fix(plot_x[i] * 8 + 2 + rnd(4)), fix(plot_y[i] * 8 - 4 - t.kind * 2), 1)
+      }
+    }
+  }
+}
+
+fn fire(i: int, t: ref Tower) {
+  let s = (t.kind - 1) * 3 + t.lvl
+  let cx = fix(plot_x[i] * 8 + 4)
+  let cy = fix(plot_y[i] * 8 + 4)
+  let r = fix(tw_range[s])
+  if t.kind == K_TORCH {
+    let k = find_target(cx, cy, r, false)
+    if k >= 0 {
+      shoot_spark(cx - 0.5, cy - 9.0, k, tw_dmg[s])
+      t.cd = tw_cd[s]
+      t.fx = 4
+    }
+  } else if t.kind == K_BRAZIER {
+    let n = 0
+    for j in 0..MAX_SH {
+      let e = &shadows[j]
+      if e.alive && e.y > 7.0 && near(e.x, e.y, cx, cy, r) {
+        hurt(j, tw_dmg[s])
+        n += 1
+      }
+    }
+    if n > 0 {
+      t.cd = tw_cd[s]
+      t.fx = 18
+      if kill_snd == 0 { play(SFX_WHOOMP, 3) }
+      for k in 0..6 {
+        let a = rndf()
+        add_part(cx, cy - 2.0, cos(a) * 1.2, sin(a) * 0.6 - 0.4, 0.02, 14 + rnd(8), 7, 1)
+      }
+    }
+  } else {
+    let k = find_target(cx, cy, r, true)
+    if k >= 0 {
+      t.bx = int(shadows[k].x)
+      t.by = int(shadows[k].y)
+      t.cd = tw_cd[s]
+      t.fx = 10
+      play(SFX_BEAM, 3)
+      hurt(k, tw_dmg[s])
+    }
+  }
+}
+
+fn shoot_spark(x: fix, y: fix, k: int, dmg: int) {
+  for i in 0..MAX_SP {
+    let p = &sparks[i]
+    if !p.alive {
+      p.alive = true
+      p.x = x
+      p.y = y
+      p.tgt = k
+      p.dmg = dmg
+      p.tx = shadows[k].x
+      p.ty = shadows[k].y
+      return
+    }
+  }
+}
+
+fn move_sparks() {
+  for i in 0..MAX_SP {
+    let p = &sparks[i]
+    if p.alive {
+      if p.tgt >= 0 {
+        let e = &shadows[p.tgt]
+        if e.alive {
+          p.tx = e.x
+          p.ty = e.y - 1.0
+        } else {
+          p.tgt = -1
+        }
+      }
+      let dx = p.tx - p.x
+      let dy = p.ty - p.y
+      let ad = abs(dx) + abs(dy)
+      if ad < 3.5 {
+        if p.tgt >= 0 { hurt(p.tgt, p.dmg) }
+        p.alive = false
+        add_part(p.x, p.y, 0.0, -0.3, 0.0, 6, 6, 1)
+      } else {
+        dx = clamp(dx, -100.0, 100.0)
+        dy = clamp(dy, -100.0, 100.0)
+        let len = sqrt(dx * dx + dy * dy)
+        if len < 1.0 { len = 1.0 }
+        p.x += dx * 3.2 / len
+        p.y += dy * 3.2 / len
+      }
+    }
+  }
+}
+
+fn hurt(j: int, dmg: int) {
+  let e = &shadows[j]
+  if !e.alive { return }
+  e.hp -= dmg
+  e.hit = 3
+  if e.hp <= 0 { kill(j) }
+}
+
+fn kill(j: int) {
+  let e = &shadows[j]
+  e.alive = false
+  let r = sh_reward[e.kind]
+  kindling += r
+  score += r * 10
+  kills += 1
+  add_floater(int(e.x), e.y - 6.0, r)
+  burst(e.x, e.y, 6, 2)
+  for k in 0..3 {
+    add_part(e.x, e.y - 2.0, rndf() * 1.6 - 0.8, -0.6 - rndf(), 0.05, 12 + rnd(8), 15, 0)
+  }
+  if e.kind == S_GLOOM {
+    freeze = 10
+    shake = 18
+    flash_white = 10
+    burst(e.x, e.y - 4.0, 24, 2)
+    play(SFX_BOOM, 3)
+  } else if kill_snd == 0 {
+    play(SFX_POP, 3)
+    kill_snd = 5
+  }
+  for k in 0..MAX_SP {
+    if sparks[k].tgt == j { sparks[k].tgt = -1 }
+  }
+}
+
+fn game_over() {
+  ending = 90
+  end_to = ST_OVER
+  music()
+  play(SFX_DARK, 0)
+  menu = false
+  record_result(wave - 1)
+}
+
+fn win() {
+  score += hearths * 100
+  ending = 60
+  end_to = ST_WIN
+  music()
+  play(SFX_DAWN, 0)
+  menu = false
+  record_result(WAVES)
+}
+
+fn record_result(cleared: int) {
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  if cleared > best_wave {
+    best_wave = cleared
+    save(SLOT_WAVE, best_wave)
+  }
+}
+
+// ------------------------------------------------------------------ particles
+
+fn add_part(x: fix, y: fix, vx: fix, vy: fix, g: fix, life: int, c: int, ramp: int) {
+  let p = &parts[pt_next]
+  pt_next = (pt_next + 1) % MAX_PT
+  p.x = x
+  p.y = y
+  p.vx = vx
+  p.vy = vy
+  p.g = g
+  p.life = life
+  p.c = c
+  p.ramp = ramp
+}
+
+// ramp 1: fire (bright, then cooling); ramp 2: smoke (stone grey to dusk)
+fn burst(x: fix, y: fix, n: int, ramp: int) {
+  for k in 0..n {
+    let a = rndf()
+    let v = 0.4 + rndf() * 1.2
+    if ramp == 1 {
+      add_part(x, y, cos(a) * v, sin(a) * v - 0.5, 0.04, 14 + rnd(12), 6, 1)
+    } else {
+      add_part(x, y, cos(a) * v * 0.7, sin(a) * v * 0.5 - 0.3, -0.01, 16 + rnd(14), 3, 2)
+    }
+  }
+}
+
+fn ember(x: fix, y: fix, ramp: int) {
+  add_part(x, y, rndf() * 0.4 - 0.2, -0.3 - rndf() * 0.4, -0.004, 20 + rnd(20), 7, ramp)
+}
+
+fn move_parts() {
+  for i in 0..MAX_PT {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += p.g
+    }
+  }
+}
+
+fn add_floater(x: int, y: fix, v: int) {
+  let f = &floaters[fl_next]
+  fl_next = (fl_next + 1) % MAX_FL
+  f.x = x
+  f.y = y
+  f.v = v
+  f.life = 36
+}
+
+fn move_floaters() {
+  for i in 0..MAX_FL {
+    let f = &floaters[i]
+    if f.life > 0 {
+      f.life -= 1
+      f.y -= 0.35
+    }
+  }
+}
+
+// ------------------------------------------------------------------ palette
+
+fn chan(v: fix) -> int {
+  return clamp(int(v), 0, 255)
+}
+
+fn is_land(i: int) -> bool {
+  return i <= 4 || i == 10 || i == 11 || i == 13
+}
+
+fn apply_palette() {
+  let fade = 1.0
+  if trans_out > 0 { fade = fix(trans_out) / 16 }
+  else if state_t < 16 { fade = fix(state_t) / 16 }
+  let dim = 1.0
+  if state == ST_TITLE { dim = 0.6 }
+  if state == ST_OVER { dim = 0.45 }
+  let dawn = 0.0
+  if state == ST_WIN { dawn = fix(min(state_t, 150)) / 150 }
+  if state == ST_PLAY && ending > 0 && end_to == ST_WIN { dawn = fix(60 - ending) / 120 }
+  let red = fix(flash_red) / 30
+  let white = fix(flash_white) / 14
+  for i in 0..16 {
+    let r = fix(base_pal[i * 3])
+    let g = fix(base_pal[i * 3 + 1])
+    let b = fix(base_pal[i * 3 + 2])
+    if is_land(i) {
+      r = r * dim
+      g = g * dim
+      b = b * dim
+      if dawn > 0.0 {
+        r = lerp(r, r * 0.8 + 70.0, dawn)
+        g = lerp(g, g * 0.7 + 45.0, dawn)
+        b = lerp(b, b * 0.6 + 60.0, dawn)
+      }
+      if red > 0.0 && i <= 2 {
+        r = lerp(r, 140.0, red)
+        g = lerp(g, 30.0, red)
+        b = lerp(b, 50.0, red)
+      }
+    }
+    if white > 0.0 {
+      r = lerp(r, 255.0, white)
+      g = lerp(g, 248.0, white)
+      b = lerp(b, 230.0, white)
+    }
+    palette(i, chan(r * fade), chan(g * fade), chan(b * fade))
+  }
+}
+
+// ------------------------------------------------------------------ drawing
+
+fn draw() {
+  apply_palette()
+  if state == ST_TITLE {
+    draw_title()
+  } else if state == ST_PLAY {
+    draw_play()
+  } else if state == ST_OVER {
+    draw_over()
+  } else {
+    draw_win()
+  }
+}
+
+fn center(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - 6 * len(s)) / 2, y, c)
+}
+
+fn shadow_text(s: str, x: int, y: int, c: int) -> int {
+  print(s, x + 1, y + 1, 13)
+  return print(s, x, y, c)
+}
+
+fn shadow_num(n: int, x: int, y: int, c: int) -> int {
+  print(n, x + 1, y + 1, 13)
+  return print(n, x, y, c)
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+// The world: map, village, shadows, fires, effects. Used by every screen.
+fn draw_world() {
+  clear(0)
+  if shake > 0 {
+    let a = shake / 4 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+  tiles(0, 1, 0, 8, 24, 14)
+  draw_village()
+  draw_shadows()
+  draw_towers()
+  draw_effects()
+  draw_parts()
+  camera()
+}
+
+fn draw_village() {
+  let hx: int = 128
+  for h in 0..3 {
+    let lit = true
+    if h == 0 && hearths < 7 { lit = false }
+    if h == 2 && hearths < 4 { lit = false }
+    if h == 1 && hearths <= 0 { lit = false }
+    if state == ST_TITLE { lit = true }
+    if !lit {
+      remap(6, 2)
+      remap(7, 1)
+    }
+    sprite(96, hx, 104, 0, 2, 2)
+    remap()
+    if lit && rnd(50) == 0 && state != ST_OVER {
+      add_part(fix(hx + 13), 104.0, 0.05, -0.25, -0.002, 40, 3, 2)
+    }
+    hx += 24
+    if h == 0 { hx = 152 }
+    if h == 1 { hx = 176 }
+  }
+}
+
+fn draw_shadows() {
+  for i in 0..MAX_SH {
+    let s = &shadows[i]
+    if s.alive {
+      let fr = (s.anim >> 3) & 1
+      let bob = (s.anim >> 4) & 1
+      if s.hit > 0 {
+        for c in 1..16 { remap(c, 5) }
+      }
+      if s.kind == S_GLOOM {
+        sprite(54 + fr * 2, s.x - 8, s.y - 13 + bob, 0, 2, 2)
+      } else {
+        sprite(sh_sprite[s.kind] + fr, s.x - 4, s.y - 6 + bob)
+      }
+      if s.hit > 0 { remap() }
+      if s.hp < s.maxhp && s.y > 9.0 {
+        let w = 7
+        let top = int(s.y) - 9
+        if s.kind == S_GLOOM {
+          w = 14
+          top = int(s.y) - 16
+        }
+        fill(s.x - w / 2, top, w, 1, 13)
+        fill(s.x - w / 2, top, max(1, w * s.hp / s.maxhp), 1, 15)
+      }
+    }
+  }
+}
+
+fn draw_towers() {
+  for i in 0..plot_n {
+    let t = &towers[i]
+    if t.kind != K_NONE {
+      let x = plot_x[i] * 8
+      let y = plot_y[i] * 8
+      let fr = ((tick_n >> 3) + i) & 1
+      let lift = 0
+      if t.built > 8 { lift = t.built - 8 }
+      if t.fx > 0 && t.kind == K_TORCH { remap(7, 6) }
+      sprite(14 + t.kind * 2 + fr, x, y - 8 - lift, 0, 1, 2)
+      remap()
+      for l in 0..t.lvl + 1 { fill(x + l * 3, y + 7, 2, 1, 6) }
+    }
+  }
+}
+
+fn draw_effects() {
+  // brazier rings and beacon beams
+  for i in 0..plot_n {
+    let t = &towers[i]
+    if t.kind != K_NONE && t.fx > 0 {
+      let cx = plot_x[i] * 8 + 4
+      let cy = plot_y[i] * 8 + 4
+      if t.kind == K_BRAZIER {
+        let r = tw_range[3 + t.lvl]
+        let rr = r * (18 - t.fx) / 18 + 2
+        ring(cx, cy, rr, 7)
+        if rr > 4 { ring(cx, cy, rr - 2, 8) }
+      } else if t.kind == K_BEACON {
+        let c = 6
+        if t.fx < 5 { c = 7 }
+        line(cx, cy - 13, t.bx, t.by - 2, c)
+        line(cx - 1, cy - 13, t.bx - 1, t.by - 2, 7)
+        if t.fx > 5 {
+          line(cx + 1, cy - 13, t.bx + 1, t.by - 2, 5)
+          disc(t.bx, t.by - 2, t.fx - 4, 5)
+        }
+        disc(t.bx, t.by - 2, t.fx / 3 + 1, 6)
+      }
+    }
+  }
+  for i in 0..MAX_SP {
+    let p = &sparks[i]
+    if p.alive {
+      fill(p.x - 1, p.y - 1, 2, 2, 6)
+      plot(p.x, p.y, 5)
+    }
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PT {
+    let p = &parts[i]
+    if p.life > 0 {
+      let c = p.c
+      if p.ramp == 1 {
+        if p.life < 6 { c = 9 } else if p.life < 12 { c = 8 } else if p.life < 20 { c = 7 } else { c = 6 }
+      } else if p.ramp == 2 {
+        if p.life < 8 { c = 1 } else if p.life < 18 { c = 2 }
+      }
+      plot(p.x, p.y, c)
+    }
+  }
+}
+
+fn draw_floaters() {
+  for i in 0..MAX_FL {
+    let f = &floaters[i]
+    if f.life > 0 {
+      let x = f.x - 3 * digits(f.v) - 3
+      let y = int(f.y)
+      let c = 6
+      if f.life < 10 { c = 7 }
+      print("+", x + 1, y + 1, 13)
+      let px = print("+", x, y, c)
+      shadow_num(f.v, px, y, c)
+    }
+  }
+}
+
+fn draw_play() {
+  draw_world()
+  draw_floaters()
+  draw_cursor()
+  draw_hud()
+  draw_bottom()
+  if menu { draw_menu() }
+  draw_banner()
+  if paused { draw_paused() }
+}
+
+fn sel_x() -> int { return plot_x[sel] * 8 + 4 }
+fn sel_y() -> int { return plot_y[sel] * 8 + 4 }
+
+fn draw_cursor() {
+  if ending > 0 { return }
+  let t = &towers[sel]
+  // range rings, clipped to the field
+  clip(0, 8, SCREEN_W, 112)
+  if menu {
+    let s = -1
+    if t.kind == K_NONE && mopt < 3 { s = mopt * 3 }
+    if t.kind != K_NONE && mopt == 1 { s = (t.kind - 1) * 3 + min(t.lvl + 1, 2) }
+    if s >= 0 { ring(sel_x(), sel_y(), tw_range[s], 6) }
+    if t.kind != K_NONE && mopt == 1 && t.lvl < 2 {
+      ring(sel_x(), sel_y(), tw_range[(t.kind - 1) * 3 + t.lvl], 2)
+    }
+  } else if t.kind != K_NONE {
+    ring(sel_x(), sel_y(), tw_range[(t.kind - 1) * 3 + t.lvl], 3)
+  }
+  clip()
+  let x = int(cur_x)
+  let y = int(cur_y)
+  let top = y - 2
+  if t.kind != K_NONE { top = y - 10 }
+  let c = 6
+  if (state_t >> 4) & 1 == 1 { c = 5 }
+  let l = x - 2
+  let r = x + 9
+  let b = y + 9
+  line(l, top, l + 2, top, c)
+  line(l, top, l, top + 2, c)
+  line(r, top, r - 2, top, c)
+  line(r, top, r, top + 2, c)
+  line(l, b, l + 2, b, c)
+  line(l, b, l, b - 2, c)
+  line(r, b, r - 2, b, c)
+  line(r, b, r, b - 2, c)
+  // before the first fire is lit, an A button bobs over the cursor
+  if !built_any && !menu {
+    let bob = (state_t >> 3) & 1
+    sprite(87, x, top - 10 - bob)
+  }
+}
+
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, 8, 13)
+  sprite(80, 1, 0)
+  let kc = 6
+  if deny_t > 0 && (deny_t >> 1) & 1 == 1 { kc = 8 }
+  print(kindling, 10, 0, kc)
+  sprite(81, 36, 0)
+  let hc = 5
+  if flash_red > 0 { hc = 8 }
+  print(hearths, 45, 0, hc)
+  let x = print("WAVE", 66, 0, 3)
+  x = print(wave, x + 4, 0, 5)
+  x = print("/", x, 0, 3)
+  print(WAVES, x, 0, 3)
+  print(score, SCREEN_W - 1 - 6 * digits(score), 0, 4)
+}
+
+fn draw_bottom() {
+  fill(0, 120, SCREEN_W, 8, 13)
+  if menu {
+    let t = &towers[sel]
+    if t.kind == K_NONE {
+      if mopt < 3 {
+        let x = print(tw_names[mopt], 2, 120, 6)
+        let c = 5
+        if kindling < tw_cost[mopt * 3] { c = 8 }
+        sprite(80, x + 3, 120)
+        x = print(tw_cost[mopt * 3], x + 12, 120, c)
+        print(tw_blurb[mopt], x + 8, 120, 3)
+      }
+    } else if mopt == 1 {
+      if t.lvl >= 2 {
+        let x = print(tw_names[t.kind - 1], 2, 120, 6)
+        print("at full strength", x + 8, 120, 3)
+      } else {
+        let x = print("RAISE", 2, 120, 6)
+        let cost = tw_cost[(t.kind - 1) * 3 + t.lvl + 1]
+        let c = 5
+        if kindling < cost { c = 8 }
+        sprite(80, x + 3, 120)
+        x = print(cost, x + 12, 120, c)
+        x = print("level", x + 8, 120, 3)
+        print(t.lvl + 2, x + 6, 120, 5)
+      }
+    } else if mopt == 3 {
+      let x = print("PUT OUT", 2, 120, 6)
+      sprite(80, x + 3, 120)
+      x = print("+", x + 12, 120, 5)
+      print(t.spent / 2, x, 120, 5)
+    }
+    return
+  }
+  // the wave preview: who comes next
+  let w = wave
+  if wave_on { w = wave + 1 }
+  if w > WAVES {
+    print("LAST WAVE", 2, 120, 8)
+  } else {
+    let x = print("NEXT", 2, 120, 3)
+    x += 4
+    for g in 0..3 {
+      let gidx = (w - 1) * 3 + g
+      if wg_count[gidx] > 0 {
+        sprite(sh_icon[wg_kind[gidx]], x, 120)
+        x = print(wg_count[gidx], x + 9, 120, 4)
+        x += 5
+      }
+    }
+    if !wave_on {
+      // time until it comes
+      let bw = 40
+      let bx = 120
+      fill(bx, 122, bw, 3, 1)
+      fill(bx, 122, bw * countdown / countdown_max, 3, 7)
+    }
+  }
+  if fast {
+    if (state_t >> 3) & 1 == 1 { print(">>", 178, 120, 6) } else { print(">>", 178, 120, 7) }
+  } else {
+    print(">>", 178, 120, 2)
+  }
+}
+
+// Menu boxes around the cursor: LEFT torch, UP brazier, RIGHT beacon; or UP raise, DOWN put out.
+fn draw_menu() {
+  let t = &towers[sel]
+  let cx = clamp(sel_x(), 18, SCREEN_W - 19)
+  let cy = clamp(sel_y(), 26, 104)
+  let pop = min(menu_t, 6)
+  let d = 8 + pop * 2
+  if t.kind == K_NONE {
+    menu_box(cx - d, cy, 84, 0, kindling >= tw_cost[0])
+    menu_box(cx, cy - d, 85, 1, kindling >= tw_cost[3])
+    menu_box(cx + d, cy, 86, 2, kindling >= tw_cost[6])
+  } else {
+    let can = t.lvl < 2 && kindling >= tw_cost[(t.kind - 1) * 3 + t.lvl + 1]
+    menu_box(cx, cy - d, 82, 1, can)
+    menu_box(cx, cy + d, 83, 3, true)
+  }
+}
+
+fn menu_box(x: int, y: int, icon: int, o: int, ok: bool) {
+  let chosen = mopt == o
+  let shake_x = 0
+  if chosen && deny_t > 0 { shake_x = (deny_t & 2) - 1 }
+  let bx = x - 6 + shake_x
+  let by = y - 6
+  fill(bx, by, 12, 12, 13)
+  let c = 2
+  if chosen { c = 6 }
+  rect(bx, by, 12, 12, c)
+  if chosen && (state_t >> 3) & 1 == 1 { rect(bx - 1, by - 1, 14, 14, 7) }
+  if !ok {
+    for k in 1..16 { remap(k, 2) }
+    remap(13, 13)
+  }
+  sprite(icon, bx + 2, by + 2)
+  remap()
+}
+
+fn draw_banner() {
+  if banner_t <= 0 { return }
+  let t = 100 - banner_t
+  let x = 0
+  if t < 14 {
+    let k = fix(t) / 14
+    x = int(lerp(-120.0, 0.0, 1.0 - (1.0 - k) * (1.0 - k)))
+  } else if banner_t < 14 {
+    let k = fix(14 - banner_t) / 14
+    x = int(lerp(0.0, 200.0, k * k))
+  }
+  fill(x, 50, SCREEN_W, 14, 13)
+  line(x, 50, x + SCREEN_W, 50, 7)
+  line(x, 63, x + SCREEN_W, 63, 7)
+  if banner_kind == 0 {
+    let w = 30 + 6 * digits(banner_v)
+    if banner_v % 5 == 0 { w += 36 }
+    let px = x + (SCREEN_W - w) / 2
+    px = shadow_text("WAVE", px, 53, 6)
+    px = shadow_num(banner_v, px + 6, 53, 5)
+    if banner_v % 5 == 0 { shadow_text(" GLOOM!", px, 53, 8) }
+  } else {
+    let w = 66 + 6 * digits(banner_v)
+    let px = x + (SCREEN_W - w) / 2
+    px = shadow_text("HELD!", px, 53, 6)
+    sprite(80, px + 6, 53)
+    px = shadow_text("+", px + 16, 53, 5)
+    shadow_num(banner_v, px, 53, 5)
+  }
+}
+
+fn draw_paused() {
+  fill(52, 44, 88, 34, 13)
+  rect(52, 44, 88, 34, 3)
+  center("PAUSED", 50, 6)
+  center("START to go on", 64, 4)
+}
+
+// Big lettering: each lit pixel of a captured word becomes a size x size block.
+fn draw_word(w: int, x0: int, y0: int, size: int, fire: bool) {
+  let a = word_a[w]
+  let b = word_b[w]
+  for i in a..b {
+    fill(x0 + lit_x[i] * size + 1, y0 + lit_y[i] * size + 2, size, size, 13)
+  }
+  for i in a..b {
+    let ly = lit_y[i]
+    let c = 5
+    let wob = 0
+    if fire {
+      // the letters burn: hot at the top, ember at the foot, a flicker running across
+      let hot = ly + ((lit_x[i] + (state_t >> 2)) % 7) / 3
+      if hot < 2 { c = 6 } else if hot < 4 { c = 7 } else if hot < 7 { c = 8 } else { c = 9 }
+    } else {
+      if ly < 3 { c = 5 } else if ly < 6 { c = 4 } else { c = 3 }
+      wob = int(sin(fix(state_t) / 90 + fix(lit_x[i]) / 40) * 1.5)
+    }
+    fill(x0 + lit_x[i] * size, y0 + lit_y[i] * size + wob, size, size, c)
+  }
+}
+
+fn draw_title() {
+  draw_world()
+  // a beacon burns on the peak behind the title
+  draw_word(0, 42, 12, 3, false)
+  draw_word(1, 48, 40, 4, true)
+  fill(0, 82, SCREEN_W, 36, 13)
+  line(0, 82, SCREEN_W, 82, 2)
+  line(0, 117, SCREEN_W, 117, 2)
+  center("Light fires by the path.", 86, 4)
+  center("Keep shadows from the village.", 95, 3)
+  let x = print("BEST", 30, 106, 3)
+  x = print(best, x + 6, 106, 6)
+  x = print("WAVES", x + 14, 106, 3)
+  print(best_wave, x + 6, 106, 6)
+  if (state_t >> 4) & 1 == 0 || state_t < 20 {
+    fill(64, 119, 64, 9, 0)
+    center("PRESS A", 120, 5)
+  }
+  draw_parts()
+}
+
+fn draw_over() {
+  draw_world()
+  fill(24, 26, 144, 76, 13)
+  rect(24, 26, 144, 76, 9)
+  center("THE VILLAGE WENT DARK", 32, 8)
+  let x = print("Held", 46, 48, 4)
+  x = print(wave - 1, x + 6, 48, 6)
+  print("of 20 waves", x + 6, 48, 4)
+  x = print("SCORE", 46, 60, 3)
+  print(score, x + 12, 60, 5)
+  x = print("BEST", 46, 70, 3)
+  print(best, x + 18, 70, 6)
+  if new_best && (state_t >> 3) & 1 == 0 { center("NEW BEST!", 82, 7) }
+  if state_t > 40 && (state_t >> 4) & 1 == 0 { center("PRESS A", 92, 5) }
+}
+
+fn draw_win() {
+  draw_world()
+  draw_word(2, 48, 16, 4, true)
+  fill(24, 54, 144, 58, 13)
+  rect(24, 54, 144, 58, 6)
+  center("THE VILLAGE SLEPT SAFE", 58, 5)
+  let x = print("Hearths lit", 40, 70, 4)
+  print(hearths, x + 6, 70, 6)
+  x = print("SCORE", 40, 80, 3)
+  print(score, x + 12, 80, 5)
+  x = print("BEST", 40, 90, 3)
+  print(best, x + 18, 90, 6)
+  if new_best && (state_t >> 3) & 1 == 0 { print("NEW!", 128, 90, 7) }
+  if state_t > 40 && (state_t >> 4) & 1 == 0 { center("PRESS A", 101, 5) }
+}
+== sprites ==
+; Palette roles: 0 night sky, 1 plum ground, 2 dusk, 3 lavender stone, 4 mist,
+; 5 paper, 6 lantern, 7 flame, 8 ember, 9 wine, a bark, b clay path,
+; d outline (colour 13 is redefined to near-black by the code), f ice (shadow eyes).
+; ---- tiles ----
+; 1-3 mountain ground
+# 1
+11111111
+11121111
+11111111
+11111101
+11111111
+12111111
+11111111
+11110111
+# 2
+11111111
+11111111
+11112111
+11121211
+11111111
+11111111
+10111111
+11111111
+# 3
+11111111
+11111111
+11111111
+11111111
+11111211
+11111111
+11111111
+11111111
+; 4 pine silhouette, rim-lit from the top left
+# 4
+11101111
+11200111
+11000011
+12000001
+10000001
+20000000
+11100111
+11101111
+; 5 boulder
+# 5
+11111111
+11000111
+10233011
+02322201
+02222201
+02222101
+10111011
+11000111
+; 6 pebbles
+# 6
+11111111
+11111111
+11341111
+11320111
+11001341
+11111320
+11111001
+11111111
+; 7 an empty fire plot: a laid stone hearth with an ember waiting in it
+# 7
+11111111
+1d4444d1
+14333321
+14399321
+14398321
+14333321
+1d2222d1
+11111111
+; 8-13 the path: straight, straight, then corners
+# 8
+11111111
+aaaaaaaa
+bbbbbbbb
+bbabbbbb
+bbbbbbab
+bbbbbbbb
+aaaaaaaa
+11111111
+# 9
+1abbbba1
+1abbbba1
+1abbaba1
+1abbbba1
+1abbbba1
+1ababba1
+1abbbba1
+1abbbba1
+# 10
+11111111
+11aaaaaa
+1abbbbbb
+1abbbbbb
+1abbabbb
+1abbbbbb
+1abbbbaa
+1abbbba1
+# 11
+11111111
+aaaaaa11
+bbbbbba1
+bbbbbba1
+bbbabba1
+bbbbbba1
+aabbbba1
+1abbbba1
+# 12
+1abbbba1
+1abbbbaa
+1abbbbbb
+1abbabbb
+1abbbbbb
+1abbbbbb
+11aaaaaa
+11111111
+# 13
+1abbbba1
+aabbbba1
+bbbbbba1
+bbbabba1
+bbbbbba1
+bbbbbba1
+aaaaaa11
+11111111
+; ---- fires, 8x16, two frames each ----
+; 16/17 torch: quick and weak
+# 16 1x2
+........
+...d....
+..d7d...
+.d787d..
+.d767d..
+.d656d..
+..d6d...
+.daaad..
+..dbd...
+..dad...
+..dbd...
+..dad...
+..dbd...
+.daaad..
+.ddddd..
+........
+# 17 1x2
+....d...
+...d7d..
+..d77d..
+.d787d..
+.d767d..
+.d656d..
+..d6d...
+.daaad..
+..dbd...
+..dad...
+..dbd...
+..dad...
+..dbd...
+.daaad..
+.ddddd..
+........
+; 18/19 brazier: a wide bowl that burns everything near it
+# 18 1x2
+........
+........
+........
+........
+..d..d..
+.d7dd7d.
+d787787d
+d766667d
+d665566d
+daaaaaad
+dbbbbbbd
+.dbbbbd.
+..daad..
+.da..ad.
+.dd..dd.
+........
+# 19 1x2
+........
+........
+........
+...d....
+..d7d.d.
+.d787d7d
+d787787d
+d766767d
+d665566d
+daaaaaad
+dbbbbbbd
+.dbbbbd.
+..daad..
+.da..ad.
+.dd..dd.
+........
+; 20/21 beacon: a stone tower with a great fire
+# 20 1x2
+...dd...
+..d77d..
+.d7887d.
+.d7667d.
+.d6556d.
+dd6556dd
+d444444d
+d433332d
+.d3332d.
+.d3d22d.
+.d3d22d.
+.d3322d.
+.d3222d.
+d433322d
+dddddddd
+........
+# 21 1x2
+..dd....
+..d77d..
+.d7787d.
+.d7667d.
+.d6556d.
+dd6556dd
+d444444d
+d433332d
+.d3332d.
+.d3d22d.
+.d3d22d.
+.d3322d.
+.d3222d.
+d433322d
+dddddddd
+........
+; ---- the shadows: dark bodies, ice eyes ----
+; 48/49 wisp: small and fast
+# 48
+........
+...dd...
+..d21d..
+.d1f1fd.
+.d1111d.
+..d11d..
+...d1d..
+....d...
+# 49
+........
+...dd...
+..d21d..
+.d1f1fd.
+.d1111d.
+..d11d..
+..d1d...
+..d.....
+; 50/51 shade: the common walker
+# 50
+..dddd..
+.d2211d.
+.d1f1fd.
+.d1111d.
+d211111d
+d111111d
+d1d11d1d
+dd.dd.dd
+# 51
+..dddd..
+.d2211d.
+.d1f1fd.
+.d1111d.
+d211111d
+d111111d
+d11d111d
+.dd.ddd.
+; 52/53 husk: slow, horned, tough
+# 52
+3d....d3
+.3dddd3.
+d221111d
+d1f11f1d
+d111111d
+d211111d
+d111111d
+.dd..dd.
+# 53
+3d....d3
+.3dddd3.
+d221111d
+d1f11f1d
+d111111d
+d211111d
+d111111d
+dd....dd
+; 54/56 the gloom, 16x16, and 58 its icon
+# 54 2x2
+....d..dd..d....
+...d2dd22dd2d...
+..d2112222112d..
+.d211111111112d.
+.d211111111112d.
+d21111111111112d
+d21fff1111fff12d
+d21f5f1111f5f12d
+d21fff1111fff12d
+d21111111111112d
+d11111911911111d
+d11119199191111d
+d11111111111111d
+.d1d11d11d11d1d.
+.dd.dd.dd.dd.dd.
+................
+# 56 2x2
+...d...dd...d...
+..d2d.d22d.d2d..
+..d2112222112d..
+.d211111111112d.
+.d211111111112d.
+d21111111111112d
+d21fff1111fff12d
+d21f5f1111f5f12d
+d21fff1111fff12d
+d21111111111112d
+d11111911911111d
+d11119199191111d
+d11111111111111d
+.d11d11dd11d11d.
+..dd.dd..dd.dd..
+................
+# 58
+..d..d..
+.d2dd2d.
+d211112d
+d1f11f1d
+d111111d
+d119911d
+d111111d
+.dddddd.
+; ---- icons ----
+; 80 kindling, 81 hearth, 82 upgrade, 83 sell
+# 80
+...d....
+..d7d...
+.d787d..
+.d767d..
+dd656dd.
+dabbbad.
+dbaaabd.
+.ddddd..
+# 81
+...dd...
+..d43d..
+.d4333d.
+d433332d
+.dbbbbd.
+.db66bd.
+.db76bd.
+.dddddd.
+# 82
+...dd...
+..d66d..
+.d6666d.
+d666666d
+ddd77ddd
+..d77d..
+..d88d..
+..dddd..
+# 83
+..dddd..
+..d44d..
+..d33d..
+ddd33ddd
+d333332d
+.d3332d.
+..d32d..
+...dd...
+; 84-86 build menu icons: torch, brazier, beacon
+# 84
+...d....
+..d7d...
+.d767d..
+..d6d...
+.daaad..
+..dbd...
+..dbd...
+..ddd...
+# 85
+..d..d..
+.d7dd7d.
+d787787d
+d766667d
+daaaaaad
+.dbbbbd.
+..daad..
+.dd..dd.
+# 86
+...dd...
+..d77d..
+.d7667d.
+dd6556dd
+d444444d
+.d3322d.
+.d3322d.
+dddddddd
+; 87 the A button, shown over the first plot until something is built
+# 87
+.dddddd.
+d666666d
+d66dd66d
+d6d66d6d
+d6dddd6d
+d6d66d6d
+d777777d
+.dddddd.
+; 96 a village house, 16x16 (dark houses are drawn with the window colours remapped)
+# 96 2x2
+.......dd.......
+......d44d..ddd.
+.....d4433d.d2d.
+....d443333dd2d.
+...d44333333d2d.
+..d4433333333dd.
+.d443333333333d.
+d44333333333332d
+dddddddddddddddd
+.dbbbbbbbbbbbbd.
+.dbddddbbddddbd.
+.dbd67dddd67dbd.
+.dbd76daad76dbd.
+.dbddddaaddddbd.
+.dbbbbbaabbbbbd.
+.dddddddddddddd.
+== map ==
+; The mountain, 24 x 16 cells (rows 0 and 15 sit under the HUD strips).
+; # path (tiles 8-13, chosen by neighbour), o fire plot (7), T pine (4), R boulder (5),
+; r pebbles (6), v village ground (3, houses drawn by code), . ground (1-3)
+; ...#....................
+; T..#...T...R.....T....T.
+; .TT#.o....T....o.#####..
+; ..r#....o.....T..#...#R.
+; ...########......#r..#..
+; ..T.......#T...o.#.o.#R.
+; ..o..R.o..#.o....#..T#.T
+; .T........#..#####.T.#..
+; .....######.r#.......#..
+; .....#.....R.#.o...o.#.T
+; .T.o.#.o...o.#..T....#..
+; ....r#.......#....T..#..
+; .R...#########..T..o.#..
+; .....T...T.....vvvvvv#vv
+; ..T....R...T..rvvvvvvvvv
+; ........................
+@ 0 0
+020101090301010102030101010201010101020102030201
+040101090101010401020205020101010104010102010401
+01040409020701020201040303010107010a0808080b0301
+020106090103020207010302020104020109020101090501
+0201010c0808080808080b03010201010109060101090201
+020204010101010201020904030101070109020702090501
+010107010105010701020901070101010309010104090104
+010401020102010101020901020a0808080d030402090201
+03010101020a080808080d01060901010101020202090201
+010101010109020303030205010901070102010703090104
+020401070109010702030307010902010401010102090102
+020101010609020103020101010901010201040202090103
+02050202020c080808080808080d01010402010701090301
+010101010204020101040202010101030303030303090303
+010104010201010501020104010206030303030303030303
+020101010101020302020102010102010101030102010101
+== instruments ==
+; N: wave attack decay sustain release vibrato vibspeed sweep
+; 0 lead: soft pulse, a little vibrato, like a pipe on a cold night
+0: wave=1 attack=2 decay=10 sustain=7 release=8 vibrato=2 vibspeed=5
+; 1 bass: triangle, short so repeated notes stay distinct
+1: wave=3 attack=0 decay=12 sustain=6 release=5
+; 2 kick, 3 hat
+2: wave=5 attack=0 decay=5 sustain=0 release=1 sweep=-48
+3: wave=5 attack=0 decay=2 sustain=0 release=1
+; 4 build: a bright square chirp
+4: wave=2 attack=0 decay=6 sustain=0 release=2
+; 5 pop: a shadow breaks apart
+5: wave=5 attack=0 decay=6 sustain=0 release=2 sweep=-20
+; 6 beam: the beacon's falling zap
+6: wave=4 attack=0 decay=14 sustain=0 release=3 sweep=-24
+; 7 whoomp: the brazier flares
+7: wave=5 attack=1 decay=16 sustain=0 release=4 sweep=-10
+; 8 lost: a hearth goes out
+8: wave=4 attack=0 decay=20 sustain=0 release=6 sweep=-12
+; 9 horn: a wave is coming
+9: wave=2 attack=3 decay=10 sustain=8 release=8 vibrato=4 vibspeed=6
+; 10 blip: menu and cursor
+10: wave=1 attack=0 decay=3 sustain=0 release=1
+; 11 deny: not enough kindling
+11: wave=4 attack=0 decay=8 sustain=0 release=2
+; 12 boom: the gloom falls
+12: wave=5 attack=0 decay=40 sustain=0 release=10 sweep=-6
+; 13 chime: wave cleared, upgrades, the win
+13: wave=3 attack=0 decay=6 sustain=4 release=4
+; 14 sell
+14: wave=1 attack=0 decay=5 sustain=0 release=2 sweep=-16
+== patterns ==
+; THE SONG "Watch Fire": D minor, speed 9, four order rows of 16 rows (144 ticks each,
+; a loop of about 9.6 s). Chords, two per order row:
+;   row 0  Dm  Bb    row 1  F  C    row 2  Dm  Bb    row 3  Gm  A (A leads back to Dm)
+; Channel 0 melody, 1 bass, 2 drums; channel 3 is left free for sound effects.
+;
+; 0: melody over Dm, Bb
+# 0 speed=9
+D-5 0 b
+...
+A-4 0 9
+...
+D-5 0 a
+E-5 0 a
+F-5 0 b
+...
+F-5 0 b
+...
+D-5 0 a
+...
+A#4 0 a
+...
+C-5 0 9
+...
+; 1: melody over F, C
+# 1 speed=9
+A-4 0 b
+...
+C-5 0 a
+F-5 0 b
+...
+E-5 0 9
+C-5 0 a
+...
+G-4 0 a
+...
+C-5 0 a
+E-5 0 b
+...
+D-5 0 9
+C-5 0 9
+...
+; 2: melody over Dm, Bb, climbing
+# 2 speed=9
+F-5 0 b
+E-5 0 9
+D-5 0 b
+...
+A-4 0 a
+...
+D-5 0 a
+F-5 0 a
+A-5 0 c
+...
+F-5 0 b
+...
+D-5 0 a
+...
+A#4 0 9
+...
+; 3: melody over Gm, A
+# 3 speed=9
+G-4 0 a
+...
+A#4 0 a
+D-5 0 b
+...
+C-5 0 9
+A#4 0 a
+...
+A-4 0 b
+...
+C#5 0 a
+...
+E-5 0 b
+...
+...
+off
+; 4: bass Dm, Bb
+# 4 speed=9
+D-3 1 c
+...
+...
+D-3 1 a
+...
+...
+A-2 1 a
+...
+A#2 1 c
+...
+...
+A#2 1 a
+...
+...
+F-2 1 a
+...
+; 5: bass F, C
+# 5 speed=9
+F-2 1 c
+...
+...
+F-2 1 a
+...
+...
+C-3 1 a
+...
+C-3 1 c
+...
+...
+C-3 1 a
+...
+...
+G-2 1 a
+...
+; 6: bass Gm, A
+# 6 speed=9
+G-2 1 c
+...
+...
+G-2 1 a
+...
+...
+D-3 1 a
+...
+A-2 1 c
+...
+...
+A-2 1 a
+...
+...
+E-3 1 a
+...
+; 7: drums
+# 7 speed=9
+C-3 2 c
+...
+C-7 3 4
+...
+C-7 3 7
+...
+C-7 3 4
+...
+C-3 2 c
+...
+C-7 3 4
+...
+C-7 3 7
+...
+C-7 3 4
+...
+; 8: drums with a fill into the top
+# 8 speed=9
+C-3 2 c
+...
+C-7 3 4
+...
+C-7 3 7
+...
+C-7 3 4
+...
+C-3 2 c
+...
+C-3 2 a
+...
+C-7 3 7
+C-7 3 5
+C-7 3 6
+C-7 3 8
+; ---- sound effects (patterns 10-22) ----
+; 10 build
+# 10 speed=3
+C-5 4 c
+E-5 4 c
+G-5 4 c
+C-6 4 c
+; 11 pop
+# 11 speed=4
+C-5 5 9
+; 12 beam
+# 12 speed=12
+C-6 6 a
+; 13 whoomp
+# 13 speed=14
+G-3 7 c
+; 14 lost
+# 14 speed=8
+E-4 8 e
+C-4 8 e
+A-3 8 e
+; 15 horn
+# 15 speed=10
+D-4 9 c
+...
+A-4 9 c
+...
+; 16 blip
+# 16 speed=2
+A-5 a 8
+; 17 deny
+# 17 speed=4
+C-3 b c
+C-3 b c
+; 18 boom
+# 18 speed=30
+C-4 c f
+; 19 chime: wave cleared
+# 19 speed=5
+D-5 d c
+F-5 d c
+A-5 d c
+D-6 d c
+; 20 sell
+# 20 speed=4
+A-5 e a
+E-5 e a
+; 21 upgrade
+# 21 speed=3
+G-4 4 c
+D-5 4 c
+G-5 4 c
+; 22 dark: the village falls (lead, slow, falling)
+# 22 speed=14
+A-4 0 c
+F-4 0 b
+D-4 0 b
+...
+C#4 0 a
+...
+D-4 0 9
+...
+; 23 dawn: the win (lead, rising)
+# 23 speed=10
+D-5 0 c
+F-5 0 c
+A-5 0 c
+...
+G-5 0 b
+A-5 0 c
+D-6 0 c
+...
+== order ==
+00 04 07 --
+01 05 07 --
+02 04 07 --
+03 06 08 --
+== songs ==
+0: start=0 end=3 loop=0
