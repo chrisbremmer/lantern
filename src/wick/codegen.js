@@ -230,9 +230,10 @@ class Codegen {
       }
       return
     }
-    // `if c { break }` is not folded into one conditional jump: the `break` keeps a
-    // JMP of its own so that it has an address a debugger can stop at only when it
-    // really runs (07-interfaces.md §5: debug.lines has "one per statement start").
+    // `if c { break }` and `if c { continue }` are not folded into one conditional
+    // jump: the inner statement keeps a JMP of its own, so it has an address that is
+    // reached only when it really runs (07-interfaces.md §5: debug.lines has "one per
+    // statement start", and a breakpoint there must mean what it says).
     const otherwise = out.label()
     this.branch(cond, otherwise, false)
     this.block(node.then)
