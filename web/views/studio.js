@@ -31,9 +31,10 @@ const TOOL_MODULES = {
   debug: () => import('../tools/debug.js'),
 }
 
-/** The first tool is given this long to start before the studio is shown without it. */
 /** The tool area's width that the first layout protects (the tabs need about 520 px). */
 const MIN_TOOL_WIDTH = 568
+
+/** The first tool is given this long to start before the studio is shown without it. */
 const FIRST_TOOL_WAIT_MS = 1500
 
 /**
