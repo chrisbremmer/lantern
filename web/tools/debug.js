@@ -385,7 +385,7 @@ export function mount(el, ctx) {
       if (line) session.toggleLine(line)
     }],
   ]
-  for (const [chord, fn] of bindings) ui.keys.bind(root, chord, fn, { whileTyping: true })
+  for (const [chord, fn] of bindings) ui.keys.bind(root, chord, fn, { whileTyping: true, repeat: /^(shift\+)?f(7|8|10|11)$/.test(chord) })
 
   function showTabs() {
     for (const [id, p] of Object.entries(upperPanels)) p.el.hidden = id !== upperTab

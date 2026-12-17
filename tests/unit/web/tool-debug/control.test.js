@@ -248,3 +248,19 @@ test('commands that make no sense in the current state say so', () => {
   assert.equal(t.control.stepInstruction(), true)
   t.host.frame()
 })
+
+test('line breakpoints of edited code resolve against the older build that runs', () => {
+  const build = 'var a = 0\nfn update() {\n  a += 1\n  a += 2\n}'
+  const edited = '// new\n' + build
+  const program = programOf(build)
+  const list = new BreakpointList()
+  list.toggleLine(5, null) // `a += 2` in the edited code
+  list.toggleLine(1, null) // the inserted comment: not in the build
+  const toBuild = lineMapping(edited, build)
+  const r = list.resolve(program, toBuild)
+  assert.deepEqual([...r.lines.keys()], [4], 'line 5 of the edited code is line 4 of the build')
+  assert.deepEqual(r.pcs.size, 1)
+  assert.equal(program.lineAt([...r.pcs][0]).line, 4)
+  const comment = list.items.find((b) => b.line === 1)
+  assert.deepEqual(r.places.get(comment.id), [], 'a line that is not in the build stops nowhere')
+})

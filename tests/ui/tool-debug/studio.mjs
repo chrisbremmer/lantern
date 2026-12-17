@@ -153,9 +153,12 @@ export default async function run(page) {
   equal(s.watch.find((w) => w.path === 't')?.value, '1', 't at the second stop')
   await page.click('.debug [data-action=step-line]')
   await waitStop(page, 'step', 'step line')
-  await page.click('.debug [data-action=step-line]')
-  await waitStop(page, 'step', 'step line')
+  // The same with the keyboard: F8 steps a line while focus is in the debugger.
+  await page.eval(() => document.querySelector('.debug-source').focus())
+  await page.key('F8')
+  await waitStop(page, 'step', 'step line with F8')
   s = await debugState(page)
+  equal(s.frameLine, 20, 'line after F8')
   equal(s.watch.find((w) => w.path === 'glow')?.value, '4', 'glow counts down from the edited 5')
   await page.screenshot(`${OUT}/studio-4-edited.png`)
 
