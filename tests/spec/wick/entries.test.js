@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { traces, run } from '../../helpers.js'
 import { NO_ENTRY } from '../../../src/spec/isa.js'
-import { compile, Machine, expectError, expectErrorLine, expectOk } from './_util.js'
+import { compile, Machine, errorsOf, expectError, expectErrorLine, expectOk } from './_util.js'
 
 // ---------------------------------------------------------------------------
 // Entries
@@ -253,10 +253,14 @@ test('function declaration syntax', () => {
 
 test('call syntax', () => {
   const pre = 'fn two(a: int, b: int) -> int { return a + b }\nfn init() {\n'
-  for (const bad of ['two(1 2)', 'two(, 1)', 'two(1,, 2)', 'two 1, 2', 'two(1; 2)', 'two(a: 1, b: 2)']) {
+  for (const bad of ['two(1 2)', 'two(, 1)', 'two(1,, 2)', 'two(1; 2)', 'two(a: 1, b: 2)']) {
     expectErrorLine(`${pre}  let x = ${bad}\n}`, 'E_SYNTAX', 3)
   }
   expectError(`${pre}  let x = two(1, 2\n}`, 'E_SYNTAX')
+  // without parentheses the name is first of all not a variable; the stray arguments
+  // are a syntax error further along the same line
+  const errors = errorsOf(`${pre}  let x = two 1, 2\n}`)
+  assert.ok(errors.some((e) => e.code === 'E_SYNTAX' && e.line === 3), JSON.stringify(errors))
   assert.deepEqual(traces(`${pre}  trace(two(1, 2))\n  trace(two (3, 4))\n  trace(two( 5 ,6 ))\n}`), ['3', '7', '11'])
 })
 
