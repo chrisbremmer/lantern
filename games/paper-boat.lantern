@@ -36,6 +36,7 @@ const PX_PER_M = 16
 const SECTION_M = 200
 const LAST_SEC = 7
 const GEN_AHEAD = 24
+const BANNER_LEN = 170
 
 // sprites
 const SP_BOAT = 1
@@ -213,6 +214,8 @@ var ghost = 1000         // the light meter's fading memory of what was just los
 var glow_kick = 0        // the glow swells for a moment when a petal is caught
 var caught = false       // in a whirlpool's pull this frame
 var whirl_taught = false // darted out of a whirlpool this run
+var a_latch = false      // A pressed during a hit freeze, applied on the first live tick
+var best_queued = false  // "PAST YOUR BEST!" waits for the section banner to finish
 
 var rocks: Rock[MAX_ROCKS]
 var whirls: Whirl[MAX_WHIRLS]
@@ -331,7 +334,9 @@ fn start_game() {
   burn_t = 0
   dart_cd = 0
   invuln = 0
-  banner_t = 170
+  a_latch = false
+  best_queued = false
+  banner_t = BANNER_LEN
   banner_kind = 0
   banner_sec = 0
   banner_m = 0
@@ -786,6 +791,7 @@ fn update_play() {
   if paused { return }
   if freeze > 0 {
     freeze -= 1
+    if pressed(BTN_A) { a_latch = true }
     return
   }
   dist_m = (cam_px - start_px) / PX_PER_M
@@ -819,7 +825,7 @@ fn update_progress() {
   if m > mile {
     mile = m
     section = min(m, LAST_SEC)
-    banner_t = 170
+    banner_t = BANNER_LEN
     banner_kind = 0
     banner_sec = section
     banner_m = m * SECTION_M
@@ -827,11 +833,15 @@ fn update_progress() {
   }
   if !passed_best && best > 0 && dist_m > best {
     passed_best = true
-    banner_t = 150
-    banner_kind = 1
+    best_queued = true
     play(P_BEST)
   }
   if banner_t > 0 { banner_t -= 1 }
+  if best_queued && banner_t == 0 {
+    best_queued = false
+    banner_t = BANNER_LEN
+    banner_kind = 1
+  }
   if chain_t > 0 {
     chain_t -= 1
     if chain_t == 0 { chain = 0 }
@@ -926,7 +936,9 @@ fn update_boat() {
   }
   vx = clamp(vx, -top, top)
   if dart_cd > 0 { dart_cd -= 1 }
-  if pressed(BTN_A) && dart_cd == 0 && !shelter { dart() }
+  let want_dart = pressed(BTN_A) || a_latch
+  a_latch = false
+  if want_dart && dart_cd == 0 && !shelter { dart() }
   if gust_state == 2 { bx += fix(gust_dir) * (0.28 + fix(section) * 0.03) }
   bx += vx
   if reed_t > 0 { reed_t -= 1 }
@@ -1358,7 +1370,7 @@ fn draw_halo(cx: int, cy: int, r: int) {
 // A dashed line across the water where your best run ended.
 fn draw_best_line() {
   if state != PLAY || best <= 0 || passed_best { return }
-  let w = start_px + best * PX_PER_M + 126 - BOAT_Y
+  let w = start_px + (best + 1) * PX_PER_M + 126 - BOAT_Y
   let y = 126 - w + cam_px
   if y < HUD_H || y > 127 { return }
   let k = row_at(y)
@@ -1501,7 +1513,7 @@ fn draw_reeds() {
 }
 
 fn draw_boat() {
-  if state == PLAY && invuln > 0 && (invuln >> 1) & 3 == 0 { return }
+  if state == PLAY && !paused && invuln > 0 && (invuln >> 1) & 3 == 0 { return }
   let x = int(bx) - 8
   let y = int(by) - 12
   let fl = 0
@@ -1677,7 +1689,7 @@ fn draw_hud(yo: int) {
 }
 
 fn draw_banner() {
-  let t = 170 - banner_t
+  let t = BANNER_LEN - banner_t
   let x = 0
   if t < 16 { x = (16 - t) * (16 - t) / 2 }
   if banner_t < 16 { x = -(16 - banner_t) * (16 - banner_t) / 2 }
