@@ -51,6 +51,15 @@ const T_GLAZE = 5
 const COOL = 0.0012
 const COOL_TIER = 0.0008
 const QUENCH = 0.22
+// Angles: the peel always sends the ember off at least MIN_PEEL_A turns from
+// vertical, and in flight |vx| never drops under MIN_VX of its speed.
+const MIN_PEEL_A = 0.035
+const MIN_VX = 0.17
+// The draught: with few bricks left and none broken for a while, rising embers
+// curve towards the nearest one.
+const DRAUGHT_LEFT = 5
+const DRAUGHT_WAIT = 300
+const DRAUGHT_PULL = 0.007
 
 const EMPTY = -1
 const WALL = -2
@@ -142,6 +151,7 @@ var serving = true
 var serve_t = 0
 var serve_req = false
 var lost_t = 0
+var still_t = 0               // frames since a brick last broke
 
 var pad_x = 84.0
 var pad_vx = 0.0
@@ -269,6 +279,8 @@ fn load_level(n: int) {
   let mx = (n % 5) * 24
   let my = (n / 5) * 10
   remaining = 0
+  still_t = 0
+  for k in 0..MAX_DROPS { drops[k].alive = false }
   for r in 0..ROWS {
     for c in 0..COLS {
       let i = r * COLS + c
@@ -287,7 +299,6 @@ fn load_level(n: int) {
 // A fresh ember on the peel.
 fn reset_round() {
   for k in 0..MAX_EMBERS { embers[k].alive = false }
-  for k in 0..MAX_DROPS { drops[k].alive = false }
   serving = true
   serve_t = 0
   serve_req = false
@@ -365,6 +376,8 @@ fn update_play() {
     }
   } else {
     update_embers()
+    still_t += 1
+    if still_t == DRAUGHT_WAIT && remaining <= DRAUGHT_LEFT { add_label(96, 70, "DRAUGHT!") }
   }
   update_drops()
   update_parts()
@@ -451,6 +464,7 @@ fn update_embers() {
       e.vy += 0.035
       if rnd(3) == 0 { dust_at(e.x, e.y, (rndf() - 0.5) * 0.3, -0.2 - rndf() * 0.3, 3) }
     }
+    if draught_on() && e.vy < 0.0 { draught(e) }
     steer(e)
     move_ember(e)
     if !e.alive { continue }
@@ -473,11 +487,13 @@ fn update_embers() {
     shake = 10
     freeze = 6
     play(P_LOSE)
-    for k in 0..MAX_DROPS { drops[k].alive = false }
+    // capsules already falling keep falling: one caught now still counts
   }
 }
 
-// Keep the ember at its speed and never too flat.
+// Keep the ember at its speed, never too flat and never near vertical (a vertical
+// ember can bounce up and down one empty column for minutes). A cold ember is
+// left to its own sinking curve.
 fn steer(e: ref Ember) {
   let len = sqrt(e.vx * e.vx + e.vy * e.vy)
   if len < 0.05 {
@@ -489,7 +505,7 @@ fn steer(e: ref Ember) {
   e.vx = e.vx * s
   e.vy = e.vy * s
   let minvy = e.speed * 0.3
-  if abs(e.vy) < minvy {
+  if e.heat >= 1.0 && abs(e.vy) < minvy {
     let sy = sgn(e.vy)
     if sy == 0 { sy = -1 }
     let sx = sgn(e.vx)
@@ -497,6 +513,38 @@ fn steer(e: ref Ember) {
     e.vy = minvy * sy
     e.vx = sqrt(e.speed * e.speed - minvy * minvy) * sx
   }
+  let minvx = e.speed * MIN_VX
+  if abs(e.vx) < minvx {
+    let sx = sgn(e.vx)
+    if sx == 0 { sx = rnd(2) * 2 - 1 }
+    let sy = sgn(e.vy)
+    if sy == 0 { sy = -1 }
+    e.vx = minvx * sx
+    e.vy = sqrt(e.speed * e.speed - minvx * minvx) * sy
+  }
+}
+
+fn draught_on() -> bool {
+  return remaining <= DRAUGHT_LEFT && still_t >= DRAUGHT_WAIT
+}
+
+// Lean a rising ember towards the nearest brick that still has to break.
+fn draught(e: ref Ember) {
+  let best = 999
+  let tx = 0
+  let ex = int(e.x)
+  for i in 0..NB {
+    let t = btype[i]
+    if t != 0 && t != T_GLAZE {
+      let x = GX + (i % COLS) * 16 + 8
+      let d = abs(x - ex)
+      if d < best {
+        best = d
+        tx = x
+      }
+    }
+  }
+  if best > 4 && best < 999 { e.vx += DRAUGHT_PULL * sgn(tx - ex) }
 }
 
 // What is at pixel (x, y): WALL, EMPTY, or the index of a brick.
@@ -560,6 +608,13 @@ fn peel_hit(e: ref Ember) {
   let half = fix(pad_w) / 2
   let off = clamp((e.x - pad_x - half) / (half + 2.0), -1.0, 1.0)
   let a = clamp(off * 0.16 + pad_vx * 0.006, -0.19, 0.19)
+  // a dead-centre catch still leans, the way the ember came in, so it never goes straight up
+  if abs(a) < MIN_PEEL_A {
+    let sa = sgn(a)
+    if sa == 0 { sa = sgn(e.vx) }
+    if sa == 0 { sa = 1 }
+    a = (MIN_PEEL_A + rndf() * 0.02) * sa
+  }
   let t = min(int(e.heat) + 1, 4)
   e.heat = fix(t) + 0.99
   e.speed += 0.25
@@ -646,6 +701,7 @@ fn break_brick(i: int, tier: int) {
   let bx = GX + (i % COLS) * 16
   let by = GY + (i / COLS) * 8
   btype[i] = 0
+  still_t = 0
   if t != T_GLAZE { remaining -= 1 }
   let v = points[t] * max(1, tier)
   score += v
@@ -744,9 +800,11 @@ fn split() {
 }
 
 fn update_bricks() {
+  let pulse = draught_on() && still_t % 40 == 0
   for i in 0..NB {
     if bflash[i] > 0 { bflash[i] -= 1 }
     if bshake[i] > 0 { bshake[i] -= 1 }
+    if pulse && btype[i] != 0 && btype[i] != T_GLAZE { bflash[i] = 3 }
   }
 }
 
