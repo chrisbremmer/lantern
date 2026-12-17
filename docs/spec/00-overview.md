@@ -52,6 +52,7 @@ is changed on purpose.
 | `05-syscalls.md`      | Every built-in function a program can call                   |
 | `06-cart.md`          | The text cartridge format and the binary ROM format          |
 | `07-interfaces.md`    | Repository layout and the JavaScript APIs between modules    |
+| `08-web.md`           | The browser app: library, player, studio, manual             |
 
 Machine-readable tables (normative, imported by the code):
 
