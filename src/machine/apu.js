@@ -81,6 +81,11 @@ function makeOscillator() {
   return { wave: WAVE_SQUARE, phase: 0, inc: 0, freq: 0, gain: 0, lfsr: LFSR_SEED, serial: -1 }
 }
 
+/** True for an integer in lo…hi; syscall arguments that are anything else are out of range. */
+function inRange(value, lo, hi) {
+  return Number.isInteger(value) && value >= lo && value <= hi
+}
+
 function loadSlot(slot, pattern) {
   slot.pattern = pattern
   slot.row = 0
@@ -138,10 +143,8 @@ export class Apu {
    * @returns {number} the channel used, or -1 if nothing was started
    */
   play(pattern, channel = -1) {
-    pattern |= 0
-    channel |= 0
-    if (pattern < 0 || pattern >= AUDIO.PATTERN_COUNT) return -1
-    if (channel < -1 || channel >= CHANNELS) return -1
+    if (!inRange(pattern, 0, AUDIO.PATTERN_COUNT - 1)) return -1
+    if (!inRange(channel, -1, CHANNELS - 1)) return -1
     if (this._patternLength(pattern) === 0) return -1
     if (channel === -1) {
       channel = CHANNELS - 1
@@ -162,8 +165,7 @@ export class Apu {
    * @param {number} [song]  0–7; anything else stops the music
    */
   music(song = -1) {
-    song |= 0
-    if (song < 0 || song >= AUDIO.SONG_COUNT) {
+    if (!inRange(song, 0, AUDIO.SONG_COUNT - 1)) {
       this._stopSong()
     } else {
       this.song = song
@@ -177,8 +179,7 @@ export class Apu {
    * @param {number} [channel]  0–3, or -1 for all four; anything else does nothing
    */
   silence(channel = -1) {
-    channel |= 0
-    if (channel < -1 || channel >= CHANNELS) return
+    if (!inRange(channel, -1, CHANNELS - 1)) return
     const first = channel === -1 ? 0 : channel
     const last = channel === -1 ? CHANNELS - 1 : channel
     for (let ch = first; ch <= last; ch++) {

@@ -162,7 +162,7 @@ test('a one-row song with loop = its own row repeats that row', () => {
 })
 
 test('music() with no argument, -1 or anything outside 0–7 stops the music', () => {
-  for (const arg of [undefined, -1, 8, 255, -100]) {
+  for (const arg of [undefined, -1, 8, 255, -100, NaN, 0.5]) {
     const { apu, ram } = twoRowSong()
     apu.music(0)
     ticks(apu, 3)
