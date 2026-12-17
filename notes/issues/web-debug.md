@@ -50,8 +50,12 @@ shared kit lacks.
   (`ctx.app.showTool('debug')`).
 - **Refresh cost.** While the console runs, the strip and the one inspector panel on
   show refresh at most every 100 ms; nothing refreshes while the tab is hidden.
-  Measured in tests/ui/tool-debug/panels.mjs (Chromium, 1280x800): 0.1–0.5 ms per
-  refresh on average, under 1 ms at worst, and the console stays at 60 fps.
+  Measured in tests/ui/tool-debug/panels.mjs (headless Chromium, 1280x800, ~9–10
+  refreshes a second): on average 0.1–1 ms per refresh for Watch, Memory, Video and
+  Sound, 0.4–2.4 ms for Trace (following the newest line sets scrollTop, which forces
+  a layout), worst single refresh 4 ms; the console stays at 60 fps throughout, and
+  with the Debug tab hidden nothing refreshes. Numbers vary between runs on the same
+  machine; the run-script fails above 4 ms average.
 
 ## Missing from the shared kit (worked around inside the tool)
 
