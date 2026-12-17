@@ -13,3 +13,9 @@ Observations, not bugs:
 - Map rows in the cart text cannot carry a trailing `; comment` (only whole-line
   comments), so the level layouts are written as comment blocks above their hex rows.
   This matches the spec; it is only a note for other map authors.
+
+## After the playtest (2026-12-17)
+
+The follow-up work (draught, minimum angles, captions, a second song) found no new bugs
+in the console, compiler or tools. `lantern sound` warnings (low notes, clashing
+intervals) were useful and caught two mistakes in the new music before it was heard.

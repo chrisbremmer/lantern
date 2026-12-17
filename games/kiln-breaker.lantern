@@ -137,7 +137,7 @@ var spark_ramp: int[4] = [9, 8, 7, 6]
 var drop_names: str[4] = ["BLAZE!", "WIDE PEEL", "SPLIT!", "+1 EMBER"]
 // A firing that brings in a new clay shows it, with one line on what it does.
 var tip_type: int[NUM_LEVELS] = [0, T_COAL, T_STONE, T_GLAZE, 0, 0, 0, 0, 0, 0, 0, 0]
-var tip_text: str[NUM_LEVELS] = ["", "BREAKS COLD, FEEDS HEAT", "NEEDS 3 BARS AND 2 HITS", "BOUNCES. 4 BARS SHATTER IT", "", "", "", "", "", "", "", ""]
+var tip_text: str[NUM_LEVELS] = ["", "BREAKS COLD, FEEDS HEAT", "NEEDS 3 BARS AND 2 HITS", "ONLY 4 BARS SHATTER IT", "", "", "", "", "", "", "", ""]
 var level_names: str[NUM_LEVELS] = ["FIRST FIRING", "COAL SEAM", "STONEWARE", "GLAZE", "CHIMNEYS", "CHECKERS", "KILN DOOR", "TWIN FLUES", "SHELVES", "FURNACE HEART", "GLAZED WARE", "THE GREAT KILN"]
 
 var btype: byte[NB]
