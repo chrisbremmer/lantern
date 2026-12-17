@@ -68,10 +68,11 @@ const SLOT_BEST = 0
 const SLOT_NIGHT = 1
 const GRAV = 0.45
 const MAXV = 7.0
-var goals: int[6] = [0, 1500, 2500, 2800, 3500, 4200]
+var goals: int[6] = [0, 2000, 3000, 3600, 4200, 4800]
 
 // ------------------------------------------------------------------ sound
-// Music is song 0 on channels 0-2; every effect goes to channel 3.
+// Music is song 0 in play and song 1 (calmer) on the title and end screens, on
+// channels 0-2; every effect goes to channel 3.
 const SFX_MOVE = 10
 const SFX_GRAB = 11
 const SFX_SWAP = 12
@@ -176,6 +177,8 @@ var flash = 0
 var banner_t = 0
 var banner_chain = 0
 var shuffle_t = 0
+const CARD_T = 72            // frames the night's card shows while the lanterns drop in
+var card_t = 0
 
 // palette: the default read once, each frame derived from it (fades and flashes)
 const PAL = 0x7100
@@ -216,7 +219,7 @@ fn init() {
   }
   best = load(SLOT_BEST)
   best_night = load(SLOT_NIGHT)
-  music(0)
+  music(1)
 }
 
 fn update() {
@@ -272,7 +275,7 @@ fn enter(s: int) {
     next_night = false
     start_night()
   }
-  if s == S_TITLE { music(0) }
+  if s == S_TITLE || s == S_OVER || s == S_WIN { music(1) }
 }
 
 fn update_title() {
@@ -340,7 +343,7 @@ fn update_end() {
 }
 
 fn start_night() {
-  if night <= 2 { ncolors = 5 } else { ncolors = 6 }
+  if night == 1 { ncolors = 5 } else { ncolors = 6 }
   goal = goals[clamp(night, 1, NIGHTS)]
   night_score = 0
   tally_shown = 0
@@ -359,6 +362,7 @@ fn start_night() {
   cur_y = fix(BY + cur_r * CELL)
   fill_board()
   drop_in()
+  card_t = CARD_T
   music(0)
 }
 
@@ -514,7 +518,10 @@ fn update_board() {
     if land[i] > 0 { land[i] -= 1 }
   }
   if phase == P_INTRO {
-    if !update_fall() { settle() }
+    if card_t > 0 { card_t -= 1 }
+    // A (or a direction) sends the card away early, once it is fully in
+    if can_act() && card_t > 10 && CARD_T - card_t > 14 && (pressed(BTN_A) || pressed(BTN_LEFT) || pressed(BTN_RIGHT) || pressed(BTN_UP) || pressed(BTN_DOWN)) { card_t = 10 }
+    if !update_fall() && card_t == 0 { settle() }
   } else if phase == P_IDLE {
     idle_t += 1
   } else if phase == P_SWAP {
@@ -1076,7 +1083,7 @@ fn update_fx() {
 
 fn apply_palette() {
   let w = 0.0
-  if flash > 0 { w = fix(flash) / 14 }
+  if flash > 0 { w = fix(flash) / 32 }     // a soft lift, never a white-out
   for i in 0..16 {
     let r = fix(base[i * 3])
     let g = fix(base[i * 3 + 1])
@@ -1269,6 +1276,10 @@ fn draw_board() {
   for i in 0..NCELL {
     if ((i % COLS) + (i / COLS)) % 2 == 0 { fill(cell_x(i) + 1, cell_y(i) + 1, 14, 14, 1) }
   }
+  if paused {
+    draw_curtain()
+    return
+  }
   clip(BX, BY, BW, BH)
   for b in 0..MAX_BEAM {
     if beam_life[b] > 0 {
@@ -1348,6 +1359,20 @@ fn draw_board() {
       draw_lantern(kind[sw_a], spec[sw_a], ax - arc, ay)
     }
   }
+  clip()
+}
+
+// While paused the stall is curtained off, so the board cannot be studied for free.
+fn draw_curtain() {
+  for x in 0..BW step 8 {
+    fill(BX + x, BY, 8, BH, 9)
+    line(BX + x + 1, BY, BX + x + 1, BY + BH - 1, 8)
+    line(BX + x + 7, BY, BX + x + 7, BY + BH - 1, 1)
+  }
+  clip(BX, BY, BW, BH)
+  fill(BX, BY, BW, 5, 7)
+  for x in 0..BW step 16 { disc(BX + x + 8, BY + 5, 5, 7) }
+  line(BX, BY + BH - 1, BX + BW - 1, BY + BH - 1, 1)
   clip()
 }
 
@@ -1472,6 +1497,7 @@ fn draw_play() {
   camera()
   draw_hud()
   if banner_t > 0 && state == S_PLAY { draw_chain_sign() }
+  if card_t > 0 && state == S_PLAY && !paused { draw_card() }
   if shuffle_t > 0 && state == S_PLAY {
     print_center_o("NO MOVES", BX + 64, 52, 4)
     print_center_o("SHUFFLE!", BX + 64, 62, 6)
@@ -1489,6 +1515,32 @@ fn draw_play() {
     rect(BX + 24, 46, 80, 34, 6)
     print_center("PAUSED", BX + 64, 52, 6)
     print_center("START: GO ON", BX + 64, 66, 4)
+  }
+}
+
+// At the start of each night: which night, how much to sell, and what is new.
+fn draw_card() {
+  let t = CARD_T - card_t
+  let y = 36
+  if t < 14 { y = int(lerp(-60.0, 36.0, back(fix(t) / 14))) }
+  if card_t < 10 { y = int(lerp(140.0, 36.0, ease_out(fix(card_t) / 10))) }
+  let x = BX + 10
+  fill(x, y, 108, 50, 1)
+  rect(x, y, 108, 50, 6)
+  rect(x + 2, y + 2, 104, 46, 10)
+  let e = print("NIGHT ", BX + 43, y + 7, 4)
+  print(night, e, y + 7, 6)
+  e = print("SELL ", BX + 34, y + 20, 3)
+  print(goal, e, y + 20, 5)
+  if night == 1 {
+    print_center("IN 60 SECONDS", BX + 64, y + 34, 4)
+  } else if night == 2 {
+    e = print("NEW LANTERN", BX + 22, y + 34, 6)
+    sprite(10, e + 4, y + 30, 0, 2, 2)
+  } else if night == NIGHTS {
+    print_center("THE LAST NIGHT!", BX + 64, y + 34, 8)
+  } else {
+    print_center("IN 60 SECONDS", BX + 64, y + 34, 4)
   }
 }
 
@@ -1573,12 +1625,13 @@ fn draw_title() {
   print_center_o("LINE UP 3 LANTERNS OF A COLOUR", 96, 83, 4)
   print_center_o("A GRAB   D-PAD SWAP", 96, 92, 3)
   if best > 0 {
-    let w = 6 * (5 + digits(best) + 8)
-    if best_night <= NIGHTS { w += 6 }
+    // the best score and the furthest night are kept apart: they may come from two runs
+    let w = 6 * (5 + digits(best) + 2 + 16)
+    if best_night > NIGHTS { w = 6 * (5 + digits(best) + 2 + 13) }
     let e = print_o("BEST ", 96 - w / 2, 104, 3)
     e = print_on(best, e, 104, 6)
-    if best_night > NIGHTS { print_o("  DAWN!", e, 104, 6) } else {
-      e = print_o("  NIGHT ", e, 104, 3)
+    if best_night > NIGHTS { print_o("  SAW THE DAWN!", e, 104, 6) } else {
+      e = print_o("  FURTHEST NIGHT ", e, 104, 3)
       print_on(max(best_night, 1), e, 104, 6)
     }
   }
@@ -1719,18 +1772,18 @@ fn draw_end() {
 .......11.......
 ..11111aa11111..
 .1bbbbbaaaaaaa1.
-..122222222221..
-..125233332221..
-..123233332321..
-..123244442321..
-..133244442321..
-..122233332221..
-..123244442321..
-..123234432321..
-..122233332221..
-..122222222221..
+..143333333321..
+..143333333321..
+..143999993321..
+..143989893321..
+..143999993321..
+..143333333321..
+..143333333321..
+..143999993321..
+..143989893321..
+..133333333221..
 .1bbbbbaaaaaaa1.
-..111113311111..
+..111114411111..
 .......11.......
 ; 7: the festival lantern (made by matching five): every colour
 # 12 2x2
@@ -1845,18 +1898,18 @@ fn draw_end() {
 .......11.......
 ..11111aa11111..
 .1bbbbbaaaaaaa1.
-..133333333331..
-..135344443331..
-..134344443431..
-..134355553431..
-..144355553431..
-..133344443331..
-..134355553431..
-..134345543431..
-..133344443331..
-..133333333331..
+..154444444431..
+..155455554431..
+..154555554331..
+..154555554331..
+..154455554431..
+..154444444431..
+..154555554331..
+..154555554331..
+..154455554431..
+..144444444331..
 .1bbbbbaaaaaaa1.
-..111113311111..
+..111115511111..
 .......11.......
 ; cursor corner (flipped for the other three)
 # 64
@@ -1962,11 +2015,11 @@ fn draw_end() {
 # 85
 ..1aa1..
 .1baaa1.
-13443221
-13443321
-13333321
+14353321
+14353321
+14333321
 .1baaa1.
-..1321..
+..1431..
 ...11...
 == instruments ==
 ; N: wave attack decay sustain release vibrato vibspeed sweep
@@ -1981,6 +2034,8 @@ fn draw_end() {
 3: wave=5 attack=0 decay=3 sustain=0 release=1
 ; 4: hat — a tick of noise
 4: wave=5 attack=0 decay=2 sustain=0 release=1
+; 5: flute — soft triangle that swells a little, for the title song
+5: wave=3 attack=3 decay=10 sustain=6 release=8 vibrato=2 vibspeed=4
 ; SOUND EFFECTS (all release >= 1)
 ; 6: cursor blip
 6: wave=1 attack=0 decay=3 sustain=0 release=1
@@ -2152,6 +2207,190 @@ C-6 3 a
 ...
 C-6 3 7
 C-6 3 5
+; THE B SECTION (order rows 4-7): G A | F#m Bm | Em A | G A, a higher, freer tune
+; over the same bass and lighter drums, so the loop is twice as long (about 17 s).
+; 30: B melody over G, A
+# 30 speed=8
+B-5 0 c
+...
+A-5 0 b
+G-5 0 b
+D-5 0 c
+...
+G-5 0 b
+...
+A-5 0 c
+...
+E-5 0 b
+F#5 0 b
+E-5 0 c
+...
+C#5 0 b
+off
+; 31: B melody over F#m, Bm
+# 31 speed=8
+A-5 0 c
+...
+F#5 0 b
+E-5 0 b
+C#5 0 c
+...
+F#5 0 b
+...
+D-5 0 c
+...
+F#5 0 b
+B-4 0 b
+D-5 0 c
+E-5 0 b
+F#5 0 c
+off
+; 32: bass under F#m, Bm
+# 32 speed=8
+F#2 1 d
+...
+C#3 1 a
+...
+F#2 1 c
+...
+C#3 1 a
+...
+B-2 1 d
+...
+F#3 1 a
+...
+B-2 1 c
+...
+F#3 1 a
+...
+; 33: B melody over Em, A, reaching up
+# 33 speed=8
+G-5 0 c
+...
+E-5 0 b
+G-5 0 b
+B-5 0 c
+...
+A-5 0 b
+G-5 0 b
+E-5 0 c
+...
+C#5 0 b
+E-5 0 b
+A-5 0 c
+...
+...
+G-5 0 b
+; 34: bass under Em, A
+# 34 speed=8
+E-2 1 d
+...
+B-2 1 a
+...
+E-2 1 c
+...
+B-2 1 a
+...
+A-2 1 d
+...
+E-3 1 a
+...
+A-2 1 c
+...
+E-3 1 a
+...
+; 35: B melody over G, A, turning home to D
+# 35 speed=8
+D-5 0 c
+...
+G-5 0 b
+B-5 0 b
+A-5 0 c
+G-5 0 b
+F#5 0 b
+G-5 0 b
+A-5 0 c
+...
+...
+E-5 0 b
+C#5 0 c
+...
+E-5 0 b
+off
+; THE TITLE SONG "Lanterns Up" (song 1, order rows 8-11): the same chords, a soft
+; flute (instrument 5) with half the notes, bass only, no drums. Also on the end screens.
+; 36: over D, Bm
+# 36 speed=8
+A-4 5 c
+...
+...
+D-5 5 b
+F#5 5 c
+...
+...
+...
+F#5 5 b
+...
+E-5 5 b
+D-5 5 b
+B-4 5 c
+...
+...
+off
+; 37: over G, A
+# 37 speed=8
+B-4 5 c
+...
+...
+D-5 5 b
+G-5 5 c
+...
+...
+...
+E-5 5 c
+...
+C#5 5 b
+...
+A-4 5 c
+...
+...
+off
+; 38: over D, Bm, higher
+# 38 speed=8
+F#5 5 c
+...
+E-5 5 b
+D-5 5 b
+A-5 5 c
+...
+...
+...
+B-5 5 b
+A-5 5 b
+F#5 5 b
+...
+D-5 5 c
+...
+...
+off
+; 39: over G, A
+# 39 speed=8
+G-5 5 c
+...
+F#5 5 b
+E-5 5 b
+D-5 5 c
+...
+B-4 5 b
+...
+C#5 5 c
+...
+E-5 5 b
+...
+E-5 5 c
+...
+...
+off
 ; SOUND EFFECTS
 ; 10: cursor move
 # 10 speed=2
@@ -2254,5 +2493,14 @@ E-5 6 9
 01 05 06 --
 02 04 07 --
 03 05 07 --
+30 05 06 --
+31 32 06 --
+33 34 06 --
+35 05 07 --
+36 04 -- --
+37 05 -- --
+38 04 -- --
+39 05 -- --
 == songs ==
-0: start=0 end=3 loop=0
+0: start=0 end=7 loop=0
+1: start=8 end=11 loop=8
