@@ -113,8 +113,9 @@ export function mount(el, ctx) {
     ui.button({ label: 'Go to line', icon: 'arrow-right', kind: 'ghost', size: 'sm', shortcut: 'mod+g', onClick: goToLine }),
     ui.separator(),
     ui.button({ label: 'Comment', icon: 'code', kind: 'ghost', size: 'sm', shortcut: 'mod+/', title: 'Comment or uncomment the selected lines', onClick: () => editor.toggleComment() }),
-    ui.iconButton({ icon: 'chevron-left', label: 'Outdent', size: 'sm', shortcut: 'shift+tab', onClick: () => editor.indent(true) }),
-    ui.iconButton({ icon: 'chevron-right', label: 'Indent', size: 'sm', shortcut: 'tab', onClick: () => editor.indent(false) })
+    // Labelled: a bare pair of chevrons beside "Comment" reads as previous/next.
+    ui.button({ label: 'Outdent', icon: 'chevron-left', kind: 'ghost', size: 'sm', shortcut: 'shift+tab', title: 'Move the selected lines one step left', onClick: () => editor.indent(true) }),
+    ui.button({ label: 'Indent', icon: 'chevron-right', kind: 'ghost', size: 'sm', shortcut: 'tab', title: 'Move the selected lines one step right', onClick: () => editor.indent(false) })
   )
 
   const split = ui.split({

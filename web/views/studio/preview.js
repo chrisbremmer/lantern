@@ -74,6 +74,7 @@ export function createPreview({ ui, workspace, onReveal }) {
   const statusIcon = h('span.studio-status__icon', { 'aria-hidden': 'true' })
   const statusText = h('span.studio-status__text', null, 'Not built yet')
   const status = h('div.studio-status', { role: 'status', dataset: { kind: 'none' } }, statusIcon, statusText)
+  const note = h('p.studio-status__note', { hidden: true })
 
   const faultBox = h('div.studio-fault', { hidden: true, role: 'alert' })
   const problemList = h('ul.studio-problems', { 'aria-label': 'Problems' })
@@ -90,7 +91,7 @@ export function createPreview({ ui, workspace, onReveal }) {
   ui.tooltip(ram.el, 'Program memory the cart’s variables and strings take, out of 32 KB')
   const meters = h('div.studio-meters', null, cpu.el, code.el, ram.el)
 
-  const readout = h('div.studio-preview__readout', null, status, faultBox, problemScroll, meters)
+  const readout = h('div.studio-preview__readout', null, status, note, faultBox, problemScroll, meters)
   const el = h('section.studio-preview', { 'aria-label': 'Preview console', dataset: { state: 'off', build: 'none' } }, controls, stage, readout)
 
   // ── the stage keeps a whole-number scale ──────────────────────────────────────
@@ -138,6 +139,8 @@ export function createPreview({ ui, workspace, onReveal }) {
     if (summary.kind !== 'error') status.classList.remove('is-flashing')
     ui.replaceChildren(statusIcon, ui.icon(STATUS_ICONS[summary.kind], { scale: 1 }))
     statusText.textContent = summary.text
+    note.hidden = !summary.note
+    note.textContent = summary.note ?? ''
     ui.replaceChildren(problemList, summary.problems.map(problemRow))
     problemScroll.hidden = summary.problems.length === 0
     const memory = memoryUsage(result)

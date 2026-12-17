@@ -151,4 +151,24 @@ export default async (page) => {
   const hoverText = await page.eval(() => document.querySelector('.code-hover:not([hidden])')?.textContent ?? '')
   check(/zzz/.test(hoverText), `gutter hover on line 1 shows the error, got "${hoverText}"`)
   await page.screenshot(`${OUT}/R7-gutter-hover.png`)
+
+  // R8. The indent buttons say what they do (they were a bare pair of chevrons).
+  const barLabels = await page.eval(() => [...document.querySelectorAll('.code-bar button')].map((b) => b.textContent.trim()))
+  check(barLabels.includes('Indent') && barLabels.includes('Outdent'), `R8: the code toolbar shows ${JSON.stringify(barLabels)}`)
+
+  // R9. Starting from an empty editor: the cart builds, runs to a dark screen, and the
+  //     status says why, until there is a draw().
+  await page.click('textarea.code-input')
+  await page.key('a', { mods: [mod] })
+  await page.key('Backspace')
+  await page.waitFor(`document.querySelector('.studio-preview').dataset.build === 'ok'`, 4000)
+  await page.waitFor(`!document.querySelector('.studio-status__note').hidden`, 2000)
+  check(/no draw\(\)/.test(await page.text('.studio-status__note')), 'R9: the note names the missing draw()')
+  await page.click('[data-action=run]')
+  await page.wait(300)
+  await page.screenshot(`${OUT}/R9-no-draw.png`)
+  await page.click('textarea.code-input')
+  await page.type(null, 'fn draw() {\nclear(2)')
+  await page.waitFor(`document.querySelector('.studio-status__note').hidden`, 3000)
+  await page.screenshot(`${OUT}/R9-with-draw.png`)
 }

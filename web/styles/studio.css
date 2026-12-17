@@ -31,10 +31,11 @@
   pointer-events: none;
 }
 
-/* The preview never takes the room the tool area needs (568 px with the divider, as in studio.js), whatever size
- * was remembered or dragged and however narrow the window became since; it keeps at
- * least the 288 px of its smallest layout. */
-.studio-split.lt-split--row.lt-split--fixed-second {
+/* The preview never takes the room the tool area needs (568 px with the divider, as
+ * MIN_TOOL_WIDTH in studio.js), whatever size was remembered or dragged and however
+ * narrow the window became since; it keeps at least the 288 px of its smallest
+ * layout. Two classes, so that this wins over the kit's split columns. */
+.studio > .studio-split {
   grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--split-size), max(288px, calc(100% - 568px))));
 }
 
@@ -230,6 +231,20 @@
 
 .studio-status__text {
   min-width: 0;
+}
+
+.studio-status__note {
+  flex: none;
+  margin: 0;
+  padding: 6px var(--sp-3);
+  border-bottom: var(--hair) solid var(--line-soft);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+.studio-status__note[hidden] {
+  display: none;
 }
 
 .studio-status.is-flashing {
@@ -497,7 +512,21 @@ button.studio-problem:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .studio-tool__loading,
-  .studio-status.is-flashing {
+  .studio-status__note {
+  flex: none;
+  margin: 0;
+  padding: 6px var(--sp-3);
+  border-bottom: var(--hair) solid var(--line-soft);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+.studio-status__note[hidden] {
+  display: none;
+}
+
+.studio-status.is-flashing {
     animation: none;
   }
 }

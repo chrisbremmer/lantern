@@ -3,6 +3,7 @@
 // `workspace.build()` (docs/spec/07-interfaces.md §7) and the machine's fault; no DOM.
 
 import { toolForSection } from './deck.js'
+import { NO_ENTRY } from '../../../src/spec/isa.js'
 
 /** Bytes of bytecode a ROM may hold (docs/spec/00-overview.md). */
 export const CODE_LIMIT = 65536
@@ -38,6 +39,8 @@ const RAM_BASE = 0x8000
  * @property {number} errors
  * @property {number} warnings
  * @property {number} codeErrors   errors the Code tool can show (the tab's badge)
+ * @property {string | null} note  something worth knowing about a cart that builds
+ *   (a program without draw() runs, but the screen stays dark)
  */
 
 /** "1 error", "3 errors". */
@@ -101,7 +104,7 @@ function toProblem(d, severity) {
  */
 export function summarizeBuild(result) {
   if (result === null || result === undefined || typeof result !== 'object') {
-    return { kind: 'none', text: 'Not built yet', problems: [], errors: 0, warnings: 0, codeErrors: 0 }
+    return { kind: 'none', text: 'Not built yet', problems: [], errors: 0, warnings: 0, codeErrors: 0, note: null }
   }
   const errors = (Array.isArray(result.errors) ? result.errors : []).map((d) => toProblem(d, 'error'))
   const warnings = (Array.isArray(result.warnings) ? result.warnings : []).map((d) => toProblem(d, 'warning'))
@@ -110,12 +113,14 @@ export function summarizeBuild(result) {
   if (!result.ok || errors.length > 0) {
     const count = Math.max(1, errors.length)
     const tail = warnings.length > 0 ? `, ${plural(warnings.length, 'warning')}` : ''
-    return { kind: 'error', text: `Build failed: ${plural(count, 'error')}${tail}`, problems, errors: count, warnings: warnings.length, codeErrors }
+    return { kind: 'error', text: `Build failed: ${plural(count, 'error')}${tail}`, problems, errors: count, warnings: warnings.length, codeErrors, note: null }
   }
+  // Someone starting from an empty cart gets a dark screen and no reason why without this.
+  const note = result.rom?.entries?.draw === NO_ENTRY ? 'There is no draw() function, so nothing is drawn on the screen.' : null
   if (warnings.length > 0) {
-    return { kind: 'warn', text: `Built with ${plural(warnings.length, 'warning')}`, problems, errors: 0, warnings: warnings.length, codeErrors: 0 }
+    return { kind: 'warn', text: `Built with ${plural(warnings.length, 'warning')}`, problems, errors: 0, warnings: warnings.length, codeErrors: 0, note }
   }
-  return { kind: 'ok', text: 'Built: no errors', problems, errors: 0, warnings: 0, codeErrors: 0 }
+  return { kind: 'ok', text: 'Built: no errors', problems, errors: 0, warnings: 0, codeErrors: 0, note }
 }
 
 /**
