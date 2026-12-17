@@ -14,7 +14,7 @@ export function watchPanel(session) {
     label: 'Watch a global',
     hideLabel: true,
     icon: 'eye',
-    placeholder: 'Global, e.g. score or ships[2].x',
+    placeholder: 'e.g. score or ships[2].x',
     mono: true,
     onEnter: (text) => {
       const error = session.addWatch(text)
@@ -58,8 +58,8 @@ export function watchPanel(session) {
           compact: true,
           icon: 'eye',
           title: 'Nothing watched',
-          text: count > 0 ? `Type the name of a global above, or watch all ${count} of them.` : program ? 'This program has no globals.' : 'Run the cart, or wait for it to build, to see its globals.',
-          actions: count > 0 ? button({ label: `Watch all ${count}`, size: 'sm', onClick: () => session.watchAll() }) : null,
+          text: count > 1 ? `Type the name of a global above, or watch all ${count} of them.` : count === 1 ? `Type the name of a global above, or watch ${values.globals[0].name}, the only one.` : program ? 'This program has no globals.' : 'Run the cart, or wait for it to build, to see its globals.',
+          actions: count > 0 ? button({ label: count === 1 ? `Watch ${values.globals[0].name}` : `Watch all ${count}`, size: 'sm', onClick: () => session.watchAll() }) : null,
         })
       )
       return

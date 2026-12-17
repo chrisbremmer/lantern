@@ -60,12 +60,15 @@ export default async (page) => {
   await page.frames(3)
   const paused = await dbg(page)
   log.push(['paused', paused])
+  equal([paused.state, paused.current], ['paused', ['14']], 'stopped at the breakpoint on line 14')
   await page.screenshot(`${OUT}/31-debug-paused.png`)
 
   // Step to the next line: into the same function's next line (over calls).
   await page.click('.debug-btn[data-action=step-line]')
   await page.frames(3)
-  log.push(['step line', await dbg(page)])
+  const s1 = await dbg(page)
+  log.push(['step line', s1])
+  equal(s1.current, ['15'], 'step line goes to line 15')
   // Step into bump via step-instruction until the current line is 8.
   await page.click('.debug-btn[data-action=step-line]')
   await page.frames(3)
@@ -84,14 +87,20 @@ export default async (page) => {
   await page.click('.debug-btn[data-action=continue]')
   await page.waitFor(`document.querySelector('.debug')?.dataset.state === 'paused'`, 5000)
   await page.frames(3)
-  log.push(['continued', await dbg(page)])
-  log.push(['watch text 2', await page.eval(() => document.querySelector('.debug-panel--watch, .debug-watch')?.textContent.slice(0, 300))])
+  const c = await dbg(page)
+  log.push(['continued', c])
+  equal([c.state, c.current], ['paused', ['14']], 'continue stops at the breakpoint again on the next tick')
+  const watched = await page.eval(() => [...document.querySelectorAll('.debug-panel--watch .debug-tree__row')].map((r) => [r.querySelector('.debug-tree__name')?.textContent ?? r.children[1]?.textContent, r.querySelector('.debug-tree__value')?.textContent]))
+  log.push(['watch rows', watched])
+  equal(watched, [['sparks', 'Spark × 3'], ['speed', '1.5']], 'watched values, fix shown as a decimal')
 
   // Clear the breakpoint and continue: it runs.
   await page.click(`${lineRow(14)} .debug-gutter`)
   await page.click('.debug-btn[data-action=continue]')
   await page.frames(20)
-  log.push(['running', await dbg(page)])
+  const r = await dbg(page)
+  log.push(['running', r])
+  equal(r.state, 'running', 'with the breakpoint cleared, continue runs on')
   await page.screenshot(`${OUT}/33-debug-running.png`)
   if (process.env.REVIEW_LOG) console.log(JSON.stringify(log))
 }
