@@ -235,6 +235,8 @@ var tally_perfect = false
 var tally_ship = false        // a perfect landing with room in the reserve earns a ship
 var tally_shown = 0          // lines revealed so far
 var land_vy = 0.0
+var grade: str = nil           // PERFECT, SOFT or FIRM, shown at touchdown
+var grade_c = 6
 
 // ---- particles ----------------------------------------------------------------------
 const P_EXHAUST = 0
@@ -819,6 +821,16 @@ fn touchdown(edge: bool) {
   land_vy = svy
   tally_perfect = svy <= SOFT_VY && abs(tilt()) < 0.02 && abs(dx) <= 3.0
   tally_ship = tally_perfect && ships < 5
+  if tally_perfect {
+    grade = "PERFECT!"
+    grade_c = 6
+  } else if svy <= 0.42 {
+    grade = "SOFT"
+    grade_c = 12
+  } else {
+    grade = "FIRM"
+    grade_c = 7
+  }
   tally_land = 200 + 50 * (well + 1)
   tally_fuel = fuel / 2
   tally_stars = stars_got
@@ -1072,6 +1084,14 @@ fn draw() {
     camera(shx, cy + shy)
   }
   if ship_shown { draw_ship() }
+  if state == LANDED && state_t < 26 && grade != nil {
+    let gx = int(sx) - 3 * len(grade)
+    let gy = int(sy) - 16 - state_t / 3
+    let c = grade_c
+    if grade_c == 6 && t_game % 6 < 3 { c = 5 }
+    print(grade, gx + 1, gy + 1, 0)
+    print(grade, gx, gy, c)
+  }
   camera()
   draw_pad_arrow(cy)
   draw_hud()
@@ -1474,8 +1494,8 @@ fn draw_title() {
     plot(x, y, 5)
   }
   draw_big(24, 14, 3, true)
-  print_centred("A THRUST   <> TURN   B LEVEL", 42, 4)
-  print_centred("LAND SOFTLY ON THE LIT PAD", 52, 3)
+  print_centred("A THRUST   <> TURN   B LEVEL", 40, 4)
+  print_centred("LAND SOFTLY ON THE LIT PAD", 50, 3)
   // the little scene: a pad on a rock, the ship hovering above it
   fill(0, 112, 192, 16, 1)
   fill(0, 112, 192, 1, 3)
@@ -1489,12 +1509,14 @@ fn draw_title() {
   draw_ship()
   let y = 62
   if best > 0 {
-    let x = print("BEST ", 34, y, 3)
+    let wd = 6 * digits(deepest)
+    if deepest > NWELLS { wd = 18 }
+    let x = print("BEST ", (SCREEN_W - 126 - wd) / 2, y, 3)
     print_padded(best, 6, x, y, 5)
     x = print("  DEEPEST ", x + 36, y, 3)
     if deepest > NWELLS { print("ALL", x, y, 6) } else { print(deepest, x, y, 6) }
   }
-  if t_game % 50 < 34 { print_centred("PRESS A", 74, 6) }
+  if t_game % 50 < 34 { print_centred("PRESS A", 76, 6) }
 }
 
 fn draw_end() {

@@ -13,7 +13,8 @@ the deck. Anything else is a crash, and the crash screen says which rule was bro
 TOO FAST, TOO STEEP, CARGO SHATTERED). Two signals teach the limits without words: the
 ship's lamp flashes red whenever it is falling too fast to land, and when the ship is
 above the pad the deck lights and post lamps turn green (a touchdown now would hold)
-or red (it would not). When the lamp runs dry it goes dark.
+or red (it would not). When the lamp runs dry it goes dark. At touchdown a word rises
+above the ship (PERFECT!, SOFT under 0.42, FIRM above) before the tally opens.
 
 Ten designed wells, each a step up: 1 THE MOUTH (straight down, one screen), 2 LANTERN
 STEP (pad on a ledge to the right: turn and cross), 3 LONG DROP (a deep shaft: manage
@@ -76,7 +77,7 @@ The ship is drawn from 32 pre-rendered 16 x 16 sprites (blocks at 128 + (k>>3)*3
 | `rocks[4]`, `stars[6]`, `winds[2]` | the well's rocks, collectible stars, wind bands |
 | `safe_now`, `over_pad` | drive the lamp and pad signals |
 | `hold_t`, `banner_t` | hang at the mouth; well-name banner |
-| `crash_reason` | the text shown after a crash |
+| `crash_reason`, `grade` | the text shown after a crash; the touchdown grade |
 | `tally_land`, `tally_fuel`, `tally_stars`, `tally_perfect`, `tally_ship`, `tally_shown` | the landing tally |
 | `parts[128]` | particles (ring buffer): exhaust, sparks, dust, wind streaks, glints, debris, smoke |
 | `freeze`, `shake`, `flash`, `fade`, `fade_dir`, `after_fade` | hit-stop, camera shake, white flash, palette fade and what follows it |
