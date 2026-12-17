@@ -49,6 +49,7 @@ const PLAY = 2
 const CLEAR = 3
 const OVER = 4
 const WIN = 5
+const LOAD = 6                 // building the next track behind a black screen
 
 const SLOT_BEST = 0
 const SLOT_STAGE = 1
@@ -122,7 +123,7 @@ var seg_car: int[DRAW_N + 2]   // first traffic car in each drawn segment, -1 no
 // Effects and the engine share channel 3: the engine is retriggered only when no
 // effect is playing (fx_t counts down the current effect's length in ticks).
 var fx_t = 0
-var sfx_len: int[11] = [6, 8, 24, 20, 12, 30, 6, 21, 50, 60, 9]
+var sfx_len: int[12] = [6, 8, 24, 20, 12, 30, 6, 21, 50, 60, 9, 12]
 
 fn sfx(p: int) {
   play(p, 3)
@@ -152,7 +153,7 @@ var cam_y = 0.0
 var bg_x = 0.0                 // background scroll from curves
 
 // ---------------------------------------------------------------- traffic
-struct Car { z: fix, x: fix, tx: fix, spd: fix, kind: int, col: int, passed: bool, next: int, alive: bool }
+struct Car { z: fix, x: fix, tx: fix, spd: fix, kind: int, col: int, passed: bool, close: bool, next: int, alive: bool }
 const MAX_CARS = 10
 var cars: Car[MAX_CARS]
 var n_traffic = 4
@@ -272,113 +273,131 @@ fn end_track() {
   road(0, DRAW_N + 40, 0, 0.0, 0.0)
 }
 
+// Stages are data, 7 ints per section: enter, hold, leave (segments), curve x 10000,
+// height change x 10, scenery flags, and 1 for a checkpoint / 2 for the finish at its
+// end. build_some() turns a few sections a frame into segments, so loading a stage
+// never stalls a frame.
+const SEC = 7
+
 // Stage 1, Meadow Lane: gentle bends, low hills, cottages.
-fn build_stage1() {
-  start_track()
-  scn = SC_PINES | SC_COTTAGES
-  road(0, 60, 0, 0.0, 0.0)
-  road(30, 60, 30, 0.004, 1.5)
-  road(20, 40, 20, 0.0, -1.5)
-  road(30, 70, 30, -0.006, 0.0)
-  road(20, 60, 20, 0.0, 3.0)
-  mark(false)
-  road(30, 80, 30, 0.007, -2.0)
-  road(20, 40, 20, -0.004, 0.0)
-  road(20, 60, 20, 0.0, -1.0)
-  road(30, 60, 30, -0.008, 2.0)
-  road(10, 30, 10, 0.0, 0.0)
-  mark(false)
-  scn = SC_PINES | SC_DENSE
-  road(30, 50, 30, 0.006, 0.0)
-  road(30, 50, 30, -0.006, 2.0)
-  road(30, 60, 30, 0.008, -3.0)
-  road(20, 40, 20, 0.0, 0.0)
-  mark(false)
-  scn = SC_PINES | SC_COTTAGES
-  road(30, 90, 30, -0.007, 1.0)
-  road(20, 50, 20, 0.0, -2.0)
-  road(30, 70, 30, 0.009, 0.0)
-  road(20, 80, 20, 0.0, 1.0)
-  mark(true)
-  end_track()
-}
+var stage1_data: int[126] = [
+  0, 60, 0, 0, 0, 3, 0,
+  30, 60, 30, 40, 15, 3, 0,
+  20, 40, 20, 0, -15, 3, 0,
+  30, 70, 30, -60, 0, 3, 0,
+  20, 60, 20, 0, 30, 3, 1,
+  30, 80, 30, 70, -20, 3, 0,
+  20, 40, 20, -40, 0, 3, 0,
+  20, 60, 20, 0, -10, 3, 0,
+  30, 60, 30, -80, 20, 3, 0,
+  10, 30, 10, 0, 0, 3, 1,
+  30, 50, 30, 60, 0, 9, 0,
+  30, 50, 30, -60, 20, 9, 0,
+  30, 60, 30, 80, -30, 9, 0,
+  20, 40, 20, 0, 0, 9, 1,
+  30, 90, 30, -70, 10, 3, 0,
+  20, 50, 20, 0, -20, 3, 0,
+  30, 70, 30, 90, 0, 3, 0,
+  20, 80, 20, 0, 10, 3, 2
+]
 
 // Stage 2, Moonlit Hills: big crests that hide the road beyond them.
-fn build_stage2() {
-  start_track()
-  scn = SC_PINES
-  road(0, 50, 0, 0.0, 0.0)
-  road(30, 40, 30, 0.0, 6.0)
-  road(30, 40, 30, 0.005, -7.0)
-  road(30, 60, 30, -0.008, 4.0)
-  road(20, 40, 20, 0.0, -3.0)
-  mark(false)
-  scn = SC_PINES | SC_DENSE
-  road(30, 50, 30, 0.009, 7.0)
-  road(20, 30, 20, 0.0, -6.0)
-  road(30, 60, 30, -0.010, 3.0)
-  road(20, 40, 20, 0.006, -4.0)
-  mark(false)
-  scn = SC_PINES | SC_ROCKS
-  road(20, 30, 20, 0.0, 8.0)
-  road(30, 40, 30, -0.009, -8.0)
-  road(30, 40, 30, 0.011, 5.0)
-  road(20, 30, 20, 0.0, -5.0)
-  road(30, 50, 30, -0.007, 2.0)
-  mark(false)
-  scn = SC_PINES | SC_COTTAGES
-  road(30, 50, 30, 0.010, -2.0)
-  road(20, 40, 20, 0.0, 6.0)
-  road(30, 50, 30, -0.012, -6.0)
-  road(20, 60, 20, 0.0, 0.0)
-  mark(true)
-  end_track()
-}
+var stage2_data: int[126] = [
+  0, 50, 0, 0, 0, 1, 0,
+  30, 40, 30, 0, 60, 1, 0,
+  30, 40, 30, 50, -70, 1, 0,
+  30, 60, 30, -80, 40, 1, 0,
+  20, 40, 20, 0, -30, 1, 1,
+  30, 50, 30, 90, 70, 9, 0,
+  20, 30, 20, 0, -60, 9, 0,
+  30, 60, 30, -100, 30, 9, 0,
+  20, 40, 20, 60, -40, 9, 1,
+  20, 30, 20, 0, 80, 5, 0,
+  30, 40, 30, -90, -80, 5, 0,
+  30, 40, 30, 110, 50, 5, 0,
+  20, 30, 20, 0, -50, 5, 0,
+  30, 50, 30, -70, 20, 5, 1,
+  30, 50, 30, 100, -20, 3, 0,
+  20, 40, 20, 0, 60, 3, 0,
+  30, 50, 30, -120, -60, 3, 0,
+  20, 60, 20, 0, 0, 3, 2
+]
 
 // Stage 3, Cinder Pass: hairpins and S-bends among the rocks; brake or lose the road.
-fn build_stage3() {
+var stage3_data: int[133] = [
+  0, 50, 0, 0, 0, 4, 0,
+  20, 40, 20, 120, 20, 4, 0,
+  20, 40, 20, -140, 20, 4, 0,
+  20, 30, 20, 0, -20, 4, 0,
+  30, 50, 30, 160, 30, 4, 1,
+  20, 30, 20, -120, -30, 5, 0,
+  20, 30, 20, 120, 0, 5, 0,
+  20, 30, 20, -140, 40, 5, 0,
+  20, 50, 20, 0, -40, 5, 0,
+  30, 40, 30, 180, 20, 5, 1,
+  20, 40, 20, -100, 50, 4, 0,
+  10, 20, 10, 0, -50, 4, 0,
+  20, 30, 20, 150, 0, 4, 0,
+  20, 30, 20, -150, 30, 4, 0,
+  20, 40, 20, 0, -30, 4, 1,
+  30, 40, 30, -180, 20, 13, 0,
+  20, 30, 20, 120, -20, 13, 0,
+  20, 30, 20, -120, 0, 13, 0,
+  20, 90, 20, 0, 0, 13, 2
+]
+const STAGE1_N = 18
+const STAGE2_N = 18
+const STAGE3_N = 19
+
+var bld_stage = 0              // the stage being built
+var bld_i = 0                  // its next section
+
+fn sec_val(s: int, i: int, f: int) -> int {
+  if s == 0 { return stage1_data[i * SEC + f] }
+  if s == 1 { return stage2_data[i * SEC + f] }
+  return stage3_data[i * SEC + f]
+}
+
+fn sec_count(s: int) -> int {
+  if s == 0 { return STAGE1_N }
+  if s == 1 { return STAGE2_N }
+  return STAGE3_N
+}
+
+fn build_begin(s: int) {
   start_track()
-  scn = SC_ROCKS
-  road(0, 50, 0, 0.0, 0.0)
-  road(20, 40, 20, 0.012, 2.0)
-  road(20, 40, 20, -0.014, 2.0)
-  road(20, 30, 20, 0.0, -2.0)
-  road(30, 50, 30, 0.016, 3.0)
-  mark(false)
-  scn = SC_ROCKS | SC_PINES
-  road(20, 30, 20, -0.012, -3.0)
-  road(20, 30, 20, 0.012, 0.0)
-  road(20, 30, 20, -0.014, 4.0)
-  road(20, 50, 20, 0.0, -4.0)
-  road(30, 40, 30, 0.018, 2.0)
-  mark(false)
-  scn = SC_ROCKS
-  road(20, 40, 20, -0.010, 5.0)
-  road(10, 20, 10, 0.0, -5.0)
-  road(20, 30, 20, 0.015, 0.0)
-  road(20, 30, 20, -0.015, 3.0)
-  road(20, 40, 20, 0.0, -3.0)
-  mark(false)
-  scn = SC_ROCKS | SC_PINES | SC_DENSE
-  road(30, 40, 30, -0.018, 2.0)
-  road(20, 30, 20, 0.012, -2.0)
-  road(20, 30, 20, -0.012, 0.0)
-  road(20, 90, 20, 0.0, 0.0)
-  mark(true)
-  end_track()
+  bld_stage = s
+  bld_i = 0
+}
+
+// Build up to n more sections; true when the stage is complete.
+fn build_some(n: int) -> bool {
+  let s = bld_stage
+  for q in 0..n {
+    if bld_i >= sec_count(s) {
+      end_track()
+      // seconds per leg: the distance at a pace a little under top speed
+      let pace = 29 + s * 2
+      let prev = 0
+      for j in 0..n_cp {
+        cp_time[j] = (cp_seg[j] - prev) / pace + 1
+        prev = cp_seg[j]
+      }
+      return true
+    }
+    scn = sec_val(s, bld_i, 5)
+    road(sec_val(s, bld_i, 0), sec_val(s, bld_i, 1), sec_val(s, bld_i, 2),
+         fix(sec_val(s, bld_i, 3)) / 10000, fix(sec_val(s, bld_i, 4)) / 10)
+    let m = sec_val(s, bld_i, 6)
+    if m > 0 { mark(m == 2) }
+    bld_i += 1
+  }
+  return false
 }
 
 fn build_stage(s: int) {
-  if s == 0 { build_stage1() }
-  else if s == 1 { build_stage2() }
-  else { build_stage3() }
-  // seconds per leg: the distance at a pace a little under top speed
-  let pace = 29 + s * 2
-  let prev = 0
-  for j in 0..n_cp {
-    cp_time[j] = (cp_seg[j] - prev) / pace + 1
-    prev = cp_seg[j]
-  }
+  build_begin(s)
+  while !build_some(8) { }
 }
 
 // ---------------------------------------------------------------- billboards
@@ -393,14 +412,14 @@ var cnt: int[16]
 // The colour of a 2^l x 2^l block of billboard pixels: a light (5-8) if the block has
 // one, so lanterns and tail lights survive shrinking; otherwise the most common
 // colour, or transparent if most of the block is.
-fn mip_px(sx: int, sy: int, l: int) -> int {
+fn mip_px(sx: int, sy: int, l: int, lights: bool) -> int {
   let n = 1 << l
   if l == 0 { return sheet_px(sx, sy) }
   for c in 0..16 { cnt[c] = 0 }
   for y in 0..n {
     for x in 0..n { cnt[sheet_px(sx + x, sy + y)] += 1 }
   }
-  for c in 5..9 { if cnt[c] > 0 { return c } }
+  if lights { for c in 5..9 { if cnt[c] > 0 { return c } } }
   if cnt[0] * 2 > n * n { return 0 }
   let bestc = 0
   let bestn = 0
@@ -433,7 +452,7 @@ fn build_runs() {
         let x0 = 0
         while x <= w {
           let c = 0
-          if x < w { c = mip_px(bb_sx[b] + (x << l), bb_sy[b] + (y << l), l) }
+          if x < w { c = mip_px(bb_sx[b] + (x << l), bb_sy[b] + (y << l), l, b != BB_CHEV) }
           if c != prev {
             if prev != 0 && nr < MAX_RUNS {
               run_x[nr] = x0
@@ -462,7 +481,7 @@ fn bb_draw(b: int, cx: fix, by: fix, s: fix, flip: bool) {
   let top = by - fix(bb_h[b]) * s
   if left > 192.0 || left + full_w < 0.0 || top > 128.0 || by < 0.0 { return }
   let l = 0
-  if s < 0.4 { l = 2 } else if s < 0.8 { l = 1 }
+  if b == BB_CHEV { l = 0 } else if s < 0.4 { l = 2 } else if s < 0.8 { l = 1 }
   let id = b * 3 + l
   let w = bb_lw[id]
   let h = bb_lh[id]
@@ -779,6 +798,7 @@ fn spawn_car(c: ref Car, z: fix) {
   if rnd(3) == 0 { c.kind = 1; c.spd -= 0.06 }
   c.col = rnd(4)
   c.passed = false
+  c.close = false
 }
 
 fn reset_traffic() {
@@ -797,7 +817,6 @@ fn update_traffic() {
       // drift to the target lane; now and then pick a new one
       if rnd(240) == 0 && stage > 0 { c.tx = fix(rnd(3) - 1) * 0.62 }
       c.x += (c.tx - c.x) * 0.03
-      // curves push traffic too, a little
       if c.z < pz - 6.0 {
         spawn_car(c, pos + fix(DRAW_N - 4 - rnd(10)))
       } else if c.z > pos + fix(DRAW_N + 60) {
@@ -806,12 +825,20 @@ fn update_traffic() {
       if c.z >= fix(finish_seg + 20) { c.alive = false }
       // passing and bumping
       let dz = c.z - pz
+      // a pass at speed with little room to spare counts triple
+      if dz > -1.0 && dz < 1.2 && abs(c.x - px) < 0.5 && speed > 0.45 { c.close = true }
       if !c.passed && dz < -1.0 && state == PLAY {
         c.passed = true
         passes += 1
-        score += 50
-        add_pop(50)
-        sfx(SFX_PASS)
+        if c.close {
+          score += 150
+          add_pop(150)
+          sfx(SFX_CLOSE)
+        } else {
+          score += 50
+          add_pop(50)
+          sfx(SFX_PASS)
+        }
       }
       if dz > -0.6 && dz < 1.1 && abs(c.x - px) < 0.3 && state == PLAY {
         bump_car(c)
@@ -939,6 +966,7 @@ const SFX_START = 27
 const SFX_OVER = 28
 const SFX_WIN = 29
 const SFX_SKID = 30
+const SFX_CLOSE = 31
 
 // ---------------------------------------------------------------- player
 fn drive(ai: bool) {
@@ -1037,7 +1065,6 @@ fn go(s: int) {
 
 fn start_stage(s: int) {
   stage = s
-  build_stage(s)
   pos = 0.0
   px = -0.33
   pvx = 0.0
@@ -1088,7 +1115,8 @@ fn init() {
   capture_digits()
   build_bg()
   capture_logo()
-  go_title()
+  build_stage(0)
+  title_ready()
 }
 
 fn update() {
@@ -1158,7 +1186,7 @@ fn update() {
     px = lerp(px, 0.0, 0.03)
     update_traffic()
     if state_t == 150 {
-      if stage >= 2 { finish_run(true) } else { start_stage(stage + 1) }
+      if stage >= 2 { finish_run(true) } else { load_stage(stage + 1) }
     }
   } else if state == OVER {
     if state_t == 1 { finish_run(false) }
@@ -1166,6 +1194,10 @@ fn update() {
     pos += speed
     update_traffic()
     if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) { go_title() }
+  } else if state == LOAD {
+    if build_some(3) {
+      if load_to < 0 { title_ready() } else { start_stage(load_to) }
+    }
   } else if state == WIN {
     speed = max(0.0, speed - 0.004)
     pos += speed
@@ -1174,8 +1206,17 @@ fn update() {
   }
 }
 
-fn go_title() {
-  build_stage(0)
+var load_to = 0                // stage to start once loaded, -1 for the title
+
+fn load_stage(s: int) {
+  build_begin(max(s, 0))
+  load_to = s
+  go(LOAD)
+}
+
+fn go_title() { load_stage(-1) }
+
+fn title_ready() {
   pos = 0.0
   px = 0.0
   speed = 0.3
@@ -1352,6 +1393,7 @@ fn draw_hud() {
 fn draw_player() {
   let bob = 0
   if offroad && speed > 0.05 { bob = frame() % 2 }
+  else if abs(px) > 0.97 && speed > 0.2 { bob = (frame() / 2) % 2 }
   else if speed > 0.6 && frame() % 6 == 0 { bob = 1 }
   let sx = 76
   // shadow under the car
@@ -1389,6 +1431,11 @@ fn draw_world() {
 }
 
 fn draw() {
+  if state == LOAD {
+    clear(0)
+    palette(0, 0, 0, 0)
+    return
+  }
   if shake > 0 { shake -= 1 }
   draw_world()
   if state == TITLE {
@@ -1398,10 +1445,18 @@ fn draw() {
     for q in 0..MAX_POPS {
       let p = &pops[q]
       if p.t > 0 {
-        let x = print("+", p.x + 1, p.y + 1, 1)
+        let c = 6
+        let x0 = p.x
+        if p.v > 50 {
+          c = 7
+          x0 = p.x - 18
+          print("CLOSE", x0 + 1, p.y - 7, 1)
+          print("CLOSE", x0, p.y - 8, 5)
+        }
+        let x = print("+", x0 + 1, p.y + 1, 1)
         print(p.v, x, p.y + 1, 1)
-        x = print("+", p.x, p.y, 6)
-        print(p.v, x, p.y, 6)
+        x = print("+", x0, p.y, c)
+        print(p.v, x, p.y, c)
       }
     }
     if state == COUNT { draw_count() }
@@ -1908,15 +1963,15 @@ fn apply_palette() {
 # 14 2x2
 1111111111111111
 1666666666666661
-1661166116611661
-1666116611661161
-1666611661166111
-1666116611661161
-1661166116611661
+1611666661166661
+1661166666116661
+1666116666611661
+1666611666661161
+1666116666611661
+1661166666116661
+1611666661166661
 1666666666666661
 1111111111111111
-.......1a1......
-.......1a1......
 .......1a1......
 .......1a1......
 .......1a1......
@@ -2277,6 +2332,14 @@ off
 C-8 e 6
 C-8 e 5
 off
+; close pass
+# 31 speed=2
+E-5 5 c
+B-5 5 c
+E-6 5 d
+B-6 5 c
+off
+...
 ; engine band 0
 # 32 speed=6
 C-2 c 5
