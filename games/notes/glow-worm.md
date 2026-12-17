@@ -13,9 +13,12 @@ into rock or your own body does not kill at once: the worm stalls against it wit
 bump for 10–14 frames, and any free turn in that time saves it. Eat the cave's quota
 and a crack in the wall opens with a wave of light; crawl into it for the cave bonus,
 a speed bonus against par time and a bonus for an unused flare. A (or B) fires the one
-flare each cave has: the light floods the whole cave for two seconds, and the rock
-you have lit stays faintly remembered for a few seconds after. Ten hand-made caves,
-faster and tighter as you go, three lives, best score and deepest cave saved.
+flare each cave has: the light floods the whole cave for two seconds, the fireflies
+are dazzled and hang still while it lasts, and the rock you have lit stays faintly
+remembered for a few seconds after. Ten hand-made caves, faster, darker and with
+jumpier fireflies as you go; three lives; best score and deepest cave saved. From the
+surface you can go back down for another lap of the caves (cave 11 onward): faster
+still, darker, every firefly skittish, in cold blue stone, with one extra life.
 
 Details that matter for the feel:
 
@@ -27,24 +30,39 @@ Details that matter for the feel:
   is kept for one more cell, so pressing a turn just before an opening works.
 - **The first firefly** of every cave waits 2–5 cells straight ahead of the worm,
   at the edge of the opening light, so the first thing you do in a cave is eat.
-- **Skittish fireflies** from cave 5 on: with the worm two cells away a firefly
-  may hop one cell further off, then rests for 70–120 frames so it can be caught.
-  While a firefly is still leaving a cell, that cell also counts as eating it.
-- Speed is 10 frames a cell in cave 1 down to 7 in cave 10; the grace against rock
-  is 14 frames down to 10; a full glow lasts 16 s down to 11.5 s.
+- **Skittish fireflies** from cave 5 on (every cave on later laps): with the worm two
+  cells away a firefly may hop one cell further off, then rests for at least 30
+  frames so it can be caught. The chance grows with depth (`flee_chance`). A flare
+  stops them hopping. While a firefly is still leaving a cell, that cell also counts as
+  eating it.
+- **The way out can be seen before it opens**: a sealed exit leaks a thin, slowly
+  pulsing thread of light through its crack and breathes a faint ring every two
+  seconds. No cave starts the worm facing its sealed exit (cave 1's is on the right
+  wall, four rows below the start), so the first death of an idle player is to rock.
+- Speed is 10 frames a cell in cave 1 down to 6 in cave 10 (two frames faster on each
+  later lap, never under 5); the grace against rock is 14 frames down to 10 (9 at
+  least); a full glow lasts 16 s down to 10.3 s (one second less each lap, 8 s at
+  least). The light's radius with an empty belly is 24 px in cave 1 down to 17 in cave
+  10 (4 less each lap, 12 at least), and each firefly widens it by 3 px (2 from cave
+  6), up to the cave's quota.
 
 ## Controls
 
 - D-pad: steer (buffered; you cannot reverse into yourself)
 - A or B: flare (one per cave)
-- START: pause; A or START on the title and end screens
+- START: pause (in every phase of a cave but the tally, where A or START skips the
+  count); A or START on the title and game-over screens
+- On the win screen: A goes deeper (another lap), START rests (back to the title)
 
 ## Screens and flow
 
 title (attract worm hunts fireflies in its own cave) → cave intro (iris opens, name and
-quota) → play → exit (worm slides in) → tally → next cave … → after cave 10 the win
-screen (dawn). Losing the third life → game over. Both endings save the best score and
-return to the title on A (or by themselves after 20 s).
+quota) → play → exit (worm slides in) → tally → the dark closes → next cave … → after
+cave 10 the win screen (dawn). From there A goes deeper: cave 11 is the first cave
+again on the second lap, with score and lives kept and one life added (at most 5).
+Losing the last life → game over. Both endings save the best score; the game-over
+screen returns to the title on A, the win screen on START, and both by themselves
+after 20 s. The end screens play a quiet loop once their jingle has rung out.
 
 ## How the darkness is drawn
 
@@ -59,13 +77,22 @@ return to the title on A (or by themselves after 20 s).
    it. `tiles()` only charges for cells inside the clip, so the cost follows the lit
    area. Big radii (the flare reaches 240) use `sqrt(x / 4) * 2` to stay inside `fix`.
 4. A 2×2 Bayer dither darkens the outer three pixels of the worm's light.
-5. Glowing things (worm, fireflies with dithered halos, the open exit) go on top.
+5. Glowing things (worm, fireflies with dithered halos, the open exit, the thread of
+   light in a sealed exit's crack) go on top.
 
-Cost: about 13% of the budget on average, 35% at the peak of a full-screen flare.
+Cost (`lantern profile`): about 13% of the budget on average; with a flare in every
+cave over 20,000 ticks, 15.9% on average and 36.9% at the peak, no lag.
+
+## Music
+
+Song 0 ("Under the Hill", 14.4 s) plays on the title and in caves 1–5; song 1
+("Deeper Down", the same chords, faster, with a driving bass, 11.2 s) in caves 6–10 and
+on every later lap; song 2 ("Above", slow and quiet) under the end screens. Channel 3
+is left to the effects.
 
 ## Map
 
-Caves are 24 × 15 cells, five across and two down in the tile map; cave 11 (map
+Caves are 24 × 15 cells, five across and two down in the tile map; the eleventh layout (map
 row 30) is the title backdrop. The cart's `map` section has every cave as ASCII in
 comments above its hex rows. Rock tiles 16–31 are autotiled from the four
 neighbours (16 + 1 up, 2 right, 4 down, 8 left open). Flags: bit 0 solid, bit 1
@@ -79,6 +106,7 @@ down).
 | `state` | 0 title, 1 play, 2 game over, 3 win |
 | `phase` | in play: 0 cave intro, 1 running, 2 dying, 3 into the exit, 4 tally |
 | `cave` | 0–9 |
+| `lap` | 0 on the way up, 1 after going deeper once, …; `depth()` = `lap * 10 + cave + 1` is the cave number shown |
 | `lives`, `score`, `best`, `deepest` | |
 | `wx[]`, `wy[]`, `wlen` | worm cells, head first |
 | `dir`, `qdir[]`, `qn` | direction (0 L, 1 R, 2 U, 3 D) and buffered turns |
@@ -90,8 +118,10 @@ down).
 | `light_r` | radius of the worm's light this frame |
 | `flies[i].cx/cy/alive` | fireflies |
 | `death_kind` | 0 rock, 1 light out, 2 own tail |
+| `paused`, `close_t` | pause; frames into the closing wipe after a tally |
 
-Save slots: 0 best score, 1 deepest cave reached.
+Save slots: 0 best score, 1 deepest cave reached (as `depth()`, so above 10 after
+going deeper).
 
 ## Input scripts
 
@@ -105,14 +135,24 @@ Title screen (and the attract worm):
 lantern run games/glow-worm.lantern --ticks 300 --shot 120,280
 ```
 
-Mid-game, cave 1 and 2 (the demo line; poster is tick 415):
+Title screen with a best score (the attract worm and its fireflies keep to the middle
+rows, clear of the text; make the save file first):
 
 ```
-lantern run games/glow-worm.lantern --demo --ticks 1300 --shot 415,900,1200
+node -e "const b=Buffer.alloc(64);b.writeInt32LE(21685,0);b.writeInt32LE(10,4);require('fs').writeFileSync('/tmp/gw.sav',b)"
+lantern run games/glow-worm.lantern --save /tmp/gw.sav --ticks 300 --shot 300
 ```
 
-Bump into rock and die three times, then game over (first death "BONK!" at about tick
-330, game over screen from tick 1211):
+Mid-game, caves 1 to 5 (the demo line; the exit of cave 1 opens at 381, the poster is
+tick 1238 in cave 2; `--text 400` shows "EXIT v" in the HUD in place of the quota):
+
+```
+lantern run games/glow-worm.lantern --demo --ticks 1300 --shot 400,1238 --text 400
+```
+
+Bump into rock and die three times, then game over (each death is "BONK!" against
+the rock wall at the end of the starting row, at 325, 715 and 1105; game over screen
+from tick 1211, its cave name in mist and its labels in lavender):
 
 ```
 0:- 40:A 42:-
@@ -122,10 +162,18 @@ Bump into rock and die three times, then game over (first death "BONK!" at about
 lantern run games/glow-worm.lantern --keys "0:- 40:A 42:-" --ticks 1300 --shot 340,1260
 ```
 
-Pause and resume:
+Pause and resume (paused from 151 to 261; the worm is on row 7, so the box sits
+below it):
 
 ```
 0:- 40:A 42:- 150:START 152:- 260:START 262:-
+```
+
+Pause during the cave intro (paused 71 to 131; the worm sets off at 161 instead of
+101):
+
+```
+0:- 40:A 42:- 70:START 72:- 130:START 132:-
 ```
 
 Flare (fired on tick 160, full brightness by tick 175, gone by tick 310):
@@ -141,18 +189,89 @@ tick 1071):
 0:- 50:A 51:- 121:UP 122:- 131:LEFT 132:UP 133:- 181:RIGHT 182:UP 183:- 191:LEFT 192:- 201:DOWN 202:- 321:RIGHT 322:- 521:UP 522:- 621:LEFT 622:- 691:UP 692:LEFT 693:- 821:DOWN 822:LEFT 823:- 831:UP 832:- 841:RIGHT 842:- 1051:DOWN 1052:- 1241:UP 1242:- 1291:LEFT 1292:UP 1293:-
 ```
 
-Win: a bot that hunts fireflies clears all ten caves (losing a life or two to the skittish fireflies of the later caves);
-the win screen starts at tick 11890:
+Win and go deeper: a bot that hunts fireflies clears all ten caves (losing a life to
+the fast, skittish caves at the end); the win screen starts at tick 11582. The
+same script then presses A there and goes deeper: cave 11 (the first cave again, in
+blue stone, at speed 8) starts at tick 11711, and it reaches cave 15 at tick
+15324:
 
 ```
-0:- 40:A 41:- 271:DOWN 272:- 281:RIGHT 282:DOWN 283:- 291:RIGHT 292:- 311:DOWN 312:RIGHT 313:- 321:UP 322:- 371:LEFT 372:UP 373:- 381:RIGHT 382:- 401:DOWN 402:- 421:RIGHT 422:- 771:DOWN 772:- 791:RIGHT 792:DOWN 793:- 831:RIGHT 832:- 921:UP 922:- 931:RIGHT 932:UP 933:- 1031:LEFT 1032:- 1051:UP 1052:- 1061:LEFT 1062:- 1091:DOWN 1092:- 1171:RIGHT 1172:- 1201:DOWN 1202:RIGHT 1203:- 1672:DOWN 1673:RIGHT 1674:- 1681:DOWN 1682:- 1717:LEFT 1718:- 1726:DOWN 1727:- 1744:LEFT 1745:DOWN 1746:- 1753:LEFT 1754:- 1762:UP 1763:- 1861:RIGHT 1862:- 1879:UP 1880:RIGHT 1881:- 1933:DOWN 1934:- 1969:LEFT 1970:- 1997:DOWN 1998:- 2005:RIGHT 2006:- 2014:DOWN 2015:RIGHT 2016:- 2023:DOWN 2024:- 2077:LEFT 2078:- 2095:DOWN 2096:LEFT 2097:- 2113:DOWN 2114:- 2425:UP 2426:- 2434:RIGHT 2435:UP 2436:- 2452:RIGHT 2453:UP 2454:- 2479:LEFT 2480:- 2497:DOWN 2498:- 2578:LEFT 2579:DOWN 2580:- 2596:RIGHT 2597:- 2650:DOWN 2651:RIGHT 2652:- 2785:UP 2786:- 2830:RIGHT 2831:- 3207:UP 3208:- 3216:RIGHT 3217:- 3243:UP 3244:- 3261:RIGHT 3262:- 3270:UP 3271:RIGHT 3272:- 3306:UP 3307:RIGHT 3308:- 3333:DOWN 3334:- 3360:LEFT 3361:- 3378:DOWN 3379:- 3396:LEFT 3397:DOWN 3398:- 3423:RIGHT 3424:- 3441:UP 3442:- 3486:RIGHT 3487:UP 3488:- 3513:RIGHT 3514:UP 3515:- 3522:RIGHT 3523:- 3531:DOWN 3532:- 3585:LEFT 3586:DOWN 3587:- 3621:RIGHT 3622:- 4097:DOWN 4098:- 4105:RIGHT 4106:DOWN 4107:- 4145:LEFT 4146:- 4161:UP 4162:- 4177:RIGHT 4178:- 4225:UP 4226:RIGHT 4227:- 4233:DOWN 4234:- 4257:LEFT 4258:- 4281:UP 4282:LEFT 4283:- 4337:DOWN 4338:LEFT 4339:- 4377:DOWN 4378:LEFT 4379:- 4409:DOWN 4410:- 4417:LEFT 4418:DOWN 4419:- 4441:RIGHT 4442:- 4481:DOWN 4482:RIGHT 4483:- 4505:UP 4506:- 4521:LEFT 4522:- 4569:UP 4570:- 4585:RIGHT 4586:- 4697:UP 4698:RIGHT 4699:- 4705:UP 4706:- 4713:LEFT 4714:- 4817:DOWN 4818:- 4825:LEFT 4826:DOWN 4827:- 4833:LEFT 4834:- 4841:DOWN 4842:- 4889:RIGHT 4890:- 4977:DOWN 4978:RIGHT 4979:- 5388:UP 5389:- 5412:LEFT 5413:- 5420:DOWN 5421:- 5444:RIGHT 5445:- 5484:UP 5485:RIGHT 5486:- 5516:UP 5517:- 5548:RIGHT 5549:- 5572:DOWN 5573:- 5596:RIGHT 5597:DOWN 5598:- 5604:RIGHT 5605:- 5636:UP 5637:- 5652:RIGHT 5653:UP 5654:- 5660:RIGHT 5661:- 5668:UP 5669:- 5676:LEFT 5677:- 5700:DOWN 5701:LEFT 5702:- 5708:DOWN 5709:- 5732:LEFT 5733:- 5852:DOWN 5853:- 5908:RIGHT 5909:- 5964:DOWN 5965:RIGHT 5966:- 5972:DOWN 5973:- 6349:UP 6350:- 6365:RIGHT 6366:- 6397:UP 6398:RIGHT 6399:- 6453:DOWN 6454:RIGHT 6455:- 6469:DOWN 6470:- 6501:LEFT 6502:- 6525:DOWN 6526:LEFT 6527:- 6541:UP 6542:LEFT 6543:- 6597:DOWN 6598:- 6613:LEFT 6614:DOWN 6615:- 6621:LEFT 6622:- 6669:UP 6670:LEFT 6671:- 6677:UP 6678:- 6725:RIGHT 6726:UP 6727:- 6757:RIGHT 6758:- 6821:DOWN 6822:- 6829:RIGHT 6830:DOWN 6831:- 6837:RIGHT 6838:- 6861:DOWN 6862:- 6869:RIGHT 6870:- 6901:DOWN 6902:- 6933:LEFT 6934:- 7013:DOWN 7014:- 7037:LEFT 7038:- 7085:DOWN 7086:LEFT 7087:- 7093:UP 7094:- 7141:RIGHT 7142:UP 7143:- 7149:RIGHT 7150:- 7181:DOWN 7182:- 7197:RIGHT 7198:- 7293:UP 7294:- 7301:RIGHT 7302:UP 7303:- 7309:RIGHT 7310:- 7764:DOWN 7765:- 7778:LEFT 7779:- 7792:DOWN 7793:- 7806:RIGHT 7807:- 7841:DOWN 7842:RIGHT 7843:- 7904:UP 7905:- 7918:LEFT 7919:- 7939:UP 7940:- 7953:LEFT 7954:- 7960:UP 7961:LEFT 7962:- 7967:UP 7968:- 7981:LEFT 7982:- 8023:UP 8024:- 8044:LEFT 8045:UP 8046:- 8051:LEFT 8052:- 8079:DOWN 8080:LEFT 8081:- 8086:DOWN 8087:- 8093:RIGHT 8094:- 8107:UP 8108:- 8114:RIGHT 8115:- 8128:DOWN 8129:- 8149:LEFT 8150:DOWN 8151:- 8156:LEFT 8157:- 8212:DOWN 8213:LEFT 8214:- 8226:UP 8227:- 8233:LEFT 8234:UP 8235:- 8254:RIGHT 8255:- 8275:DOWN 8276:RIGHT 8277:- 8282:DOWN 8283:- 8296:LEFT 8297:DOWN 8298:- 8324:RIGHT 8325:DOWN 8326:- 8352:RIGHT 8353:- 8380:UP 8381:- 8408:RIGHT 8409:UP 8410:- 8415:RIGHT 8416:- 8436:DOWN 8437:- 8471:LEFT 8472:- 8478:DOWN 8479:- 8485:RIGHT 8486:- 8499:UP 8500:- 8506:RIGHT 8507:- 8569:UP 8570:RIGHT 8571:- 8576:UP 8577:- 8590:LEFT 8591:- 8611:DOWN 8612:LEFT 8613:- 8646:DOWN 8647:- 8653:RIGHT 8654:- 8709:UP 8710:RIGHT 8711:- 8716:UP 8717:- 8730:LEFT 8731:- 8751:DOWN 8752:LEFT 8753:- 8786:DOWN 8787:- 8793:RIGHT 8794:- 8849:UP 8850:RIGHT 8851:- 8856:UP 8857:- 8870:LEFT 8871:- 8891:DOWN 8892:LEFT 8893:- 8926:DOWN 8927:- 8933:RIGHT 8934:- 8989:UP 8990:RIGHT 8991:- 8996:UP 8997:- 9010:LEFT 9011:- 9031:DOWN 9032:LEFT 9033:- 9066:DOWN 9067:- 9073:RIGHT 9074:- 9129:UP 9130:RIGHT 9131:- 9136:UP 9137:- 9150:LEFT 9151:- 9171:DOWN 9172:LEFT 9173:- 9462:DOWN 9463:- 9476:LEFT 9477:- 9497:DOWN 9498:- 9511:RIGHT 9512:DOWN 9513:- 9518:RIGHT 9519:- 9525:UP 9526:- 9539:RIGHT 9540:- 9560:UP 9561:- 9581:RIGHT 9582:DOWN 9583:- 9588:RIGHT 9589:- 9623:UP 9624:- 9630:RIGHT 9631:- 9651:UP 9652:- 9665:LEFT 9666:- 9686:DOWN 9687:LEFT 9688:- 9693:DOWN 9694:- 9707:LEFT 9708:- 9742:UP 9743:- 9756:RIGHT 9757:- 9770:UP 9771:- 9777:LEFT 9778:- 9784:DOWN 9785:- 9812:RIGHT 9813:- 9819:UP 9820:- 9826:RIGHT 9827:- 9861:UP 9862:- 9889:RIGHT 9890:UP 9891:- 9896:RIGHT 9897:- 9917:DOWN 9918:RIGHT 9919:- 9924:DOWN 9925:- 9938:LEFT 9939:DOWN 9940:- 9945:LEFT 9946:- 9966:DOWN 9967:- 9973:LEFT 9974:- 10085:DOWN 10086:LEFT 10087:- 10092:UP 10093:- 10113:RIGHT 10114:UP 10115:- 10120:LEFT 10121:- 10127:UP 10128:- 10141:RIGHT 10142:- 10162:DOWN 10163:- 10169:RIGHT 10170:DOWN 10171:- 10190:LEFT 10191:- 10197:DOWN 10198:- 10218:LEFT 10219:- 10232:DOWN 10233:LEFT 10234:- 10239:DOWN 10240:- 10260:RIGHT 10261:- 10281:DOWN 10282:RIGHT 10283:- 10407:UP 10408:RIGHT 10409:- 10414:UP 10415:- 10428:LEFT 10429:- 10442:UP 10443:LEFT 10444:- 10449:DOWN 10450:- 10463:LEFT 10464:DOWN 10465:- 10470:LEFT 10471:- 10498:DOWN 10499:- 10505:RIGHT 10506:- 10554:DOWN 10555:RIGHT 10556:- 10971:DOWN 10972:- 10999:RIGHT 11000:- 11020:DOWN 11021:RIGHT 11022:- 11041:DOWN 11042:RIGHT 11043:- 11048:UP 11049:- 11090:LEFT 11091:UP 11092:- 11104:RIGHT 11105:- 11111:UP 11112:RIGHT 11113:- 11118:UP 11119:- 11132:RIGHT 11133:- 11188:DOWN 11189:- 11251:RIGHT 11252:DOWN 11253:- 11258:LEFT 11259:- 11293:UP 11294:LEFT 11295:- 11300:DOWN 11301:- 11321:LEFT 11322:- 11363:UP 11364:LEFT 11365:- 11370:UP 11371:- 11377:LEFT 11378:- 11384:UP 11385:- 11391:RIGHT 11392:- 11447:UP 11448:- 11454:RIGHT 11455:- 11461:UP 11462:RIGHT 11463:- 11468:UP 11469:- 11482:RIGHT 11483:- 11503:DOWN 11504:RIGHT 11505:- 11510:DOWN 11511:- 11545:RIGHT 11546:DOWN 11547:- 11552:RIGHT 11553:- 12020:A 12021:- 12060:A 12061:- 12221:DOWN 12222:- 12233:RIGHT 12234:DOWN 12235:- 12271:RIGHT 12272:- 12291:DOWN 12292:RIGHT 12293:- 12371:UP 12372:- 12421:RIGHT 12422:- 12771:UP 12772:- 12781:RIGHT 12782:UP 12783:- 12791:RIGHT 12792:- 12861:DOWN 12862:RIGHT 12863:- 12891:UP 12892:- 12921:RIGHT 12922:UP 12923:- 12931:RIGHT 12932:- 12961:DOWN 12962:- 13017:LEFT 13018:- 13061:UP 13062:LEFT 13063:- 13071:DOWN 13072:- 13111:RIGHT 13112:- 13537:UP 13538:- 13573:RIGHT 13574:- 13600:UP 13601:RIGHT 13602:- 13636:DOWN 13637:- 13681:LEFT 13682:- 13735:DOWN 13736:- 13780:LEFT 13781:DOWN 13782:- 13798:RIGHT 13799:- 13816:DOWN 13817:RIGHT 13818:- 13834:DOWN 13835:- 14148:UP 14149:- 14157:RIGHT 14158:UP 14159:- 14184:RIGHT 14185:- 14193:UP 14194:RIGHT 14195:- 14256:DOWN 14257:RIGHT 14258:- 14265:UP 14266:- 14274:RIGHT 14275:- 14337:DOWN 14338:- 14346:RIGHT 14347:DOWN 14348:- 14436:LEFT 14437:- 14445:DOWN 14446:LEFT 14447:- 14598:UP 14599:- 14634:LEFT 14635:UP 14636:- 14679:RIGHT 14680:- 14697:UP 14698:RIGHT 14699:- 14715:UP 14716:RIGHT 14717:- 14733:UP 14734:- 14742:RIGHT 14743:- 14886:DOWN 14887:- 14913:RIGHT 14914:DOWN 14915:- 14922:RIGHT 14923:- 15294:UP 15295:RIGHT 15296:- 15375:UP 15376:- 15384:RIGHT 15385:- 15393:UP 15394:RIGHT 15395:- 15429:DOWN 15430:RIGHT 15431:- 15438:DOWN 15439:- 15456:LEFT 15457:- 15465:DOWN 15466:- 15474:LEFT 15475:DOWN 15476:- 15501:LEFT 15502:DOWN 15503:- 15528:LEFT 15529:DOWN 15530:- 15537:LEFT 15538:- 15582:DOWN 15583:LEFT 15584:- 15618:UP 15619:LEFT 15620:- 15654:UP 15655:- 15672:RIGHT 15673:- 15789:DOWN 15790:RIGHT 15791:-
+0:- 40:A 41:- 271:DOWN 272:- 281:RIGHT 282:DOWN 283:- 291:RIGHT 292:- 311:DOWN 312:RIGHT 313:- 321:UP 322:- 371:LEFT 372:UP 373:- 381:RIGHT 382:- 401:DOWN 402:- 461:RIGHT 462:- 875:DOWN 876:- 885:RIGHT 886:DOWN 887:- 897:LEFT 898:- 915:UP 916:- 985:LEFT 986:- 1055:DOWN 1056:- 1075:RIGHT 1076:- 1115:DOWN 1116:RIGHT 1117:- 1125:DOWN 1126:- 1135:LEFT 1136:- 1185:DOWN 1186:- 1205:LEFT 1206:DOWN 1207:- 1215:RIGHT 1216:- 1793:DOWN 1794:- 1811:RIGHT 1812:DOWN 1813:- 1838:RIGHT 1839:DOWN 1840:- 1847:LEFT 1848:- 1883:UP 1884:- 1919:LEFT 1920:UP 1921:- 1928:LEFT 1929:- 1991:UP 1992:LEFT 1993:- 2000:DOWN 2001:- 2018:RIGHT 2019:- 2063:DOWN 2064:- 2099:RIGHT 2100:DOWN 2101:- 2108:RIGHT 2109:- 2153:DOWN 2154:RIGHT 2155:- 2171:DOWN 2172:- 2502:UP 2503:- 2511:RIGHT 2512:UP 2513:- 2529:RIGHT 2530:UP 2531:- 2547:RIGHT 2548:- 2673:DOWN 2674:- 2682:RIGHT 2683:DOWN 2684:- 2691:RIGHT 2692:- 2718:UP 2719:RIGHT 2720:- 2727:DOWN 2728:- 2799:LEFT 2800:DOWN 2801:- 2808:LEFT 2809:- 2970:DOWN 2971:- 2979:RIGHT 2980:- 3150:UP 3151:- 3195:RIGHT 3196:UP 3197:- 3204:RIGHT 3205:- 3598:UP 3599:- 3606:RIGHT 3607:- 3622:UP 3623:- 3630:RIGHT 3631:- 3638:UP 3639:RIGHT 3640:- 3646:DOWN 3647:- 3662:RIGHT 3663:- 3694:DOWN 3695:RIGHT 3696:- 3726:DOWN 3727:- 3750:RIGHT 3751:DOWN 3752:- 3758:LEFT 3759:- 3774:UP 3775:- 3790:LEFT 3791:- 3806:UP 3807:- 3814:LEFT 3815:UP 3816:- 3822:LEFT 3823:- 3838:UP 3839:- 3846:LEFT 3847:UP 3848:- 3870:RIGHT 3871:- 3878:UP 3879:- 3886:RIGHT 3887:- 3910:DOWN 3911:- 3958:RIGHT 3959:- 3982:DOWN 3983:- 3990:RIGHT 3991:DOWN 3992:- 3998:RIGHT 3999:- 4410:DOWN 4411:- 4426:RIGHT 4427:- 4434:DOWN 4435:RIGHT 4436:- 4506:DOWN 4507:- 4538:LEFT 4539:- 4626:DOWN 4627:- 4642:RIGHT 4643:- 4754:DOWN 4755:RIGHT 4756:- 4762:DOWN 4763:- 4770:LEFT 4771:- 4882:UP 4883:- 4890:LEFT 4891:UP 4892:- 4914:RIGHT 4915:- 5010:UP 5011:- 5034:RIGHT 5035:- 5042:UP 5043:RIGHT 5044:- 5074:DOWN 5075:- 5106:LEFT 5107:- 5130:DOWN 5131:LEFT 5132:- 5234:DOWN 5235:- 5282:RIGHT 5283:- 5370:DOWN 5371:RIGHT 5372:- 5875:UP 5876:- 5883:RIGHT 5884:UP 5885:- 5891:RIGHT 5892:- 5899:DOWN 5900:- 5931:RIGHT 5932:- 5947:UP 5948:RIGHT 5949:- 5971:UP 5972:- 5987:LEFT 5988:UP 5989:- 6019:RIGHT 6020:- 6027:UP 6028:RIGHT 6029:- 6035:UP 6036:- 6043:LEFT 6044:- 6067:DOWN 6068:LEFT 6069:- 6075:DOWN 6076:- 6099:LEFT 6100:- 6155:UP 6156:- 6171:LEFT 6172:UP 6173:- 6179:LEFT 6180:- 6187:DOWN 6188:- 6219:RIGHT 6220:DOWN 6221:- 6674:UP 6675:- 6688:RIGHT 6689:- 6716:UP 6717:RIGHT 6718:- 6751:UP 6752:- 6758:RIGHT 6759:UP 6760:- 6772:RIGHT 6773:- 6779:DOWN 6780:- 6793:LEFT 6794:DOWN 6795:- 6800:LEFT 6801:- 6807:UP 6808:- 6814:LEFT 6815:- 6856:DOWN 6857:LEFT 6858:- 6870:DOWN 6871:- 6898:RIGHT 6899:- 6905:DOWN 6906:- 6926:RIGHT 6927:- 6933:UP 6934:- 6954:RIGHT 6955:- 6961:UP 6962:RIGHT 6963:- 7024:UP 7025:- 7031:RIGHT 7032:UP 7033:- 7038:RIGHT 7039:- 7059:UP 7060:- 7094:LEFT 7095:- 7150:DOWN 7151:- 7157:LEFT 7158:DOWN 7159:- 7164:LEFT 7165:- 7192:UP 7193:- 7199:LEFT 7200:UP 7201:- 7206:LEFT 7207:- 7220:DOWN 7221:- 7241:LEFT 7242:- 7248:DOWN 7249:- 7276:RIGHT 7277:- 7360:UP 7361:- 7367:RIGHT 7368:UP 7369:- 7374:RIGHT 7375:- 7894:DOWN 7895:- 7908:RIGHT 7909:- 7929:UP 7930:- 7950:LEFT 7951:- 7971:DOWN 7972:- 7978:LEFT 7979:- 8027:DOWN 8028:- 8034:LEFT 8035:DOWN 8036:- 8041:LEFT 8042:- 8048:DOWN 8049:- 8062:LEFT 8063:DOWN 8064:- 8090:LEFT 8091:- 8118:UP 8119:- 8139:LEFT 8140:UP 8141:- 8188:RIGHT 8189:UP 8190:- 8202:LEFT 8203:- 8223:DOWN 8224:- 8244:RIGHT 8245:DOWN 8246:- 8251:RIGHT 8252:- 8265:UP 8266:RIGHT 8267:- 8321:DOWN 8322:- 8328:RIGHT 8329:DOWN 8330:- 8349:RIGHT 8350:- 8356:DOWN 8357:RIGHT 8358:- 8363:DOWN 8364:- 8384:LEFT 8385:- 8391:DOWN 8392:LEFT 8393:- 8426:UP 8427:- 8447:RIGHT 8448:- 8475:UP 8476:RIGHT 8477:- 8489:DOWN 8490:RIGHT 8491:- 8496:DOWN 8497:- 8510:RIGHT 8511:- 8524:DOWN 8525:RIGHT 8526:- 8566:UP 8567:RIGHT 8568:- 8573:UP 8574:- 8587:LEFT 8588:- 8608:UP 8609:- 8622:LEFT 8623:- 8636:DOWN 8637:RIGHT 8638:- 8643:DOWN 8644:- 8657:LEFT 8658:- 8664:DOWN 8665:- 8671:RIGHT 8672:- 8706:UP 8707:RIGHT 8708:- 8713:UP 8714:- 8727:LEFT 8728:- 8741:UP 8742:LEFT 8743:- 8748:UP 8749:- 8762:LEFT 8763:- 8776:DOWN 8777:RIGHT 8778:- 8783:DOWN 8784:- 8797:LEFT 8798:- 8804:DOWN 8805:- 8811:RIGHT 8812:- 8846:UP 8847:RIGHT 8848:- 8853:UP 8854:- 8867:LEFT 8868:- 8881:UP 8882:LEFT 8883:- 8888:UP 8889:- 8902:LEFT 8903:- 8916:DOWN 8917:RIGHT 8918:- 8923:DOWN 8924:- 8937:LEFT 8938:- 8944:DOWN 8945:- 8951:RIGHT 8952:- 8986:UP 8987:RIGHT 8988:- 8993:UP 8994:- 9007:LEFT 9008:- 9021:UP 9022:LEFT 9023:- 9028:UP 9029:- 9042:LEFT 9043:- 9056:DOWN 9057:RIGHT 9058:- 9063:DOWN 9064:- 9077:LEFT 9078:- 9084:DOWN 9085:- 9091:RIGHT 9092:- 9126:UP 9127:RIGHT 9128:- 9133:UP 9134:- 9147:LEFT 9148:- 9161:UP 9162:LEFT 9163:- 9168:UP 9169:- 9182:LEFT 9183:- 9504:DOWN 9505:- 9532:RIGHT 9533:- 9539:DOWN 9540:- 9553:RIGHT 9554:DOWN 9555:- 9567:LEFT 9568:- 9609:DOWN 9610:LEFT 9611:- 9665:UP 9666:- 9679:LEFT 9680:UP 9681:- 9742:LEFT 9743:- 9749:UP 9750:LEFT 9751:- 9763:UP 9764:LEFT 9765:- 9770:DOWN 9771:- 9798:RIGHT 9799:- 9805:DOWN 9806:RIGHT 9807:- 9910:DOWN 9911:- 9938:RIGHT 9939:- 9973:DOWN 9974:- 9994:LEFT 9995:DOWN 9996:- 10001:LEFT 10002:- 10015:UP 10016:- 10022:LEFT 10023:- 10057:UP 10058:RIGHT 10059:- 10099:UP 10100:RIGHT 10101:- 10120:DOWN 10121:- 10134:RIGHT 10135:DOWN 10136:- 10141:RIGHT 10142:- 10558:UP 10559:- 10570:RIGHT 10571:- 10624:DOWN 10625:RIGHT 10626:- 10648:UP 10649:- 10654:LEFT 10655:- 10660:UP 10661:- 10672:LEFT 10673:UP 10674:- 10678:LEFT 10679:- 10690:DOWN 10691:- 10726:RIGHT 10727:DOWN 10728:- 10732:RIGHT 10733:- 10750:DOWN 10751:- 10774:RIGHT 10775:DOWN 10776:- 10780:RIGHT 10781:- 10810:UP 10811:RIGHT 10812:- 10816:UP 10817:- 10822:LEFT 10823:- 10864:UP 10865:LEFT 10866:- 10906:UP 10907:- 10918:RIGHT 10919:- 10924:UP 10925:- 10948:RIGHT 10949:- 10978:UP 10979:- 10996:RIGHT 10997:- 11032:DOWN 11033:- 11038:RIGHT 11039:DOWN 11040:- 11080:LEFT 11081:DOWN 11082:- 11092:LEFT 11093:DOWN 11094:- 11098:LEFT 11099:- 11116:UP 11117:- 11140:RIGHT 11141:UP 11142:- 11158:RIGHT 11159:- 11170:DOWN 11171:RIGHT 11172:- 11188:DOWN 11189:- 11194:RIGHT 11195:DOWN 11196:- 11224:RIGHT 11225:- 11710:A 11711:- 11811:DOWN 11812:- 11827:RIGHT 11828:- 11859:UP 11860:- 11875:RIGHT 11876:UP 11877:- 11895:LEFT 11896:- 11915:DOWN 11916:LEFT 11917:- 11963:UP 11964:LEFT 11965:- 11971:UP 11972:- 11979:LEFT 11980:- 11987:DOWN 11988:- 12027:RIGHT 12028:- 12179:DOWN 12180:- 12195:RIGHT 12196:DOWN 12197:- 12203:RIGHT 12204:- 12639:UP 12640:- 12663:RIGHT 12664:- 12671:UP 12672:RIGHT 12673:- 12687:DOWN 12688:- 12711:RIGHT 12712:- 12719:DOWN 12720:- 12727:RIGHT 12728:- 12743:DOWN 12744:RIGHT 12745:- 12759:DOWN 12760:- 12767:RIGHT 12768:DOWN 12769:- 12775:RIGHT 12776:- 12791:DOWN 12792:- 12815:LEFT 12816:- 12831:DOWN 12832:LEFT 12833:- 12959:UP 12960:- 12983:RIGHT 12984:- 13625:DOWN 13626:RIGHT 13627:- 13632:DOWN 13633:- 13667:LEFT 13668:- 13681:DOWN 13682:LEFT 13683:- 13709:UP 13710:- 13744:LEFT 13745:- 13751:UP 13752:LEFT 13753:- 13758:UP 13759:- 13786:RIGHT 13787:UP 13788:- 13793:RIGHT 13794:- 13800:DOWN 13801:- 13870:RIGHT 13871:- 13905:DOWN 13906:RIGHT 13907:- 13919:DOWN 13920:- 14328:DOWN 14329:- 14342:RIGHT 14343:DOWN 14344:- 14377:RIGHT 14378:- 14412:DOWN 14413:RIGHT 14414:- 14426:UP 14427:- 14433:RIGHT 14434:UP 14435:- 14440:RIGHT 14441:- 14517:UP 14518:- 14552:RIGHT 14553:UP 14554:- 14587:LEFT 14588:- 14650:UP 14651:LEFT 14652:- 14727:DOWN 14728:LEFT 14729:- 14734:DOWN 14735:- 14776:RIGHT 14777:- 14783:DOWN 14784:RIGHT 14785:- 14790:DOWN 14791:- 14811:RIGHT 14812:- 14818:DOWN 14819:RIGHT 14820:- 14937:UP 14938:- 14965:RIGHT 14966:UP 14967:- 14972:RIGHT 14973:- 15420:DOWN 15421:- 15432:RIGHT 15433:DOWN 15434:- 15438:RIGHT 15439:- 15498:UP 15499:RIGHT 15500:- 15504:UP 15505:- 15510:LEFT 15511:- 15522:DOWN 15523:- 15528:LEFT 15529:- 15546:DOWN 15547:LEFT 15548:- 15606:DOWN 15607:LEFT 15608:- 15630:UP 15631:- 15654:LEFT 15655:UP 15656:- 15672:RIGHT 15673:- 15696:UP 15697:RIGHT 15698:- 15720:DOWN 15721:- 15762:RIGHT 15763:- 15822:DOWN 15823:RIGHT 15824:-
 ```
 
 ```
-lantern run games/glow-worm.lantern --input win.txt --ticks 12000 --shot 11990
+lantern run games/glow-worm.lantern --input win.txt --ticks 11692 --shot 11682
 ```
 
 The scripts above were made by a bot (`recordScript` from `src/host/bot.js`) that
 reads the map from RAM and does a timed breadth-first search to the nearest firefly,
 then to the exit. It has perfect knowledge of the cave, so it is much better at the
-game than a person in the dark; it says nothing about difficulty.
+game than a person in the dark; it says nothing about difficulty. For that, the
+playtester's "blind" bot (it knows only the cells its light has touched and re-decides
+every 12 ticks) is a better guide. After these changes, on five title seeds (40, 77,
+123, 200, 333), it loses its last life in caves 8, 7, 10, 10 and 8 (before: 7, 7 and 9
+on three seeds), and the all-knowing "greedy" bot (no deaths before) loses 0–2 lives in
+caves 9–10, clears the second lap on four seeds and dies in it on one.
+
+## Changes after playtest
+
+The playtest (`notes/playtest/glow-worm.md`) said "ship" with five minor bugs and one
+real weakness: depth. All five bugs are fixed; each was reproduced with the
+playtester's script before and after.
+
+Bugs:
+
+1. **START ignored during the cave intro** (and the exit slide and death): fixed.
+   START now pauses in every phase but the tally, where it still skips the count.
+   `--keys "0:- 60:A 62:- 90:START 92:-" --watch 'phase,paused'` shows `paused=true`
+   from tick 91 during phase 0.
+2. **HUD quota counting past the target** ("7/6", "31/4"): fixed. Once the exit is
+   open the quota is replaced by "EXIT" and an arrow toward it.
+3. **Pause box covering the worm**: fixed. The box goes on the half of the screen
+   away from the head, and the cave banner is not drawn while paused.
+4. **Attract worm crawling under the title text**: fixed. On the title the worm
+   steers clear of the text rows and its fireflies only spawn and wander in rows 6–10.
+   (`--text` still reads "DEE EST" at some ticks: the light's pebbles fall in the
+   letter's cell; the screenshot is clean.)
+5. **Low contrast on the game-over screen**: fixed. The cave name is in colour 4 and
+   "BEST" in 3 with its number in 5.
+
+Improvements, in the playtester's order:
+
+1. **Knowing the caves is no longer enough.** The deep caves are darker (the light's
+   base radius falls from 24 to 17 and grows 2 a firefly from cave 6, capped at the
+   quota), faster (speed 10 → 6), hungrier (glow 960 → 620 frames), and their fireflies
+   hop away more often. The flare now dazzles the fireflies (they hang still while it
+   burns), so it is a real tool in the skittish caves, and its unused bonus grows with
+   depth (100 + 25 a cave) to keep the choice. The win screen offers a second lap ("A:
+   GO DEEPER"): cave 11 onward, two frames a cell faster, darker, hungrier, every
+   firefly skittish, worth more, in cold blue stone, with one life back. The greedy bot,
+   which cleared everything without a death before, now loses lives in caves 9–10 on
+   four seeds of five; the blind bot's results hardly moved (see above), so the curve
+   for a newcomer is about what it was and the change is felt by players who know the
+   caves.
+2. **The first death is no longer to the exit.** Cave 1's exit moved from the end of
+   the starting row to the right wall four rows lower; an idle worm now bonks on plain
+   rock. Every sealed exit shows a faint pulsing crack and a ring every two seconds, so
+   it reads as a goal from across the dark, and its tile has a brighter crack.
+3. **START in the intro, pause box away from the head**: see bugs 1 and 3.
+4. **Music**: a second song for caves 6–10 and the later laps, and a quiet loop under
+   the end screens (they were silent for 20 s).
+5. **The banner no longer hides live play**: it shows during the intro and slides off
+   its edge of the screen in the first 14 frames of movement (it stayed 50 frames).
+6. **Quota clamp**: see bug 2.
+7. **Title text and game-over contrast**: see bugs 4 and 5.
+
+Also: the HUD shows the lives as a small worm's head and a number, and labels the
+ready flare with "A" (the sun-and-orbs were misread as flares); the tally now closes
+with a wipe into the next cave instead of a hard cut.
+
+Left as they were, and why:
+
+- The HUD is still an 8-pixel strip of small icons; the labels help, but a bigger HUD
+  would take a row of the cave.
+- Score pop-ups can overlap when two fireflies are eaten within a second (cosmetic).
+- The second lap reuses the ten cave layouts rather than adding new ones: the
+  challenge comes from speed, darkness and the fireflies, and the caves are the ones
+  the player has learned.
+- The tally of a deep cave takes up to three seconds to count; A or START skips it.
