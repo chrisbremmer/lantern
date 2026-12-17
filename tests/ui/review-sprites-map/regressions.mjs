@@ -117,8 +117,12 @@ export default async (page) => {
   await page.screenshot(`${OUT}/r3-cursor-on-paper.png`, { selector: '.sprites-editor__canvas' })
 
   // ── R4: the sheet's numbers do not overlap when the sheet is small ──
+  // A fresh studio at 900 × 700 (no remembered split sizes) stacks the sheet under the
+  // editor at 1× (8 px a sprite).
   await page.size(900, 700)
-  await page.frames(8)
+  await page.eval(() => localStorage.clear())
+  await page.reload()
+  await openSprites(page, '#studio')
   const labels = await page.eval(() => {
     const shown = (sel) => [...document.querySelectorAll(sel)].filter((s) => getComputedStyle(s).visibility !== 'hidden')
     // Width of the digits as drawn, not of the grid cell.
