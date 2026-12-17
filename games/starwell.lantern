@@ -31,6 +31,7 @@ const WIN = 5
 const NWELLS = 10
 const MAXH = 512
 const HUD_H = 10
+const CEIL_Y = 8.0            // the ship cannot rise above this: it stays below the HUD
 
 // ---- feel: the numbers that make the ship fly -------------------------------------
 const GRAV = 0.0105          // px / frame^2, pulls down
@@ -65,7 +66,7 @@ var WD: int[WD_N] = [
   6, 0, 24, 36, 32, 64, 28, 86, 46, 98, 77, 104, 77,
   6, 0, 168, 36, 160, 64, 164, 86, 148, 98, 115, 104, 115,
   0,
-  2, 96, 54, 132, 84,
+  2, 96, 38, 132, 84,
   0,
   // 2 LANTERN STEP: the pad is on a ledge to the right. Turn to cross.
   0, 40, 360, 0, 122,
@@ -129,7 +130,7 @@ var WD: int[WD_N] = [
   12, 0, 16, 60, 20, 61, 120, 74, 116, 75, 20, 150, 30, 196, 70, 262, 70, 282, 40, 340, 30, 362, 89, 372, 89,
   11, 0, 176, 130, 170, 131, 70, 144, 74, 145, 172, 196, 128, 262, 128, 282, 160, 340, 166, 362, 123, 372, 123,
   3, 36, 112, 6, 134, 176, 6, 96, 306, 9,
-  5, 150, 40, 40, 112, 100, 228, 58, 320, 142, 322,
+  5, 150, 40, 48, 102, 100, 228, 58, 320, 142, 322,
   1, 190, 270, -36,
   // 10 THE DEEP LIGHT: everything, and the cargo, and a drifting pad at the very bottom.
   0, 96, 600, 1, 452,
@@ -226,6 +227,7 @@ var shoot_t = 0
 var shoot_x = 0
 var shoot_y = 0
 var hold_t = 0                // the ship hangs at the mouth until the player acts
+var bump_t = 0               // after the pad nudges the ship: quiet for a few frames
 
 // landing tally
 var tally_land = 0
@@ -279,6 +281,7 @@ const SFX_SPUTTER = 24
 const SFX_OVER = 25
 const SFX_WIN = 26
 const SFX_START = 27
+const SFX_BUMP = 28
 const THRUST_CH = 3
 const STATUS = 0x7160
 
@@ -447,6 +450,7 @@ fn reset_ship() {
   cam_y = -10.0
   banner_t = 150
   hold_t = 75
+  bump_t = 0
   low_beep_t = 0
   clear_parts()
 }
@@ -598,8 +602,8 @@ fn update_title() {
   if shoot_t > 0 { shoot_t -= 1 }
   if state_t % 200 == 90 {
     shoot_t = 26
-    shoot_x = 60 + rnd(120)
-    shoot_y = 4 + rnd(40)
+    shoot_x = 90 + rnd(100)
+    shoot_y = 2 + rnd(4)
   }
   if fade_dir == 0 && (pressed(BTN_A) || pressed(BTN_START)) {
     srand(frame())
@@ -610,6 +614,7 @@ fn update_title() {
 
 fn update_play() {
   if banner_t > 0 { banner_t -= 1 }
+  if bump_t > 0 { bump_t -= 1 }
   move_pad()
   if hold_t > 0 {
     hold_t -= 1
@@ -676,8 +681,8 @@ fn update_play() {
   svy = clamp(svy, -MAX_V, MAX_V)
   sx += svx
   sy += svy
-  if sy < -6.0 {
-    sy = -6.0
+  if sy < CEIL_Y {
+    sy = CEIL_Y
     if svy < 0.0 { svy = 0.0 }
   }
   collect_stars()
@@ -778,7 +783,9 @@ fn check_contact() {
   let c = cos(ang)
   let s = sin(ang)
   let foot_pad = false
-  let foot_rock = false
+  let foot_rock = false        // a foot touched anything that is not the pad
+  let foot_boulder = false     // ... one of the round rocks
+  let foot_ground = false      // ... flat ground: a landing in the wrong place
   for i in 0..NPTS {
     let wx = int(sx + c * pt_x[i] - s * pt_y[i])
     let wy = int(sy + s * pt_x[i] + c * pt_y[i])
@@ -786,17 +793,60 @@ fn check_contact() {
     let hard = solid(wx, wy)
     let rock = in_rock(wx, wy)
     if i < 2 {
-      if on_pad { foot_pad = true } else if hard || rock { foot_rock = true }
-    } else if on_pad || hard || rock {
-      if rock { crash("HIT A ROCK") } else if on_pad { crash("TOO STEEP") } else { crash("HIT THE WALL") }
+      if on_pad {
+        foot_pad = true
+      } else if hard || rock {
+        foot_rock = true
+        if rock { foot_boulder = true } else if solid(wx - 3, wy + 1) && solid(wx + 3, wy + 1) { foot_ground = true }
+      }
+    } else if rock || hard {
+      if rock { crash("HIT A ROCK") } else { crash("HIT THE WALL") }
+      return
+    } else if on_pad {
+      pad_side_bump()
       return
     }
   }
   if foot_rock && !foot_pad {
-    crash("NOT ON THE PAD")
+    if foot_boulder {
+      crash("HIT A ROCK")
+    } else if foot_ground && abs(tilt()) <= SAFE_ANG * 2 && abs(svx) <= SAFE_VX {
+      crash("NOT ON THE PAD")
+    } else {
+      crash("HIT THE WALL")
+    }
     return
   }
   if foot_pad { touchdown(foot_rock) }
+}
+
+// The ship's body touched the pad. From the side and gently (the drifting pad sliding
+// into a hovering ship, or a slow sideways nudge) the ship is bumped away; otherwise it
+// is a crash that names what happened. Returns true if the ship crashed.
+fn pad_side_bump() -> bool {
+  let beside = sx < pad_x || sx >= pad_x + fix(pad_w)
+  if beside && sy > fix(pad_top) - 6.0 && abs(svx - pad_vx) <= SAFE_VX && svy <= safe_fall() {
+    let side = 1.0
+    if sx < pad_x + fix(pad_w) / 2 { side = -1.0 }
+    sx += side * 1.0 + pad_vx
+    svx = pad_vx + side * 0.12
+    if bump_t == 0 {
+      play(SFX_BUMP)
+      for k in 0..5 {
+        let p = new_part(P_SPARK, sx - side * 5.0, sy, 8 + rnd(8))
+        p.vx = side * (0.3 + rndf() * 0.6)
+        p.vy = (rndf() - 0.5) * 0.8
+      }
+    }
+    bump_t = 8
+    return false
+  }
+  if !beside && sy < fix(pad_top) {
+    crash("TOO TILTED")
+  } else {
+    crash("HIT THE PAD")
+  }
+  return true
 }
 
 fn touchdown(edge: bool) {
@@ -1121,6 +1171,7 @@ fn draw_sky(cy: int) {
   let off = cy * 2 / 5
   for i in 0..NBG {
     let y = ((bg_y[i] - off) % 128 + 128) % 128
+    if state == TITLE && y >= 38 && y < 86 && bg_x[i] >= 8 && bg_x[i] < 184 { continue }
     let c = bg_c[i]
     if c == 15 && (t_game + i * 13) % 90 < 6 { c = 5 }
     plot(bg_x[i], y, c)
@@ -1463,9 +1514,9 @@ fn draw_paused() {
   fill(36, 40, 120, 48, 0)
   rect(36, 40, 120, 48, 2)
   print_centred("PAUSED", 46, 6)
-  print_centred("A  THRUST", 60, 4)
+  print_centred("A  THRUST ", 60, 4)
   print_centred("<>  TURN  ", 69, 4)
-  print_centred("B  LEVEL  ", 78, 4)
+  print_centred("B  UPRIGHT", 78, 4)
 }
 
 // ---- title and endings ---------------------------------------------------------------------
@@ -1487,14 +1538,14 @@ fn draw_title() {
   if shoot_t > 0 {
     let k = 26 - shoot_t
     let x = shoot_x - k * 3
-    let y = shoot_y + k
+    let y = shoot_y + k / 4
     let c = 5
     if shoot_t < 8 { c = 3 }
-    line(x, y, x + 6, y - 2, c)
+    line(x, y, x + 8, y - 1, c)
     plot(x, y, 5)
   }
   draw_big(24, 14, 3, true)
-  print_centred("A THRUST   <> TURN   B LEVEL", 40, 4)
+  print_centred("A THRUST  <> TURN  B UPRIGHT", 40, 4)
   print_centred("LAND SOFTLY ON THE LIT PAD", 50, 3)
   // the little scene: a pad on a rock, the ship hovering above it
   fill(0, 112, 192, 16, 1)
@@ -1508,7 +1559,10 @@ fn draw_title() {
   draw_parts()
   draw_ship()
   let y = 62
-  if best > 0 {
+  if deepest == 0 {
+    let x = print("BEST ", (SCREEN_W - 66) / 2, y, 3)
+    print_padded(best, 6, x, y, 5)
+  } else {
     let wd = 6 * digits(deepest)
     if deepest > NWELLS { wd = 18 }
     let x = print("BEST ", (SCREEN_W - 126 - wd) / 2, y, 3)
@@ -2824,6 +2878,11 @@ D-6 c d
 # 27 speed=6
 D-4 6 b
 A-4 6 a
+...
+; 28 bump: the drifting pad nudges the ship aside
+# 28 speed=2
+E-3 a c
+B-2 a a
 ...
 == order ==
 ; rows 0-3: melody A over the chords; rows 4-7: melody B
