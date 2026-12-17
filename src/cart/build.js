@@ -3,7 +3,7 @@
 // Isomorphic (Node + browser).
 
 import { compile } from '../wick/compile.js'
-import { scanCart, serializeCart, validateCart } from './text.js'
+import { parseCart, serializeCart, validateCart } from './text.js'
 
 /**
  * @typedef {import('./text.js').Cart} Cart
@@ -24,8 +24,8 @@ import { scanCart, serializeCart, validateCart } from './text.js'
  * Build a cart into a ROM.
  *
  * A cart object is first written as canonical text (that text becomes `rom.source`,
- * and line numbers refer to it). Problems in the cart text and compile errors are
- * reported together, cart problems first, so one build shows everything to fix.
+ * and line numbers refer to it). The code is compiled only once the cart itself is
+ * sound, so a failed build reports either cart problems or compile errors, not both.
  *
  * @param {string | Cart} textOrCart  the text of a `.lantern` file, or a cart object
  * @param {{ boundsChecks?: boolean }} [opts]  passed to the compiler
@@ -48,22 +48,18 @@ export function buildCart(textOrCart, opts = {}) {
     source = serializeCart(textOrCart)
   }
 
-  const scan = scanCart(source)
-  const { cart, codeStartLine } = scan
-  const errors = scan.errors.map((p) => cartDiagnostic('E_CART', p))
-  const warnings = scan.warnings.map((p) => cartDiagnostic('W_CART', p))
-
-  // A broken sprite row does not stop the code from being checked; only a cart whose
-  // code section could not be found reliably is not worth compiling.
-  let compiled = null
-  if (scan.codeIntact) {
-    compiled = runCompiler(cart.code, opts ?? {})
-    const fromCompiler = compiled.ok ? compiled.warnings ?? [] : compiled.errors
-    const into = compiled.ok ? warnings : errors
-    for (const d of fromCompiler) into.push({ ...d, stage: 'compile', cartLine: codeStartLine + d.line - 1 })
+  const parsed = parseCart(source)
+  const warnings = parsed.warnings.map((p) => cartDiagnostic('W_CART', p))
+  if (!parsed.ok) {
+    const errors = parsed.errors.map((p) => cartDiagnostic('E_CART', p))
+    return { ok: false, errors, warnings, codeStartLine: 1 }
   }
 
-  if (errors.length > 0 || compiled === null) return { ok: false, errors, warnings, codeStartLine }
+  const { cart, codeStartLine } = parsed
+  const fromCompiler = (d) => ({ ...d, stage: 'compile', cartLine: codeStartLine + d.line - 1 })
+  const compiled = runCompiler(cart.code, opts ?? {})
+  if (!compiled.ok) return { ok: false, errors: compiled.errors.map(fromCompiler), warnings, codeStartLine }
+  for (const d of compiled.warnings ?? []) warnings.push(fromCompiler(d))
 
   const { title, author, desc } = cart.meta
   /** @type {Rom} */

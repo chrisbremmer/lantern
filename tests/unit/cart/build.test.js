@@ -115,19 +115,15 @@ test('cart errors have stage "cart", the absolute line and the section', () => {
   assert.equal(buildCart('').errors[0].line, 1)
 })
 
-test('cart problems and compile errors are reported together, cart problems first', () => {
+test('the code is compiled only when the cart parses: cart errors come alone', () => {
   const text = HELLO.replace('t += 1', 't += nope').replace('1: 01', '1: 1').replace('00 -- -- --', '00 -- --')
   const b = buildCart(text)
   assert.equal(b.ok, false)
-  assert.deepEqual(b.errors.map((e) => [e.stage, e.cartLine, e.code]), [['cart', 37, 'E_CART'], ['cart', 61, 'E_CART'], ['compile', 15, 'E_UNDEFINED']])
-})
-
-test('code is not compiled when the code section cannot be trusted', () => {
-  const twice = buildCart(cartText('== code ==', 'fn init() { nope }', '== code ==', 'fn init() { nope }'))
-  assert.equal(twice.ok, false)
-  assert.deepEqual(twice.errors.map((e) => e.stage), ['cart'])
-  const notACart = buildCart('fn init() { nope }')
-  assert.deepEqual(notACart.errors.map((e) => e.stage), ['cart'])
+  assert.deepEqual(b.errors.map((e) => [e.stage, e.cartLine, e.code]), [['cart', 37, 'E_CART'], ['cart', 61, 'E_CART']])
+  // once the cart is fixed, the compile error shows
+  const fixed = buildCart(HELLO.replace('t += 1', 't += nope'))
+  assert.deepEqual(fixed.errors.map((e) => [e.stage, e.cartLine, e.code]), [['compile', 15, 'E_UNDEFINED']])
+  assert.deepEqual(buildCart('fn init() { nope }').errors.map((e) => e.stage), ['cart'])
 })
 
 test('warnings: the compiler\'s gain stage "compile", the cart\'s have stage "cart"', () => {

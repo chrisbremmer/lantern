@@ -103,37 +103,19 @@ export function emptyCart() {
  *          | { ok: false, errors: CartProblem[], warnings: CartProblem[] }}
  */
 export function parseCart(text) {
-  const scan = scanCart(text)
-  if (scan.errors.length > 0) return { ok: false, errors: scan.errors, warnings: scan.warnings }
-  return { ok: true, cart: scan.cart, codeStartLine: scan.codeStartLine, warnings: scan.warnings }
-}
-
-/**
- * The parser proper. Unlike parseCart it also returns what it could read of a broken
- * cart, so the builder can still compile the code section and report everything at once.
- *
- * @param {string} text
- * @returns {{ cart: Cart, codeStartLine: number, codeIntact: boolean,
- *             errors: CartProblem[], warnings: CartProblem[] }}
- *   `codeIntact` is false when the code section could not be delimited reliably.
- */
-export function scanCart(text) {
   const cart = emptyCart()
   const problems = new Problems()
-  const result = { cart, codeStartLine: 1, codeIntact: true, errors: problems.errors, warnings: problems.warnings }
+  const failed = () => ({ ok: false, errors: problems.errors, warnings: problems.warnings })
+  let codeStartLine = 1
 
   if (typeof text !== 'string') {
     problems.error(1, 'header', `the cart must be a string of text, found ${describeType(text)}`)
-    result.codeIntact = false
-    return result
+    return failed()
   }
 
   // A byte order mark is an artefact of how the file was saved, not part of its text.
   const lines = splitLines(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
-  if (!checkFirstLine(lines[0], problems)) {
-    result.codeIntact = false
-    return result
-  }
+  if (!checkFirstLine(lines[0], problems)) return failed()
 
   // Pass 1: cut the file into the header and the sections.
   /** @type {Map<string, { first: number, lines: string[] }>} */
@@ -142,10 +124,8 @@ export function scanCart(text) {
   /** @type {{ first: number, lines: string[] } | null} */
   let body = null // the section being collected; null while skipping an unknown one
   let current = 'header' // 'header', a section name, or '' while skipping
-  let codeSections = 0
 
   const enter = (name, lineNo) => {
-    if (name === 'code') codeSections += 1
     if (bodies.has(name)) {
       problems.error(
         lineNo,
@@ -215,8 +195,6 @@ export function scanCart(text) {
     }
   }
 
-  if (codeSections > 1) result.codeIntact = false
-
   // Pass 2: read each part.
   parseHeader(headerLines, cart.meta, problems)
   for (const [key, section] of bodies) {
@@ -225,7 +203,7 @@ export function scanCart(text) {
     if (name === 'code') {
       if (!repeated) {
         cart.code = joinCode(section.lines)
-        result.codeStartLine = section.first
+        codeStartLine = section.first
       }
       continue
     }
@@ -233,9 +211,8 @@ export function scanCart(text) {
   }
 
   problems.finish()
-  result.errors = problems.errors
-  result.warnings = problems.warnings
-  return result
+  if (problems.errors.length > 0) return failed()
+  return { ok: true, cart, codeStartLine, warnings: problems.warnings }
 }
 
 /** Collects errors and warnings, keeps them in file order and caps their number. */
