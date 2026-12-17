@@ -367,7 +367,7 @@
 }
 
 .sound-key__name {
-  font-size: 9px;
+  font-size: var(--fs-xs);
   line-height: 1;
   color: var(--c-lavender);
 }

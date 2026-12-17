@@ -184,6 +184,17 @@ export default async (page) => {
   await page.key(' ')
   await page.waitFor(`document.querySelector('.sound').dataset.playing === ''`, 2000)
 
+  // Switching to another tool while playing stops the sound (docs/studio-tools.md §3).
+  await page.key(' ')
+  await page.waitFor(`document.querySelector('.sound').dataset.playing === 'pattern'`, 2000)
+  await page.click('.lt-tab[data-id=code]')
+  await page.waitFor(`document.querySelector('.studio')?.dataset.tool === 'code'`, 3000)
+  await page.frames(3)
+  equal(await page.eval(() => document.querySelector('.sound').soundPlayer.running), false, 'deactivate stops playback')
+  await page.click('.lt-tab[data-id=sound]')
+  await page.waitFor(`!document.querySelector('.studio-tool[data-tool=sound]').hidden`, 3000)
+  await page.frames(2)
+
   // ── the edit is heard in the preview console ──
   await page.click('[data-action=run]')
   await page.waitFor(`document.querySelector('.studio-preview')?.dataset.state === 'running'`, 8000)
