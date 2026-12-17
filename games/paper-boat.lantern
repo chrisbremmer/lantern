@@ -3,8 +3,8 @@ title: Paper Boat
 author: Lantern Launch Team
 desc: Float a tea-light down a night river that never ends: dodge rocks and whirlpools, catch petals, and shield the flame from the wind.
 genre: Endless dodger
-poster: 2762
-demo: 0:- 45:A 46:- 82:RIGHT 92:- 125:RIGHT 135:- 158:RIGHT 168:- 176:LEFT 187:- 254:LEFT 267:- 268:RIGHT+A 269:- 270:LEFT 291:- 302:RIGHT 309:- 321:LEFT 333:- 358:RIGHT 366:- 372:LEFT 387:- 472:RIGHT 483:- 524:RIGHT 530:- 539:LEFT 551:- 587:LEFT 597:- 630:LEFT 640:- 651:RIGHT 665:- 666:RIGHT 670:- 677:LEFT 689:- 707:RIGHT 719:- 834:LEFT 844:- 881:RIGHT 893:- 927:RIGHT 938:- 948:LEFT 957:- 965:RIGHT 978:- 1121:LEFT 1125:LEFT+B 1135:B 1192:- 1198:RIGHT 1209:- 1291:RIGHT 1301:- 1306:LEFT 1323:- 1355:LEFT 1367:- 1374:RIGHT 1386:- 1393:LEFT 1406:- 1425:LEFT 1438:- 1446:RIGHT 1457:- 1517:RIGHT 1527:- 1558:RIGHT 1569:- 1652:LEFT 1665:- 1672:RIGHT 1684:- 1692:LEFT 1705:- 1788:RIGHT 1799:- 1831:RIGHT 1839:- 1846:LEFT 1861:- 1877:RIGHT 1890:- 1932:LEFT 1943:- 1977:LEFT 1988:- 1993:RIGHT 2013:- 2055:RIGHT 2063:- 2070:LEFT 2082:- 2141:RIGHT 2148:- 2228:RIGHT 2236:- 2305:LEFT 2315:- 2320:LEFT 2327:- 2344:RIGHT 2357:- 2390:RIGHT 2395:- 2405:LEFT 2418:- 2451:RIGHT 2462:- 2579:RIGHT 2587:- 2607:LEFT 2626:- 2654:RIGHT 2665:- 2695:RIGHT 2706:- 2714:LEFT 2728:- 2732:B 2738:RIGHT+B 2753:B 2769:LEFT+B 2777:B 2799:- 2801:RIGHT 2812:- 2826:LEFT 2840:- 2855:RIGHT 2867:- 2874:LEFT 2886:- 2905:RIGHT 2913:- 2975:LEFT 2986:- 3013:LEFT 3024:- 3032:RIGHT 3047:- 3050:LEFT+A 3051:- 3053:RIGHT 3079:- 3083:LEFT 3104:- 3112:RIGHT 3127:- 3154:RIGHT 3162:- 3168:LEFT 3181:- 3206:LEFT 3213:- 3252:LEFT 3260:- 3288:LEFT 3315:- 3325:LEFT 3336:- 3381:LEFT 3393:- 3400:LEFT 3415:- 3421:LEFT 3431:- 3489:RIGHT 3502:- 3509:LEFT+A 3510:- 3512:RIGHT 3558:- 3629:RIGHT 3641:- 3670:RIGHT 3682:- 3686:LEFT
+poster: 2782
+demo: 0:- 45:A 46:- 82:RIGHT 92:- 125:RIGHT 135:- 158:RIGHT 168:- 176:LEFT 187:- 254:LEFT 267:- 401:LEFT 409:- 436:LEFT 445:- 501:RIGHT 512:- 519:LEFT 535:- 568:RIGHT 579:- 590:LEFT 600:- 610:RIGHT 623:- 660:RIGHT 670:- 677:LEFT 698:- 700:RIGHT+A 701:- 704:LEFT 733:- 771:LEFT 784:- 793:RIGHT 804:- 814:LEFT 827:- 836:RIGHT 847:- 880:RIGHT 893:LEFT+A 894:- 895:RIGHT 941:- 949:LEFT 960:- 1046:LEFT 1058:- 1067:RIGHT 1078:- 1086:LEFT 1099:- 1125:B 1134:LEFT+B 1151:B 1152:RIGHT+B 1180:B 1191:LEFT+B 1192:LEFT 1201:- 1211:RIGHT 1224:- 1226:RIGHT 1230:LEFT+A 1231:- 1232:RIGHT 1272:- 1312:RIGHT 1328:- 1336:LEFT 1347:- 1362:RIGHT 1373:- 1404:RIGHT 1414:- 1419:LEFT 1432:- 1550:RIGHT 1559:- 1578:LEFT 1586:- 1625:LEFT 1636:- 1642:RIGHT 1656:- 1672:LEFT 1680:- 1719:LEFT 1727:- 1907:LEFT 1919:- 1921:LEFT 1927:- 1934:RIGHT 1946:- 2005:LEFT 2016:- 2035:LEFT 2043:- 2058:RIGHT 2066:- 2072:LEFT 2083:- 2100:RIGHT 2109:- 2130:RIGHT 2143:- 2175:RIGHT 2186:- 2223:LEFT 2234:- 2283:LEFT 2294:- 2325:LEFT 2334:- 2341:RIGHT 2363:- 2369:LEFT 2388:- 2401:RIGHT 2410:- 2467:RIGHT 2474:- 2481:RIGHT 2490:- 2503:LEFT 2517:- 2579:LEFT 2589:- 2617:LEFT 2627:- 2632:RIGHT 2655:- 2663:LEFT 2674:- 2684:RIGHT 2696:- 2712:LEFT 2725:- 2786:B 2801:RIGHT+B 2839:B 2853:- 2859:LEFT 2870:- 2886:RIGHT 2897:- 2909:LEFT 2918:- 2981:LEFT 2996:- 3005:RIGHT+A 3006:- 3008:LEFT 3035:- 3041:RIGHT 3057:- 3099:RIGHT 3109:- 3126:LEFT 3137:- 3157:LEFT 3168:- 3189:LEFT 3200:- 3244:LEFT 3255:- 3317:RIGHT 3328:- 3356:RIGHT 3367:- 3392:RIGHT 3402:LEFT+A 3403:RIGHT 3461:- 3471:LEFT 3481:- 3593:LEFT 3605:- 3632:LEFT 3636:- 3646:RIGHT 3659:- 3686:RIGHT 3698:-
 
 == code ==
 // PAPER BOAT - a tea-light on a paper boat, down a night river that never ends.
@@ -36,7 +36,8 @@ const PX_PER_M = 16
 const SECTION_M = 200
 const LAST_SEC = 7
 const GEN_AHEAD = 24
-const BANNER_LEN = 170
+const BANNER_LEN = 150
+const BANNER_Y = 114     // below the boat, so it never hides what is coming
 
 // sprites
 const SP_BOAT = 1
@@ -49,6 +50,8 @@ const SP_PETAL = 10
 const SP_ICON_FLAME = 12
 const SP_ICON_PETAL = 13
 const SP_BTN_B = 14
+const SP_LOTUS = 16
+const SP_ICON_LOTUS = 21
 const SP_ROCK = 32
 const SP_FOAM = 38
 const SP_TREE = 64
@@ -75,10 +78,19 @@ const P_REED = 39
 const P_RELIGHT = 40
 const P_LOW = 41
 const P_BEST = 42
+const P_DUD = 43
+const P_LOTUS = 44
+const P_SAVED = 45
+const P_LOST = 46
+
+// ten petals caught in a row (none let slip past) fold into a lotus lamp that takes a blow
+const LOTUS_EVERY = 10
+const LOTUS_MAX = 2
+const GUST_MAX = 500     // one gust never takes more than half a full light
 
 struct Rock { x: int, y: int, kind: int, alive: bool }
 struct Whirl { x: int, y: int, alive: bool }
-struct Petal { x: fix, y: int, ph: int, alive: bool }
+struct Petal { x: fix, y: int, ph: int, alive: bool, missed: bool }
 struct Reed { x: int, y: int, n: int, flip: int, sway: int, alive: bool }
 struct Deco { x: int, y: int, spr: int, w: int, h: int, flip: int, alive: bool }
 struct Part { x: fix, y: fix, vx: fix, vy: fix, grav: fix, life: int, col: int, kind: int }
@@ -100,7 +112,7 @@ const LOG_W = 24
 // the river's sections, one every 200 m; the last one repeats for ever
 var sec_name: str[8] = ["MILL STREAM", "WILLOW BEND", "STONE NARROWS", "WHIRLING POOLS",
   "WINDY REACH", "THE LONG DARK", "MOON WATER", "NIGHT RIVER"]
-var sec_rock: int[8] = [44, 34, 21, 30, 26, 22, 20, 17]          // rows between rocks
+var sec_rock: int[8] = [38, 34, 21, 30, 26, 22, 20, 17]          // rows between rocks
 var sec_minh: int[8] = [40, 36, 25, 38, 32, 28, 40, 26]          // narrowest half-width
 var sec_maxh: int[8] = [64, 74, 46, 86, 74, 62, 90, 72]          // widest half-width
 var sec_whirl: int[8] = [0, 240, 0, 80, 200, 140, 100, 90]       // rows between whirlpools
@@ -130,6 +142,7 @@ var flick = 0
 var best = 0
 var best_petals = 0
 var new_best = false
+var new_petals = false
 var passed_best = false
 
 // world
@@ -205,6 +218,7 @@ var gust_state = 0
 var gust_t = 0
 var gust_dir = 1
 var gust_count = 0
+var gust_drain = 0       // light this gust has blown away (at most GUST_MAX)
 var burn_t = 0
 var low_t = 0
 var whirl_spin = 0.0
@@ -214,8 +228,15 @@ var ghost = 1000         // the light meter's fading memory of what was just los
 var glow_kick = 0        // the glow swells for a moment when a petal is caught
 var caught = false       // in a whirlpool's pull this frame
 var whirl_taught = false // darted out of a whirlpool this run
+var sfx_pri = 0          // priority of the effect playing on channel 3
+var sfx_left = 0         // ticks it has left
 var a_latch = false      // A pressed during a hit freeze, applied on the first live tick
 var best_queued = false  // "PAST YOUR BEST!" waits for the section banner to finish
+var lotus = 0            // lotus lamps floating behind the boat (0-3)
+var streak = 0           // petals caught since the last one slipped past
+var streak_lost = 0      // frames the HUD shows that a streak just broke
+var lot_x: fix[LOTUS_MAX]
+var lot_y: fix[LOTUS_MAX]
 
 var rocks: Rock[MAX_ROCKS]
 var whirls: Whirl[MAX_WHIRLS]
@@ -302,7 +323,7 @@ fn enter_title(relight: bool) {
   speed = 0.7
   fade = 0.0
   music(0)
-  if relight { play(P_RELIGHT) }
+  if relight { sfx(P_RELIGHT, 3, 12) }
   go(TITLE)
 }
 
@@ -325,7 +346,7 @@ fn start_game() {
   gust_state = 0
   gust_t = 1000
   gust_count = 0
-  rock_cd = 46
+  rock_cd = 30
   log_cd = 40
   burn_acc = 0
   whirl_cd = 60
@@ -336,11 +357,14 @@ fn start_game() {
   invuln = 0
   a_latch = false
   best_queued = false
+  lotus = 0
+  streak = 0
+  streak_lost = 0
   banner_t = BANNER_LEN
   banner_kind = 0
   banner_sec = 0
   banner_m = 0
-  play(P_START)
+  sfx(P_START, 3, 12)
   go(PLAY)
 }
 
@@ -512,7 +536,8 @@ fn spawn_hazards(sy: int, left: int, right: int, ih: int, cx: int, sc: int) {
   }
   petal_cd -= 1
   if petal_cd <= 0 && trail_n == 0 {
-    petal_cd = 140 + rnd(130)
+    // trails come often in the first stretch, so the first lotus is folded early
+    if sc == 0 { petal_cd = 90 + rnd(60) } else { petal_cd = 140 + rnd(130) }
     trail_n = 3 + rnd(3)
     trail_gap = 0
   }
@@ -625,6 +650,7 @@ fn add_petal(x: fix, y: int) {
       p.y = y
       p.ph = rnd(64)
       p.alive = true
+      p.missed = false
       return
     }
   }
@@ -697,6 +723,20 @@ fn splash(x: fix, y: fix, n: int, power: fix) {
   }
 }
 
+// Sound effects go to channel 3, which the song leaves free. One that would cut a more
+// important effect still playing there goes to channel 2 (the harp) instead, so the
+// melody and bass on channels 0 and 1 are never interrupted.
+// pri: 1 small (petal, reeds, sail), 2 actions (dart, scrape), 3 events (hits, bells)
+fn sfx(p: int, pri: int, ticks: int) {
+  if sfx_left > 0 && pri < sfx_pri {
+    play(p, 2)
+    return
+  }
+  play(p, 3)
+  sfx_pri = pri
+  sfx_left = ticks
+}
+
 // --- scrolling ----------------------------------------------------------------
 
 fn scroll(s: fix) {
@@ -758,6 +798,7 @@ fn scroll(s: fix) {
 
 fn update() {
   state_t += 1
+  if sfx_left > 0 { sfx_left -= 1 }
   if shake > 0 { shake -= 1 }
   if flash > 0 { flash -= 1 }
   if fade < 1.0 { fade = min(1.0, fade + 0.04) }
@@ -786,7 +827,7 @@ fn update_title() {
 fn update_play() {
   if pressed(BTN_START) {
     paused = !paused
-    play(P_PAUSE)
+    sfx(P_PAUSE, 2, 6)
   }
   if paused { return }
   if freeze > 0 {
@@ -802,6 +843,7 @@ fn update_play() {
   update_hazards()
   update_logs()
   update_petals()
+  update_lotus()
   update_fx()
   update_progress()
   // the wax burns a little faster in each section: 18 a second at first, 60 at the end
@@ -814,7 +856,7 @@ fn update_play() {
     low_t -= 1
     if low_t <= 0 {
       low_t = 40 + light / 4
-      play(P_LOW)
+      sfx(P_LOW, 2, 16)
     }
   }
   if light <= 0 { die() }
@@ -829,12 +871,12 @@ fn update_progress() {
     banner_kind = 0
     banner_sec = section
     banner_m = m * SECTION_M
-    play(P_MILE)
+    sfx(P_MILE, 3, 30)
   }
   if !passed_best && best > 0 && dist_m > best {
     passed_best = true
     best_queued = true
-    play(P_BEST)
+    sfx(P_BEST, 3, 28)
   }
   if banner_t > 0 { banner_t -= 1 }
   if best_queued && banner_t == 0 {
@@ -858,12 +900,14 @@ fn die() {
     save(SLOT_BEST, best)
     new_best = true
   }
+  new_petals = false
   if petals > best_petals {
+    new_petals = true
     best_petals = petals
     save(SLOT_PETALS, best_petals)
   }
   music()
-  play(P_OUT)
+  sfx(P_OUT, 3, 63)
   flash = 0
   shake = 6
   go(DYING)
@@ -880,6 +924,7 @@ fn update_dying() {
     add_part(bx + rndf() - 0.5, by - 8, rndf() * 0.3 - 0.15, -0.35, 0.0, 40, 14, 1)
   }
   update_logs()
+  update_lotus()
   update_fx()
   if state_t >= 150 {
     fade = 0.3
@@ -913,7 +958,7 @@ fn float_boat(rest_y: fix) {
 fn update_boat() {
   let was = shelter
   shelter = held(BTN_B)
-  if shelter && !was { play(P_SHELTER) }
+  if shelter && !was { sfx(P_SHELTER, 1, 4) }
   if shelter { shelter_t = min(shelter_t + 1, 6) } else { shelter_t = max(shelter_t - 1, 0) }
   let acc = 0.15
   let top = 1.7
@@ -938,7 +983,9 @@ fn update_boat() {
   if dart_cd > 0 { dart_cd -= 1 }
   let want_dart = pressed(BTN_A) || a_latch
   a_latch = false
-  if want_dart && dart_cd == 0 && !shelter { dart() }
+  if want_dart {
+    if dart_cd == 0 && !shelter { dart() } else { dud() }
+  }
   if gust_state == 2 { bx += fix(gust_dir) * (0.28 + fix(section) * 0.03) }
   bx += vx
   if reed_t > 0 { reed_t -= 1 }
@@ -968,7 +1015,15 @@ fn dart() {
   }
   dart_cd = 26
   if caught { whirl_taught = true }
-  play(P_DART)
+  sfx(P_DART, 2, 6)
+}
+
+// A pressed while the dart is not ready (cooling down, or the sail is folded): a dull
+// puff and a wisp of spray, so the press is not simply lost.
+fn dud() {
+  sfx(P_DUD, 1, 4)
+  add_part(bx - 2, by + 2, -0.3, 0.2, 0.0, 10, 3, 0)
+  add_part(bx + 2, by + 2, 0.3, 0.2, 0.0, 10, 3, 0)
 }
 
 fn collide_banks(hurts: bool) {
@@ -1010,7 +1065,7 @@ fn collide_banks(hurts: bool) {
     dart_t = 6
     if scrape_cd == 0 {
       scrape_cd = 20
-      play(P_SCRAPE)
+      sfx(P_SCRAPE, 2, 8)
       shake = max(shake, 5)
       splash(bx + fix(hit * 6), by, 5, 1.0)
     }
@@ -1029,7 +1084,7 @@ fn collide_reeds() {
         r.sway = 8
         if reed_t == 0 {
           reed_t = 16
-          play(P_REED)
+          sfx(P_REED, 1, 6)
           add_part(bx, by - 2, rndf() - 0.5, -0.5, 0.05, 18, 12, 0)
         }
       }
@@ -1042,7 +1097,66 @@ fn hurt(amount: int) {
   if invuln > 0 { return }
   light -= amount
   invuln = 60
-  flash = 3
+  // only the hard knocks flash the whole night; a bank scrape shakes and splashes
+  if amount >= 250 { flash = 3 }
+}
+
+// A rock, log or whirlpool's eye: the last lotus lamp takes it if there is one.
+// Returns true when a lotus took the blow and the light was spared.
+fn take_blow() -> bool {
+  if lotus == 0 {
+    hurt(250)
+    return false
+  }
+  lotus -= 1
+  invuln = 60
+  let lx = lot_x[lotus]
+  let ly = lot_y[lotus]
+  for k in 0..12 {
+    let a = fix(k) / 12
+    add_part(lx, ly - 2, cos(a) * 1.3, sin(a) * 1.0 - 0.4, 0.04, 22, 8, 2)
+  }
+  glow_kick = 14
+  return true
+}
+
+// The freeze, shake and sound of a hard knock; softer when a lotus took it.
+fn blow_feel(saved: bool, shake_amount: int) {
+  if saved {
+    freeze = 3
+    shake = 6
+    sfx(P_SAVED, 3, 24)
+  } else {
+    freeze = 6
+    shake = shake_amount
+    sfx(P_HIT, 3, 16)
+  }
+}
+
+// Ten petals in a row fold into a lotus lamp (two at most).
+fn fold_lotus(x: fix, y: fix) {
+  if lotus < LOTUS_MAX {
+    lot_x[lotus] = x
+    lot_y[lotus] = y
+    lotus += 1
+  }
+  for k in 0..14 {
+    let a = fix(k) / 14
+    add_part(x, y, cos(a) * 1.6, sin(a) * 1.6, 0.0, 20, 6, 2)
+  }
+  glow_kick = 20
+  sfx(P_LOTUS, 3, 21)
+}
+
+// The lotus lamps follow the boat, one at each side of its stern.
+fn update_lotus() {
+  for i in 0..lotus {
+    let ox = -13.0
+    if i == 1 { ox = 13.0 }
+    let oy = 7.0
+    lot_x[i] = lerp(lot_x[i], bx + ox, 0.14)
+    lot_y[i] = lerp(lot_y[i], by + oy, 0.14)
+  }
 }
 
 fn update_hazards() {
@@ -1055,14 +1169,12 @@ fn update_hazards() {
         let s = sgn(dx)
         if s == 0 { s = 1 }
         if invuln == 0 {
-          hurt(250)
+          let saved = take_blow()
           vx = fix(s) * 2.3
           dart_t = 10
           vy = 1.7
-          freeze = 6
-          shake = 14
           splash(bx - fix(s * 4), by - 2, 12, 1.4)
-          play(P_HIT)
+          blow_feel(saved, 14)
         } else {
           bx += fix(s)
         }
@@ -1083,15 +1195,20 @@ fn update_hazards() {
           vx += dx / d * s + dy / d * s * 0.5
           vy += dy / d * s * 0.6 - dx / d * s * 0.3
           if d < 7 && invuln == 0 {
-            hurt(250)
+            let saved = take_blow()
             vx = -dx / d * 3.0
             if abs(vx) < 1.5 { vx = 2.5 }
             dart_t = 16
             vy = 1.2
             spin_t = 40
-            shake = 10
             splash(bx, by, 10, 1.2)
-            play(P_SPIN)
+            if saved {
+              shake = 5
+              sfx(P_SAVED, 3, 24)
+            } else {
+              shake = 10
+              sfx(P_SPIN, 3, 35)
+            }
           }
         }
       }
@@ -1123,14 +1240,12 @@ fn update_logs() {
         let dy = by - fix(g.y + 4)
         if abs(dx) < 15 && abs(dy) < 6 {
           if invuln == 0 {
-            hurt(250)
+            let saved = take_blow()
             vy = 1.8
             vx = fix(sgn(dx)) * 1.6 + g.vx
             dart_t = 8
-            freeze = 6
-            shake = 12
             splash(bx, by - 3, 12, 1.4)
-            play(P_HIT)
+            blow_feel(saved, 12)
           } else if dy < 0 {
             by -= 1
           } else {
@@ -1154,12 +1269,26 @@ fn update_petals() {
         petals += 1
         light = min(LIGHT_MAX, light + 60)
         glow_kick = 12
-        play(P_PETAL + min(chain, 3))
         chain += 1
         chain_t = 80
         for k in 0..7 {
           let a = fix(k) / 7
           add_part(p.x, fix(p.y), cos(a) * 1.1, sin(a) * 1.1, 0.0, 16, 8, 2)
+        }
+        streak += 1
+        if streak >= LOTUS_EVERY {
+          streak = 0
+          fold_lotus(p.x, fix(p.y))
+        } else {
+          sfx(P_PETAL + min(chain - 1, 3), 1, 6)
+        }
+      } else if !p.missed && dy > 10 {
+        // it slipped past: the streak toward the next lotus starts again
+        p.missed = true
+        if streak > 0 {
+          streak = 0
+          streak_lost = 40
+          sfx(P_LOST, 1, 12)
         }
       }
     }
@@ -1173,7 +1302,7 @@ fn update_gust() {
       gust_state = 1
       gust_t = 90
       gust_dir = rnd(2) * 2 - 1
-      play(P_WARN)
+      play(P_WARN, 2)
     }
   } else if gust_state == 1 {
     gust_t -= 1
@@ -1181,13 +1310,18 @@ fn update_gust() {
     if gust_t <= 0 {
       gust_state = 2
       gust_t = sec_glen[section]
+      gust_drain = 0
       gust_count += 1
-      play(P_GUST)
+      play(P_GUST, 2)
     }
   } else {
     gust_t -= 1
     if gust_t % 2 == 0 { add_streak(true) }
-    if !shelter { light -= 7 + section / 2 }
+    if !shelter && gust_drain < GUST_MAX {
+      let d = min(7 + section / 2, GUST_MAX - gust_drain)
+      light -= d
+      gust_drain += d
+    }
     if gust_t <= 0 {
       gust_state = 0
       gust_t = sec_gust[section] + rnd(sec_gust[section] / 2)
@@ -1242,6 +1376,7 @@ fn update_fx() {
     add_part(bx + 5, by + 3, 0.45 + abs(vx) * 0.1, v, 0.0, 24, 4, 3)
   }
   if glow_kick > 0 { glow_kick -= 1 }
+  if streak_lost > 0 { streak_lost -= 1 }
   if ghost > light { ghost = max(light, ghost - 5) } else { ghost = light }
 }
 
@@ -1305,6 +1440,7 @@ fn draw() {
   draw_logs()
   draw_petals()
   draw_reeds()
+  draw_lotus()
   draw_boat()
   draw_parts()
   draw_bridge()
@@ -1494,8 +1630,25 @@ fn draw_petals() {
     if p.alive && p.y > -8 {
       let fr = (p.ph >> 4) & 1
       let bobx = sin(fix(p.ph) / 90) * 1.5
+      if p.missed {
+        // a petal let slip past sinks dark
+        remap(8, 9)
+        remap(5, 9)
+      }
       sprite(SP_PETAL + fr, p.x - 4 + bobx, p.y - 4)
+      remap()
     }
+  }
+}
+
+fn draw_lotus() {
+  if state != PLAY && state != DYING { return }
+  for i in 0..lotus {
+    let bob = int(sin(whirl_spin * 4 + fix(i) * 0.3) * 1.2)
+    let x = int(lot_x[i])
+    let y = int(lot_y[i]) + bob
+    draw_halo(x, y - 4, 5 + flick / 2)
+    sprite(SP_LOTUS, x - 4, y - 7)
   }
 }
 
@@ -1598,6 +1751,11 @@ fn print_sh(s: str, x: int, y: int, c: int) -> int {
   return print(s, x, y, c)
 }
 
+fn print_sh_n(n: int, x: int, y: int, c: int) -> int {
+  print(n, x + 1, y + 1, 1)
+  return print(n, x, y, c)
+}
+
 fn digits(n: int) -> int {
   let d = 1
   while n >= 10 {
@@ -1626,16 +1784,16 @@ fn draw_logo(x0: int, y0: int) {
 
 fn draw_title() {
   draw_logo(7, 14)
-  print("a tea-light on the night river", 7, 43, 1)
-  print_c("a tea-light on the night river", 42, 4)
+  print("keep the tea-light burning", 19, 43, 1)
+  print_c("keep the tea-light burning", 42, 4)
   fill(0, 95, 192, 33, 1)
   fill(0, 95, 192, 1, 3)
   print_c("STEER  A:DART  B:SHELTER FLAME", 99, 15)
-  let x = 30
+  let x = (SCREEN_W - 6 * (20 + digits(best) + digits(best_petals))) / 2
   x = print("BEST ", x, 109, 4)
   x = print(best, x, 109, 6)
   x = print("m", x, 109, 6)
-  x = print("   PETALS ", x, 109, 4)
+  x = print("  MOST PETALS ", x, 109, 4)
   print(best_petals, x, 109, 8)
   if (state_t >> 4) & 1 == 0 || state_t < 20 { print_c("PRESS A", 119, 5) }
 }
@@ -1648,7 +1806,7 @@ fn draw_play_overlay() {
   draw_hud(hy)
   if banner_t > 0 { draw_banner() }
   if (state_t >> 3) & 1 == 0 {
-    if gust_count == 0 && gust_state > 0 && !shelter { draw_hint("B") }
+    if gust_state > 0 && !shelter && (gust_count < 3 || gust_state == 2) { draw_hint("B") }
     else if caught && !whirl_taught { draw_hint("A") }
   }
   if paused {
@@ -1684,8 +1842,39 @@ fn draw_hud(yo: int) {
   let gw = ghost * 54 / LIGHT_MAX
   if gw > w { fill(71 + w, yo + 3, gw - w, 4, 9) }
   fill(71, yo + 3, w, 4, c)
+  draw_lotus_slots(yo)
   sprite(SP_ICON_PETAL, 158, yo + 1)
   print(petals, 168, yo + 1, 8)
+}
+
+// Two lotus slots in the HUD: full ones lit, the next one filling petal by petal.
+fn draw_lotus_slots(yo: int) {
+  for i in 0..LOTUS_MAX {
+    let x = 138 + i * 9
+    if i < lotus {
+      sprite(SP_ICON_LOTUS, x, yo + 1)
+    } else {
+      remap(8, 3)
+      remap(9, 2)
+      remap(5, 3)
+      if i == lotus && streak_lost > 0 && (streak_lost >> 2) & 1 == 0 {
+        remap(8, 9)
+        remap(5, 9)
+      }
+      sprite(SP_ICON_LOTUS, x, yo + 1)
+      remap()
+      if i == lotus && streak > 0 {
+        let h = 1 + streak * 5 / LOTUS_EVERY
+        clip(x, yo + 8 - h, 8, h)
+        remap(8, 9)
+        remap(5, 8)
+        remap(6, 9)
+        sprite(SP_ICON_LOTUS, x, yo + 1)
+        remap()
+        clip()
+      }
+    }
+  }
 }
 
 fn draw_banner() {
@@ -1696,14 +1885,15 @@ fn draw_banner() {
   if banner_kind == 0 {
     let s = sec_name[banner_sec]
     let w = 6 * len(s)
-    print_sh(s, (SCREEN_W - w) / 2 + x, 20, 15)
+    if banner_m > 0 { w += 6 * (digits(banner_m) + 4) }
+    let nx = print_sh(s, (SCREEN_W - w) / 2 + x, BANNER_Y, 15)
     if banner_m > 0 {
-      let nx = (SCREEN_W - 6 * (digits(banner_m) + 2)) / 2 + x
-      nx = print(banner_m, nx, 30, 6)
-      print(" m", nx, 30, 6)
+      nx = print_sh("  ", nx, BANNER_Y, 6)
+      nx = print_sh_n(banner_m, nx, BANNER_Y, 6)
+      print_sh(" m", nx, BANNER_Y, 6)
     }
   } else {
-    print_sh("PAST YOUR BEST!", (SCREEN_W - 90) / 2 + x, 20, 6)
+    print_sh("PAST YOUR BEST!", (SCREEN_W - 90) / 2 + x, BANNER_Y, 6)
   }
 }
 
@@ -1722,6 +1912,7 @@ fn draw_over() {
   print("m", x, 54, 15)
   print("PETALS", 36, 64, 15)
   print_right(petals, 150, 64, 8)
+  if new_petals && (state_t >> 4) & 1 == 0 { print("NEW", 82, 64, 8) }
   print("BEST", 36, 74, 15)
   x = 150 - 6 * (digits(best) + 1)
   x = print(best, x, 74, 6)
@@ -1872,6 +2063,25 @@ fn draw_over() {
 .16661..
 ..111...
 ...6....
+; 16: a lotus lamp (six petals folded round a tiny light), 21: its HUD icon
+# 16
+...7....
+...6....
+8..5..8.
+88.5.88.
+.88588..
+.98889..
+..999...
+.3...3..
+# 21
+...6....
+8..8..8.
+88.8.88.
+.88588..
+.98889..
+..999...
+........
+........
 ; 32, 34, 36: rocks (wet stone, lit from the top left)
 # 32 2x2
 ................
@@ -2806,6 +3016,32 @@ D-6 b c
 F#6 b b
 A-6 b a
 ...
+...
+; dart not ready: a dull puff
+# 43 speed=2
+C-3 c 7
+G-2 c 4
+; six petals fold into a lotus lamp
+# 44 speed=3
+F#6 3 a
+A-6 3 a
+D-7 b c
+A-6 b 8
+D-7 b 6
+...
+...
+; a lotus lamp takes the blow
+# 45 speed=4
+A-6 b b
+E-6 b 9
+C#6 b 8
+A-5 b 6
+...
+...
+; a petal slipped past: the streak is lost
+# 46 speed=4
+E-5 2 7
+C-5 2 5
 ...
 == order ==
 ; melody, bass, harp; channel 3 is left for sound effects
