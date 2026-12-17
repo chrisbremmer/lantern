@@ -41,6 +41,7 @@ const MAX_FLIES = 3
 const MAX_PARTS = 64
 const MAX_POPS = 4
 const MAX_EDGE = 240
+const MAX_LIVES = 5
 
 const F_SOLID = 1
 const F_EXIT = 4
@@ -58,6 +59,7 @@ const SPR_BEAD = 52
 const SPR_FLY = 56
 const SPR_SPARK = 58
 const SPR_HALO = 59
+const SPR_GLINT = 42
 
 const SFX_EAT = 16
 const SFX_BUMP = 21
@@ -72,6 +74,11 @@ const SFX_OVER = 29
 const SFX_WIN = 30
 const SFX_HEART = 31
 const SFX_BLIP = 32
+
+const SONG_CAVES = 0
+const SONG_DEEP = 1
+const SONG_END = 2
+const MUSIC_SONG = 0x7180    // the sound chip's "song playing" register
 
 const S_TITLE = 0
 const S_PLAY = 1
@@ -99,12 +106,17 @@ const C_WARM = 10           // bark, redefined each frame as the warm floor unde
 const FLARE_LEN = 150
 const ENTER_LEN = 60
 const FLIT_LEN = 12
+const BANNER_OUT = 14
+const WIPE_LEN = 16
+const TITLE_ROW0 = 6        // the attract worm keeps to these rows, clear of the title text
+const TITLE_ROW1 = 10
 
 // --- state -------------------------------------------------------------------
 
 var state = S_TITLE
 var state_t = 0
 var wipe = 0
+var close_t = 0             // the closing wipe at the end of a tally
 var phase = P_ENTER
 var phase_t = 0
 var paused = false
@@ -114,6 +126,7 @@ var lives = 3
 var score = 0
 var best = 0
 var deepest = 0
+var lap = 0                 // 0 on the way up; 1, 2, … each time the player goes deeper again
 var new_best = false
 
 var lvl_mx = 0
@@ -203,9 +216,13 @@ var bayer: int[4] = [0, 2, 3, 1]
 var cave_names: str[10] = ["THE HOLLOW", "PILLAR HALL", "TWIN CHAMBERS", "THE RING", "SPIRE FIELD",
                            "SWITCHBACK", "THE COMB", "CRYSTAL MAZE", "THE NARROWS", "THE DEEP"]
 var cave_need: int[10] = [4, 5, 5, 6, 6, 7, 7, 8, 8, 9]
-var cave_speed: int[10] = [10, 10, 9, 9, 9, 8, 8, 8, 7, 7]
+var cave_speed: int[10] = [10, 10, 9, 9, 8, 8, 8, 7, 7, 6]
 var cave_par: int[10] = [35, 40, 45, 50, 50, 55, 60, 65, 70, 75]
-var cave_glow: int[10] = [960, 930, 900, 870, 840, 810, 780, 750, 720, 690]
+var cave_glow: int[10] = [960, 930, 900, 870, 840, 780, 740, 700, 660, 620]
+// the worm's own light: its radius with an empty belly, and what each firefly adds.
+// The deep caves are darker, not brighter.
+var cave_light: int[10] = [24, 24, 23, 23, 22, 21, 20, 19, 18, 17]
+var cave_light_up: int[10] = [3, 3, 3, 3, 3, 2, 2, 2, 2, 2]
 
 // title lettering, captured from the font in init()
 const MAX_LIT = 220
@@ -213,6 +230,7 @@ var lit_x: byte[MAX_LIT]
 var lit_y: byte[MAX_LIT]
 var lit_n = 0
 var logo_ramp: int[8] = [5, 5, 6, 6, 6, 7, 7, 8]
+var glint_ramp: int[8] = [1, 2, 2, 3, 4, 3, 2, 2]
 
 // --- entry points --------------------------------------------------------------
 
@@ -249,6 +267,11 @@ fn draw() {
   }
   if wipe > 0 {
     let h = wipe * 4
+    fill(0, 64 - h, SCREEN_W, h * 2, 0)
+  }
+  if close_t > 0 {
+    // the reverse of the opening wipe: a band of dark grows from the middle
+    let h = int(ease_in(fix(close_t) / WIPE_LEN) * 64)
     fill(0, 64 - h, SCREEN_W, h * 2, 0)
   }
   if flash > 0 {
@@ -292,6 +315,7 @@ fn start_game() {
   score = 0
   lives = 3
   cave = 0
+  lap = 0
   new_best = false
   play(SFX_START)
   state = S_PLAY
@@ -303,13 +327,13 @@ fn start_game() {
 fn start_cave() {
   load_cave(cave)
   reset_worm(3)
-  step_len = cave_speed[cave]
-  grace = 14 - cave / 2
+  step_len = max(5, cave_speed[cave] - 2 * lap)
+  grace = max(9, 14 - cave / 2 - lap)
   eaten = 0
   need = cave_need[cave]
   exit_open = false
   exit_t = 0
-  glow_max = cave_glow[cave]
+  glow_max = max(480, cave_glow[cave] - 60 * lap)
   glow = glow_max
   flares = 1
   flare_t = 0
@@ -321,8 +345,12 @@ fn start_cave() {
   for i in 0..MAX_FLIES { spawn_fly(i) }
   place_first_fly()
   go_phase(P_ENTER)
-  if cave + 1 > deepest {
-    deepest = cave + 1
+  // the deep caves (and every lap after the first) have their own, faster song
+  let song = SONG_CAVES
+  if cave >= 5 || lap > 0 { song = SONG_DEEP }
+  if peek(MUSIC_SONG) != song { music(song) }
+  if depth() > deepest {
+    deepest = depth()
     save(SLOT_DEEPEST, deepest)
   }
 }
@@ -330,6 +358,7 @@ fn start_cave() {
 fn go_phase(p: int) {
   phase = p
   phase_t = 0
+  close_t = 0
 }
 
 fn check_best() {
@@ -656,7 +685,7 @@ fn eat(f: int) {
   eaten += 1
   grow += 2
   glow = glow_max
-  let pts = 25 * (cave + 1)
+  let pts = 25 * depth()
   score += pts
   add_pop(px, py - 12, pts)
   play(SFX_EAT + min(eaten - 1, 4))
@@ -675,9 +704,9 @@ fn enter_exit() {
   step_t = 0
   step_len = 4
   grow = 0
-  bonus_cave = 100 * (cave + 1)
+  bonus_cave = 100 * depth()
   bonus_time = max(0, cave_par[cave] - cave_frames / 60) * 10
-  bonus_flare = flares * 150
+  bonus_flare = flares * (100 + 25 * depth())
   burst(exit_cx * 8 + 4, TOP + exit_cy * 8 + 4, 16, 5, 4)
 }
 
@@ -699,6 +728,7 @@ fn use_flare() {
 
 fn fly_cell_ok(cx: int, cy: int, me: int) -> bool {
   if cell_flags(cx, cy) & (F_SOLID | F_EXIT) != 0 { return false }
+  if state == S_TITLE && (cy < TITLE_ROW0 || cy > TITLE_ROW1) { return false }
   if on_worm(cx, cy, false) { return false }
   for j in 0..MAX_FLIES {
     if j != me && flies[j].alive && flies[j].cx == cx && flies[j].cy == cy { return false }
@@ -711,6 +741,7 @@ fn spawn_fly(i: int) {
   for tries in 0..60 {
     let cx = 1 + rnd(COLS - 2)
     let cy = 1 + rnd(ROWS - 2)
+    if state == S_TITLE { cy = TITLE_ROW0 + rnd(TITLE_ROW1 - TITLE_ROW0 + 1) }
     if fly_cell_ok(cx, cy, i) && abs(cx - wx[0]) + abs(cy - wy[0]) >= 6 {
       fl.cx = cx
       fl.cy = cy
@@ -752,7 +783,14 @@ fn place_first_fly() {
 }
 
 // From cave 5 on, a firefly with the worm two cells away hops one cell further off
-// (then rests a while, so it can be caught).
+// (then rests a while, so it can be caught). The deeper the cave, the likelier.
+fn skittish() -> bool { return cave >= 4 || lap > 0 }
+
+// A firefly may hop away while its wander timer is below this.
+fn flee_chance() -> int { return 40 + max(0, cave - 4) * 8 + lap * 20 }
+
+// How deep the worm is: 1-10 on the way up, 11-20 on the second lap, and so on.
+fn depth() -> int { return lap * NUM_CAVES + cave + 1 }
 fn flee(i: int) -> bool {
   let fl = &flies[i]
   let d0 = abs(fl.cx - wx[0]) + abs(fl.cy - wy[0])
@@ -773,7 +811,7 @@ fn flee(i: int) -> bool {
   fl.cx += dxs[pick]
   fl.cy += dys[pick]
   fl.ft = FLIT_LEN
-  fl.wait = 70 + rnd(50)
+  fl.wait = flee_chance() + 30 + rnd(50)   // then it rests for at least half a second
   return true
 }
 
@@ -789,8 +827,12 @@ fn update_flies() {
     }
     fl.age += 1
     if fl.ft > 0 { fl.ft -= 1 }
+    if state == S_PLAY && flare_t > 0 {
+      // dazzled by the flare: it hangs where it is until the light fades
+      continue
+    }
     fl.wait -= 1
-    if state == S_PLAY && cave >= 4 && fl.ft == 0 && fl.wait < 40 && fl.age > 60 {
+    if state == S_PLAY && skittish() && fl.ft == 0 && fl.wait < flee_chance() && fl.age > 60 {
       if abs(fl.cx - wx[0]) + abs(fl.cy - wy[0]) == 2 && flee(i) { continue }
     }
     if fl.wait <= 0 {
@@ -920,7 +962,8 @@ fn draw_pops() {
 // --- play ----------------------------------------------------------------------------
 
 fn update_play() {
-  if phase == P_RUN && pressed(BTN_START) {
+  // START pauses in every phase but the tally, where it skips the count instead
+  if phase != P_TALLY && pressed(BTN_START) {
     paused = !paused
     play(SFX_BLIP)
   }
@@ -1006,6 +1049,15 @@ fn exit_tick() {
 }
 
 fn tally_tick() {
+  if close_t > 0 {
+    // the dark closes over the tally, then the next cave opens
+    close_t += 1
+    if close_t > WIPE_LEN {
+      close_t = 0
+      next_cave()
+    }
+    return
+  }
   if phase_t < 40 { return }
   if tally_left > 0 {
     if pressed(BTN_A) || pressed(BTN_START) {
@@ -1022,7 +1074,7 @@ fn tally_tick() {
     return
   }
   let waited = phase_t - tally_end
-  if waited > 75 || (waited > 15 && (pressed(BTN_A) || pressed(BTN_START))) { next_cave() }
+  if waited > 75 || (waited > 15 && (pressed(BTN_A) || pressed(BTN_START))) { close_t = 1 }
 }
 
 fn flare_radius() -> int {
@@ -1033,7 +1085,8 @@ fn flare_radius() -> int {
 }
 
 fn update_light() {
-  let base = 24 + 3 * min(eaten, 10)
+  let base = 42
+  if state == S_PLAY { base = max(12, cave_light[cave] - 4 * lap) + cave_light_up[cave] * min(eaten, need) }
   let frac = 0.4 + 0.6 * fix(glow) / glow_max
   let target = fix(base) * frac + boost
   if boost > 0 { boost -= 1 }
@@ -1107,6 +1160,8 @@ fn auto_steer() {
     let ny = wy[0] + dys[d]
     if blocked(nx, ny) { continue }
     let s = (abs(tx - nx) + abs(ty - ny)) * 4 + rnd(3)
+    // keep out of the rows behind the title's text
+    if ny < TITLE_ROW0 || ny > TITLE_ROW1 { s += 1000 }
     for e in 0..4 {
       if blocked(nx + dxs[e], ny + dys[e]) { s += 3 }
     }
@@ -1348,12 +1403,34 @@ fn draw_flies() {
     let y = fly_y(i)
     if fl.age < 24 { ring(x, y, 24 - fl.age, 13) }
     sprite(SPR_HALO + (fl.age / 6 + i) % 2, x - 4, y - 4)
-    sprite(SPR_FLY + (fl.age / 4) % 2, x - 4, y - 4)
+    if state == S_PLAY && flare_t > 0 {
+      // dazzled by the flare: pale and still
+      remap(14, 15)
+      remap(15, 5)
+      sprite(SPR_FLY, x - 4, y - 4)
+      remap()
+    } else {
+      sprite(SPR_FLY + (fl.age / 4) % 2, x - 4, y - 4)
+    }
   }
 }
 
 fn draw_exit() {
-  if !exit_open { return }
+  if !exit_open {
+    // sealed: a thread of light leaks through the crack, faint and slow, so the
+    // way out can be seen from across the dark before it opens
+    let dx = abs(exit_cx * 8 + 4 - head_px)
+    let dy = abs(TOP + exit_cy * 8 + 4 - head_py)
+    if dx > light_r || dy > light_r || dx * dx + dy * dy > light_r * light_r {
+      remap(5, glint_ramp[(state_t / 10) % 8])
+      sprite(SPR_GLINT, exit_cx * 8, TOP + exit_cy * 8)
+      remap()
+    }
+    // and every two seconds a faint breath of light around it
+    let ph = state_t % 120
+    if ph < 24 { ring(exit_cx * 8 + 4, TOP + exit_cy * 8 + 4, 4 + ph / 3, 2) }
+    return
+  }
   let x = exit_cx * 8
   let y = TOP + exit_cy * 8
   if exit_t < 90 {
@@ -1388,25 +1465,39 @@ fn draw_play() {
   camera()
   clip()
   draw_hud()
-  if phase == P_ENTER || (phase == P_RUN && phase_t < 50) { draw_cave_name() }
+  if !paused && (phase == P_ENTER || (phase == P_RUN && phase_t < BANNER_OUT)) { draw_cave_name() }
   if phase == P_DYING && phase_t > 6 { draw_death() }
   if phase == P_TALLY { draw_tally() }
-  if paused {
-    fill(60, 52, 72, 22, 0)
-    rect(60, 52, 72, 22, 3)
-    centre("PAUSED", 56, 5)
-    centre("START", 65, 3)
-  }
+  if paused { draw_pause() }
+}
+
+// The pause box sits on the half of the screen away from the head, so the worm and
+// the way ahead stay in view while you decide.
+fn draw_pause() {
+  let y = 88
+  if head_py > 68 { y = 20 }
+  fill(54, y, 84, 22, 0)
+  rect(54, y, 84, 22, 3)
+  centre("PAUSED", y + 4, 5)
+  centre("START: GO ON", y + 13, 3)
 }
 
 fn draw_hud() {
   fill(0, 0, SCREEN_W, TOP, 0)
   let x = print("CAVE", 1, 0, 3)
-  print(cave + 1, x + 2, 0, 6)
-  sprite(SPR_FLY_ICON, 46, 0)
-  x = print(eaten, 54, 0, 15)
-  x = print("/", x, 0, 2)
-  print(need, x, 0, 14)
+  print(depth(), x + 2, 0, 6)
+  if exit_open {
+    // the quota is met: point the way out instead
+    let c = 5
+    if (exit_t / 15) % 2 == 1 { c = 4 }
+    x = print("EXIT", 46, 0, c)
+    print(exit_arrow(), x + 1, 0, c)
+  } else {
+    sprite(SPR_FLY_ICON, 46, 0)
+    x = print(eaten, 54, 0, 15)
+    x = print("/", x, 0, 2)
+    print(need, x, 0, 14)
+  }
   // glow meter
   rect(83, 1, 34, 5, 2)
   let w = glow * 32 / glow_max
@@ -1417,23 +1508,47 @@ fn draw_hud() {
     if state_t % 20 < 10 { c = 9 }
   }
   fill(84, 2, w, 3, c)
+  // the flare, labelled with its button while it is ready, then the lives as a
+  // worm's head and a count
   if flares > 0 {
     sprite(SPR_FLARE, 120, 0)
+    print("A", 128, 0, 6)
   } else {
     sprite(SPR_FLARE_OFF, 120, 0)
   }
-  for i in 0..lives { sprite(SPR_LIFE, 129 + i * 7, 0) }
+  sprite(SPR_LIFE, 138, 0)
+  print(lives, 146, 0, 6)
   print(score, SCREEN_W - 1 - 6 * digits(score), 0, 5)
 }
 
+// Which way the exit lies from the head, as a character of the font.
+fn exit_arrow() -> str {
+  let dx = exit_cx - wx[0]
+  let dy = exit_cy - wy[0]
+  if abs(dx) >= abs(dy) {
+    if dx < 0 { return "<" }
+    return ">"
+  }
+  if dy < 0 { return "^" }
+  return "v"
+}
+
+// The cave's banner, on the side away from the head. Once the worm moves it slides
+// off that edge of the screen within BANNER_OUT frames, so it never hides live play
+// for long.
 fn draw_cave_name() {
   let y = 92
-  if head_py > 72 { y = 26 }
+  let away = 1
+  if head_py > 72 {
+    y = 26
+    away = -1
+  }
+  if phase == P_RUN { y += away * int(ease_in(fix(phase_t) / BANNER_OUT) * 48) }
   fill(0, y - 3, SCREEN_W, 22, 0)
   line(0, y - 4, SCREEN_W - 1, y - 4, 1)
   line(0, y + 19, SCREEN_W - 1, y + 19, 1)
   let x = print("CAVE ", 66, y, 3)
-  x = print(cave + 1, x, y, 6)
+  x = print(depth(), x, y, 6)
   x = print("   ", x, y, 3)
   // the quota, as fireflies
   sprite(SPR_FLY_ICON, x, y)
@@ -1491,12 +1606,31 @@ fn update_end() {
       p.c2 = 14
     }
   }
+  if state_t > 60 && state == S_WIN && pressed(BTN_A) {
+    go_deeper()
+    return
+  }
   if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
     play(SFX_BLIP)
     go_title()
     return
   }
   if state_t > 1200 { go_title() }
+  // a quiet loop once the jingle has rung out, so the end screens are not silent
+  if state_t == 100 { music(SONG_END) }
+}
+
+// From the surface, back down for another lap of the caves: faster, darker, every
+// firefly skittish, everything worth more. The score and lives carry on, plus one life.
+fn go_deeper() {
+  lap += 1
+  cave = 0
+  lives = min(lives + 1, MAX_LIVES)
+  play(SFX_START)
+  state = S_PLAY
+  state_t = 0
+  wipe = 16
+  start_cave()
 }
 
 fn draw_over() {
@@ -1514,13 +1648,13 @@ fn draw_over() {
   print_right("SCORE", 92, 66, 3)
   print(score, 98, 66, 6)
   print_right("CAVE", 92, 76, 3)
-  print(cave + 1, 98, 76, 6)
-  centre(cave_names[cave], 85, 2)
+  print(depth(), 98, 76, 6)
+  centre(cave_names[cave], 85, 4)
   if new_best {
     if state_t % 30 < 20 { centre("NEW BEST!", 98, 7) }
   } else {
-    print_right("BEST", 92, 98, 2)
-    print(best, 98, 98, 3)
+    print_right("BEST", 92, 98, 3)
+    print(best, 98, 98, 5)
   }
   if state_t > 60 && state_t % 60 < 40 { centre("PRESS A", 112, 5) }
 }
@@ -1568,7 +1702,10 @@ fn draw_win() {
     x = outline_print("BEST ", 66, 38, 4)
     outline_num(best, x, 38, 5)
   }
-  if state_t > 60 && state_t % 60 < 40 { outline_centre("PRESS A", 116, 5) }
+  if state_t > 60 {
+    if state_t % 60 < 40 { outline_centre("A: GO DEEPER", 106, 5) }
+    outline_centre("START: REST HERE", 117, 4)
+  }
 }
 
 // Two rows of checkerboard where one band of sky meets the next.
@@ -1677,15 +1814,15 @@ fn smooth(t: fix) -> fix { return t * t * (3.0 - 2.0 * t) }
 ...f....
 ........
 ........
-; 9: HUD life (a bead of the worm)
+; 9: HUD life (the worm's head, small)
 # 9
 ........
 ..666...
-.65566..
-.65666..
-.66677..
-..777...
-........
+.66556..
+.66616..
+.66666..
+.7766...
+..77....
 ........
 ; 10: HUD flare (ready)
 # 10
@@ -1728,14 +1865,24 @@ fn smooth(t: fix) -> fix { return t * t * (3.0 - 2.0 * t) }
 ..1111..
 ; 34: the exit, sealed: rock with light leaking through a crack
 # 34
-.444332.
-44333332
-43335332
-43353322
-43335322
-43533322
-43353322
-.322221.
+.443452.
+44334542
+43345432
+43454332
+43345432
+43454322
+43345422
+.322521.
+; 42: the sealed exit's crack alone, drawn (remapped dim) where the light does not reach
+# 42
+.....5..
+.....5..
+....5...
+...5....
+....5...
+...5....
+....5...
+....5...
 ; 40-41: the exit, open (two frames of shimmer)
 # 40
 .133331.
@@ -2061,11 +2208,11 @@ d.e...d.
 ;   #...#####.......####...#
 ;   #....###.........##....#
 ;   #......................#
-;   #.R....................E
+;   #.R....................#
 ;   #......................#
 ;   #......................#
 ;   #.....##.........###...#
-;   #....####.........#....#
+;   #....####.........#....E
 ;   #......................#
 ;   #......................#
 ;   ########################
@@ -2077,11 +2224,11 @@ d.e...d.
 12......1d10101017......01......1d101017......18
 12........1c1416......04..........1c16........18
 12......................................02....18
-12..24............03..........................22
+12..24............03..........................18
 12....03..................03..........01......18
 12....03............04..01....................18
 12..........1913....03............1d1117......18
-12..04....1d141417..................1e........18
+12..04....1d141417..................1e........22
 12........04..........................03....0418
 12....03..............................02......18
 101111111111111111111111111111111111111111111110
@@ -2617,6 +2764,261 @@ C-3 3 7
 E-6 2 4
 ...
 C-6 2 2
+; SONG 1 "Deeper Down": the same A minor, faster (speed 7) with a driving bass, for
+; caves 6-10 and every cave after the surface.
+; 10: lead over Am | G
+# 10 speed=7
+A-4 0 b
+...
+C-5 0 b
+...
+E-5 0 b
+...
+D-5 0 b
+C-5 0 b
+B-4 0 b
+...
+G-4 0 b
+...
+D-5 0 b
+...
+B-4 0 b
+...
+; 11: lead over F | E
+# 11 speed=7
+C-5 0 b
+...
+A-4 0 b
+...
+F-4 0 b
+...
+A-4 0 b
+C-5 0 b
+B-4 0 b
+...
+G#4 0 b
+...
+E-4 0 b
+...
+B-4 0 b
+...
+; 12: lead over Am | C
+# 12 speed=7
+E-5 0 b
+...
+E-5 0 b
+...
+A-5 0 b
+...
+G-5 0 b
+E-5 0 b
+G-5 0 b
+...
+E-5 0 b
+...
+C-5 0 b
+...
+D-5 0 b
+...
+; 13: lead over Dm | E
+# 13 speed=7
+F-5 0 b
+...
+D-5 0 b
+...
+A-4 0 b
+...
+D-5 0 b
+F-5 0 b
+E-5 0 b
+...
+B-4 0 b
+...
+G#4 0 b
+...
+E-4 0 b
+off
+; 14: driving bass, Am | G
+# 14 speed=7
+A-2 1 d
+...
+A-2 1 a
+...
+E-3 1 b
+...
+A-2 1 a
+...
+G-2 1 d
+...
+G-2 1 a
+...
+D-3 1 b
+...
+G-2 1 a
+...
+; 15: driving bass, F | E
+# 15 speed=7
+F-2 1 d
+...
+F-2 1 a
+...
+C-3 1 b
+...
+F-2 1 a
+...
+E-2 1 d
+...
+E-2 1 a
+...
+B-2 1 b
+...
+E-2 1 a
+...
+; 33: driving bass, Am | C
+# 33 speed=7
+A-2 1 d
+...
+A-2 1 a
+...
+E-3 1 b
+...
+A-2 1 a
+...
+C-3 1 d
+...
+C-3 1 a
+...
+G-2 1 b
+...
+C-3 1 a
+...
+; 34: driving bass, Dm | E
+# 34 speed=7
+D-3 1 d
+...
+D-3 1 a
+...
+A-2 1 b
+...
+D-3 1 a
+...
+E-2 1 d
+...
+E-2 1 a
+...
+B-2 1 b
+...
+E-3 1 a
+...
+; 35: thumps on every beat, drips between
+# 35 speed=7
+C-3 3 9
+...
+...
+E-6 2 4
+C-3 3 5
+...
+...
+...
+C-3 3 8
+...
+G-5 2 4
+...
+C-3 3 5
+...
+E-6 2 2
+...
+; 36: the same, the other way round
+# 36 speed=7
+C-3 3 9
+...
+...
+...
+C-3 3 5
+...
+A-5 2 4
+...
+C-3 3 8
+...
+...
+...
+C-3 3 5
+E-6 2 3
+B-5 2 2
+...
+; SONG 2 "Above": a slow, quiet loop under the end screens (speed 12).
+; 37: high voice over Am | F
+# 37 speed=12
+E-5 0 6
+...
+...
+...
+...
+...
+C-5 0 6
+...
+A-4 0 6
+...
+...
+...
+...
+...
+...
+off
+; 38: low voice, Am | F
+# 38 speed=12
+A-2 1 8
+...
+...
+...
+E-3 1 5
+...
+...
+...
+F-2 1 8
+...
+...
+...
+C-3 1 5
+...
+...
+...
+; 39: high voice over C | G
+# 39 speed=12
+G-4 0 6
+...
+...
+...
+...
+...
+E-4 0 6
+...
+D-4 0 6
+...
+...
+...
+B-3 0 6
+...
+...
+off
+; 40: low voice, C | G
+# 40 speed=12
+C-3 1 8
+...
+...
+...
+G-2 1 5
+...
+...
+...
+G-2 1 8
+...
+...
+...
+D-3 1 5
+...
+...
+...
 ; EFFECTS
 ; 16-20: eating a firefly, one step higher for each in the cave
 # 16 speed=2
@@ -2703,5 +3105,15 @@ A-5 b 8
 03 07 09 --
 -- 04 08 --
 -- 05 09 --
+10 14 35 --
+11 15 36 --
+12 33 35 --
+13 34 36 --
+-- 14 35 --
+-- 15 36 --
+37 38 -- --
+39 40 -- --
 == songs ==
 0: start=0 end=5 loop=0
+1: start=6 end=11 loop=6
+2: start=12 end=13 loop=12
