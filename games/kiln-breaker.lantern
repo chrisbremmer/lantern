@@ -1,0 +1,1984 @@
+lantern cart v1
+title: Kiln Breaker
+author: Lantern Launch Team
+desc: Every hit heats the ember: keep it white-hot enough to fire the clay, and fast enough to lose.
+genre: Brick breaker
+poster: 900
+demo: 0:- 40:A 42:-
+
+== code ==
+// KILN BREAKER: bounce an ember off the hot peel to fire a wall of clay.
+//
+// Every peel hit heats the ember one step (faster, brighter). It cools as it flies,
+// and each brick it breaks quenches it a little. Bricks need heat: slip breaks warm
+// (one pip), raw clay hot (two pips), stoneware white-hot (three pips, two hits).
+// Coal breaks at any heat and heats the ember. Glaze reflects; only a blazing ember
+// (all four bars of the meter) shatters it. Bricks the ember is too cool for are
+// drawn dark, so the light itself shows what will break.
+//
+// Screens: TITLE -> PLAY -> (CLEARED -> PLAY)... -> WIN, or -> OVER. go() changes state.
+// Layout: HUD y 0-7, top wall y 8-15, side walls x 0-7 and 184-191, bricks from
+// (8, 22) in an 11 x 8 grid of 16 x 8 cells, the peel's top at y 116.
+
+const TITLE = 0
+const PLAY = 1
+const CLEARED = 2
+const OVER = 3
+const WIN = 4
+
+const COLS = 11
+const ROWS = 8
+const NB = 88
+const GX = 8
+const GY = 22
+const FIELD_L = 8
+const FIELD_R = 184
+const FIELD_T = 16
+const PAD_Y = 116
+const PAD_W = 24
+const WIDE_W = 40
+const RAD = 2
+const NUM_LEVELS = 12
+const INTRO = 50
+
+const T_SLIP = 1
+const T_RAW = 2
+const T_STONE = 3
+const T_COAL = 4
+const T_GLAZE = 5
+
+// Heat: a peel hit adds a step; flight cools; each brick quenches by its toughness.
+const COOL = 0.0012
+const COOL_TIER = 0.0008
+const QUENCH = 0.22
+
+const EMPTY = -1
+const WALL = -2
+
+const MAX_EMBERS = 3
+const TRAIL = 6
+const MAX_PARTS = 96
+const MAX_DROPS = 4
+const MAX_POPS = 6
+
+const K_SHARD = 0
+const K_SPARK = 1
+const K_DUST = 2
+
+const D_HEAT = 0
+const D_WIDE = 1
+const D_SPLIT = 2
+const D_LIFE = 3
+
+const SLOT_BEST = 0
+const SLOT_LEVEL = 1
+const PALETTE_REGS = 0x7100
+
+// Sound effects (patterns). Song 0 (play) and song 1 (title) use patterns 0-8.
+const P_PEEL = 9          // 9-12: the peel's note rises with the heat it gives
+const P_BREAK = 13
+const P_THUD = 14
+const P_CRACK = 15
+const P_PING = 16
+const P_SHATTER = 17
+const P_COAL = 18
+const P_PICKUP = 19
+const P_LOSE = 20
+const P_LAUNCH = 21
+const P_CLEAR = 22
+const P_OVER = 23
+const P_WIN = 24
+const P_BLIP = 25
+const P_WALL = 26
+
+struct Ember {
+  x: fix, y: fix, vx: fix, vy: fix
+  heat: fix
+  speed: fix
+  alive: bool
+  tx: byte[TRAIL]
+  ty: byte[TRAIL]
+  tn: int
+}
+
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, col: int, kind: int }
+struct Drop { x: fix, y: fix, kind: int, alive: bool }
+struct Pop { x: int, y: fix, v: int, life: int, label: str }
+
+// Per brick type: heat needed, points, sprite, shard colours.
+var need: int[6] = [0, 1, 2, 3, 0, 4]
+var points: int[6] = [0, 10, 20, 40, 15, 50]
+var brick_spr: int[6] = [0, 16, 18, 20, 24, 26]
+var shard_a: int[6] = [0, 11, 10, 4, 1, 14]
+var shard_b: int[6] = [0, 4, 11, 5, 8, 15]
+// Per heat (0 cold .. 4 blazing): speed and colours.
+var tier_speed: fix[5] = [1.15, 1.4, 1.7, 2.0, 2.35]
+var core_col: int[5] = [3, 8, 7, 6, 5]
+var hot_col: int[5] = [8, 7, 6, 5, 5]
+var glow_col: int[5] = [1, 9, 9, 8, 8]
+var seg_col: int[4] = [8, 7, 6, 5]
+var spark_ramp: int[4] = [9, 8, 7, 6]
+var drop_names: str[4] = ["BLAZE!", "WIDE PEEL", "SPLIT!", "+1 EMBER"]
+var level_names: str[NUM_LEVELS] = ["FIRST FIRING", "COAL SEAM", "STONEWARE", "GLAZE", "CHIMNEYS", "CHECKERS", "KILN DOOR", "TWIN FLUES", "SHELVES", "FURNACE HEART", "GLAZED WARE", "THE GREAT KILN"]
+
+var btype: byte[NB]
+var bhp: byte[NB]
+var bflash: byte[NB]
+var bshake: byte[NB]
+var remaining = 0
+
+var state = TITLE
+var state_t = 0
+var fade = 0
+var paused = false
+var level = 0
+var score = 0
+var lives = 3
+var best = 0
+var best_level = 0
+var new_best = false
+var intro_t = 0
+var serving = true
+var serve_t = 0
+var lost_t = 0
+
+var pad_x = 84.0
+var pad_vx = 0.0
+var pad_w = PAD_W
+var wide_t = 0
+var pad_flash = 0
+var pad_squash = 0
+
+var embers: Ember[MAX_EMBERS]
+var parts: Part[MAX_PARTS]
+var part_next = 0
+var drops: Drop[MAX_DROPS]
+var pops: Pop[MAX_POPS]
+var pop_next = 0
+
+var shake = 0
+var freeze = 0
+var flash = 0
+var glow = 0.0
+var hud_tier = 0
+var hud_heat = 0.0
+var base: byte[48]
+
+const MAX_LIT = 900
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var kiln_n = 0
+var word_at: int[7]           // lit pixels of word k are word_at[k] .. word_at[k + 1] - 1
+
+// --- start-up and screens ---------------------------------------------------------
+
+fn init() {
+  for i in 0..48 { base[i] = peek(PALETTE_REGS + i) }
+  capture("KILN")
+  kiln_n = lit_n
+  capture("BREAKER")
+  word_at[0] = lit_n
+  capture("THE FIRE")
+  word_at[1] = lit_n
+  capture("WENT OUT")
+  word_at[2] = lit_n
+  capture("THE KILN")
+  word_at[3] = lit_n
+  capture("IS FIRED")
+  word_at[4] = lit_n
+  best = load(SLOT_BEST)
+  best_level = load(SLOT_LEVEL)
+  go(TITLE, true)
+}
+
+// Print a word, keep its lit pixels for the big title lettering.
+fn capture(word: str) {
+  clear(0)
+  print(word, 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn go(s: int, fade_in: bool) {
+  state = s
+  state_t = 0
+  if fade_in { fade = 16 }
+  if s == TITLE {
+    clear_parts()
+    music(1)
+  }
+}
+
+fn start_game() {
+  srand(frame())
+  score = 0
+  lives = 3
+  level = 0
+  new_best = false
+  paused = false
+  clear_parts()
+  load_level(0)
+  reset_round()
+  go(PLAY, true)
+  music(0)
+}
+
+fn end_game(won: bool) {
+  music()
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+  let reached = level + 1
+  if reached > best_level {
+    best_level = reached
+    save(SLOT_LEVEL, best_level)
+  }
+  clear_parts()
+  if won {
+    play(P_WIN)
+    go(WIN, true)
+  } else {
+    play(P_OVER)
+    go(OVER, true)
+  }
+}
+
+fn type_of_tile(t: int) -> int {
+  if t == 16 { return T_SLIP }
+  if t == 18 { return T_RAW }
+  if t == 20 { return T_STONE }
+  if t == 24 { return T_COAL }
+  if t == 26 { return T_GLAZE }
+  return 0
+}
+
+// Level n is drawn in the map at ((n % 5) * 24, (n / 5) * 10), two cells a brick.
+fn load_level(n: int) {
+  let mx = (n % 5) * 24
+  let my = (n / 5) * 10
+  remaining = 0
+  for r in 0..ROWS {
+    for c in 0..COLS {
+      let i = r * COLS + c
+      let t = type_of_tile(tile(mx + c * 2, my + r))
+      btype[i] = t
+      bhp[i] = 1
+      if t == T_STONE { bhp[i] = 2 }
+      bflash[i] = 0
+      bshake[i] = 0
+      if t != 0 && t != T_GLAZE { remaining += 1 }
+    }
+  }
+  intro_t = 0
+}
+
+// A fresh ember on the peel.
+fn reset_round() {
+  for k in 0..MAX_EMBERS { embers[k].alive = false }
+  for k in 0..MAX_DROPS { drops[k].alive = false }
+  serving = true
+  serve_t = 0
+  lost_t = 0
+  wide_t = 0
+  let e = &embers[0]
+  e.alive = true
+  e.heat = 1.99
+  e.speed = tier_speed[1]
+  e.vx = 0.0
+  e.vy = 0.0
+  e.x = pad_x + fix(pad_w) / 2
+  e.y = fix(PAD_Y - RAD - 1)
+  trail_reset(e)
+}
+
+fn trail_reset(e: ref Ember) {
+  for k in 0..TRAIL {
+    e.tx[k] = int(e.x)
+    e.ty[k] = int(e.y)
+  }
+  e.tn = 0
+}
+
+// --- update -------------------------------------------------------------------------
+
+fn update() {
+  state_t += 1
+  if fade > 0 { fade -= 1 }
+  if flash > 0 { flash -= 1 }
+  if state == TITLE {
+    update_title()
+  } else if state == PLAY {
+    update_play()
+  } else if state == CLEARED {
+    update_cleared()
+  } else {
+    update_end()
+  }
+}
+
+fn update_title() {
+  if state_t % 3 == 0 {
+    spark_at(fix(8 + rnd(176)), 130.0, (rndf() - 0.5) * 0.4, -0.6 - rndf() * 0.8, 40 + rnd(40))
+  }
+  update_parts()
+  if state_t > 10 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(P_LAUNCH)
+    start_game()
+  }
+}
+
+fn update_play() {
+  if pressed(BTN_START) {
+    paused = !paused
+    play(P_BLIP)
+  }
+  if paused { return }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  intro_t += 1
+  update_paddle()
+  if serving {
+    update_serve()
+  } else if lost_t > 0 {
+    lost_t -= 1
+    if lost_t == 0 {
+      if lives <= 0 {
+        end_game(false)
+        return
+      }
+      reset_round()
+    }
+  } else {
+    update_embers()
+  }
+  update_drops()
+  update_parts()
+  update_pops()
+  update_bricks()
+  update_heat_hud()
+  if state == PLAY && remaining <= 0 { level_cleared() }
+}
+
+fn update_paddle() {
+  if pad_flash > 0 { pad_flash -= 1 }
+  if pad_squash > 0 { pad_squash -= 1 }
+  let push = 0.0
+  if held(BTN_LEFT) { push -= 0.9 }
+  if held(BTN_RIGHT) { push += 0.9 }
+  if push == 0.0 {
+    pad_vx = pad_vx * 0.55
+    if abs(pad_vx) < 0.05 { pad_vx = 0.0 }
+  } else {
+    if sgn(push) != sgn(pad_vx) { pad_vx = pad_vx * 0.3 }
+    pad_vx += push
+  }
+  pad_vx = clamp(pad_vx, -3.4, 3.4)
+  let target = PAD_W
+  if wide_t > 0 {
+    wide_t -= 1
+    target = WIDE_W
+  }
+  if pad_w < target {
+    pad_w += 2
+    pad_x -= 1.0
+  } else if pad_w > target {
+    pad_w -= 2
+    pad_x += 1.0
+  }
+  pad_x += pad_vx
+  let hi = fix(FIELD_R - pad_w)
+  if pad_x < fix(FIELD_L) {
+    pad_x = fix(FIELD_L)
+    pad_vx = 0.0
+  } else if pad_x > hi {
+    pad_x = hi
+    pad_vx = 0.0
+  }
+}
+
+fn update_serve() {
+  serve_t += 1
+  let e = &embers[0]
+  e.x = pad_x + fix(pad_w) / 2
+  e.y = fix(PAD_Y - RAD - 1)
+  trail_reset(e)
+  if pressed(BTN_A) || serve_t > 200 { launch(e) }
+}
+
+fn launch(e: ref Ember) {
+  let a = clamp(pad_vx * 0.03, -0.1, 0.1)
+  if abs(a) < 0.02 {
+    a = 0.04
+    if rnd(2) == 0 { a = -0.04 }
+  }
+  e.speed = tier_speed[int(e.heat)]
+  e.vx = sin(a) * e.speed
+  e.vy = -cos(a) * e.speed
+  serving = false
+  play(P_LAUNCH)
+  for k in 0..6 { spark_at(e.x, e.y + 2, (rndf() - 0.5) * 1.6, -rndf() * 1.2, 10 + rnd(10)) }
+}
+
+fn update_embers() {
+  let alive = 0
+  for k in 0..MAX_EMBERS {
+    let e = &embers[k]
+    if !e.alive { continue }
+    let tier = int(e.heat)
+    e.heat -= COOL + COOL_TIER * tier
+    if e.heat < 0.0 { e.heat = 0.0 }
+    tier = int(e.heat)
+    e.speed = lerp(e.speed, tier_speed[tier] + fix(level) * 0.02, 0.06)
+    steer(e)
+    move_ember(e)
+    if !e.alive { continue }
+    e.tx[e.tn] = clamp(int(e.x), 0, 255)
+    e.ty[e.tn] = clamp(int(e.y), 0, 255)
+    e.tn = (e.tn + 1) % TRAIL
+    if tier >= 3 && rnd(5 - tier + 1) == 0 {
+      spark_at(e.x, e.y, (rndf() - 0.5) * 0.8 - e.vx * 0.2, (rndf() - 0.5) * 0.8 - e.vy * 0.2, 8 + rnd(10))
+    }
+    if e.y > 134.0 {
+      e.alive = false
+      for j in 0..8 { dust_at(e.x, 126.0, (rndf() - 0.5) * 1.5, -rndf() * 1.2, 2 + rnd(2)) }
+    } else {
+      alive += 1
+    }
+  }
+  if alive == 0 {
+    lives -= 1
+    lost_t = 50
+    shake = 10
+    freeze = 6
+    play(P_LOSE)
+    for k in 0..MAX_DROPS { drops[k].alive = false }
+  }
+}
+
+// Keep the ember at its speed and never too flat.
+fn steer(e: ref Ember) {
+  let len = sqrt(e.vx * e.vx + e.vy * e.vy)
+  if len < 0.05 {
+    e.vx = 0.3
+    e.vy = -e.speed
+    len = sqrt(e.vx * e.vx + e.vy * e.vy)
+  }
+  let s = e.speed / len
+  e.vx = e.vx * s
+  e.vy = e.vy * s
+  let minvy = e.speed * 0.3
+  if abs(e.vy) < minvy {
+    let sy = sgn(e.vy)
+    if sy == 0 { sy = -1 }
+    let sx = sgn(e.vx)
+    if sx == 0 { sx = 1 }
+    e.vy = minvy * sy
+    e.vx = sqrt(e.speed * e.speed - minvy * minvy) * sx
+  }
+}
+
+// What is at pixel (x, y): WALL, EMPTY, or the index of a brick.
+fn hit_at(x: int, y: int) -> int {
+  if x < FIELD_L || x >= FIELD_R || y < FIELD_T { return WALL }
+  if y < GY || y >= GY + ROWS * 8 { return EMPTY }
+  let i = ((y - GY) >> 3) * COLS + ((x - GX) >> 4)
+  if btype[i] != 0 { return i }
+  return EMPTY
+}
+
+fn on_peel(x: fix) -> bool {
+  return x >= pad_x - 3.0 && x <= pad_x + fix(pad_w) + 3.0
+}
+
+// Move in steps of under a pixel, one axis at a time, so nothing is tunnelled.
+fn move_ember(e: ref Ember) {
+  let steps = int(e.speed) + 1
+  let dx = e.vx / steps
+  let dy = e.vy / steps
+  for s in 0..steps {
+    let nx = e.x + dx
+    let ex = int(nx) + RAD
+    if dx < 0.0 { ex = int(nx) - RAD }
+    let a = hit_at(ex, int(e.y) - RAD + 1)
+    let b = hit_at(ex, int(e.y) + RAD - 1)
+    if a != EMPTY || b != EMPTY {
+      if strike_pair(e, a, b) {
+        e.vx = -e.vx
+        dx = -dx
+      } else {
+        e.x = nx
+      }
+    } else {
+      e.x = nx
+    }
+    let ny = e.y + dy
+    let ey = int(ny) + RAD
+    if dy < 0.0 { ey = int(ny) - RAD }
+    a = hit_at(int(e.x) - RAD + 1, ey)
+    b = hit_at(int(e.x) + RAD - 1, ey)
+    if a != EMPTY || b != EMPTY {
+      if strike_pair(e, a, b) {
+        e.vy = -e.vy
+        dy = -dy
+      } else {
+        e.y = ny
+      }
+    } else if dy > 0.0 && e.y + RAD <= fix(PAD_Y) && ny + RAD >= fix(PAD_Y) && on_peel(e.x) {
+      peel_hit(e)
+      dx = e.vx / steps
+      dy = e.vy / steps
+    } else {
+      e.y = ny
+    }
+  }
+}
+
+fn peel_hit(e: ref Ember) {
+  e.y = fix(PAD_Y - RAD - 1)
+  let half = fix(pad_w) / 2
+  let off = clamp((e.x - pad_x - half) / (half + 2.0), -1.0, 1.0)
+  let a = clamp(off * 0.16 + pad_vx * 0.006, -0.19, 0.19)
+  let t = min(int(e.heat) + 1, 4)
+  e.heat = fix(t) + 0.99
+  e.speed += 0.25
+  e.vx = sin(a) * e.speed
+  e.vy = -cos(a) * e.speed
+  play(P_PEEL + t - 1)
+  pad_flash = 5
+  pad_squash = 4
+  for k in 0..3 + t * 2 {
+    spark_at(e.x, e.y + 2, (rndf() - 0.5) * 2.0, -rndf() * 1.5, 8 + rnd(8))
+  }
+  if t >= 4 { shake = 3 }
+}
+
+// Returns true if the ember bounces.
+fn strike_pair(e: ref Ember, a: int, b: int) -> bool {
+  let bounce = false
+  if a == WALL || b == WALL {
+    bounce = true
+    e.vx += (rndf() - 0.5) * 0.05
+    play(P_WALL)
+  }
+  if a >= 0 {
+    if strike(e, a) { bounce = true }
+  }
+  if b >= 0 && b != a {
+    if strike(e, b) { bounce = true }
+  }
+  return bounce
+}
+
+fn strike(e: ref Ember, i: int) -> bool {
+  let t = btype[i]
+  let tier = int(e.heat)
+  let bx = GX + (i % COLS) * 16 + 8
+  let by = GY + (i / COLS) * 8 + 4
+  if t == T_GLAZE {
+    if tier >= 4 {
+      break_brick(i, tier)
+      e.heat -= 1.2
+      flash = 4
+      freeze = 4
+      shake = 8
+      play(P_SHATTER)
+      return true
+    }
+    bflash[i] = 3
+    e.vx += (rndf() - 0.5) * 0.05
+    play(P_PING)
+    for k in 0..3 { spark_at(fix(bx), fix(by), (rndf() - 0.5) * 1.5, (rndf() - 0.5) * 1.5, 6 + rnd(6)) }
+    return true
+  }
+  if t == T_COAL {
+    break_brick(i, tier)
+    e.heat = min(e.heat + 1.0, 4.99)
+    play(P_COAL)
+    for k in 0..14 { spark_at(fix(bx), fix(by), (rndf() - 0.5) * 3.0, (rndf() - 0.7) * 2.5, 14 + rnd(14)) }
+    return tier < 4
+  }
+  if tier < need[t] {
+    bshake[i] = 8
+    play(P_THUD)
+    for k in 0..4 { dust_at(e.x, e.y, (rndf() - 0.5) * 1.0, (rndf() - 0.5) * 1.0, 3) }
+    return true
+  }
+  if t == T_STONE && bhp[i] > 1 {
+    bhp[i] = 1
+    bflash[i] = 3
+    shake = 4
+    freeze = 2
+    e.heat -= QUENCH
+    play(P_CRACK)
+    shards(bx, by, t, 5)
+    return true
+  }
+  break_brick(i, tier)
+  e.heat -= QUENCH * (need[t] + 1)
+  if e.heat < 0.0 { e.heat = 0.0 }
+  return tier < 4
+}
+
+fn break_brick(i: int, tier: int) {
+  let t = btype[i]
+  let bx = GX + (i % COLS) * 16
+  let by = GY + (i / COLS) * 8
+  btype[i] = 0
+  if t != T_GLAZE { remaining -= 1 }
+  let v = points[t] * max(1, tier)
+  score += v
+  add_pop(bx + 8, by, v)
+  shards(bx + 8, by + 4, t, 10)
+  if t != T_COAL && t != T_GLAZE { play(P_BREAK) }
+  if tier >= 4 && flash < 2 { flash = 2 }
+  if rnd(100) < 13 { spawn_drop(bx + 4, by) }
+}
+
+fn spawn_drop(x: int, y: int) {
+  for k in 0..MAX_DROPS {
+    let d = &drops[k]
+    if !d.alive {
+      let r = rnd(100)
+      d.kind = D_HEAT
+      if r >= 35 { d.kind = D_WIDE }
+      if r >= 65 { d.kind = D_SPLIT }
+      if r >= 90 && lives < 6 { d.kind = D_LIFE }
+      d.x = fix(x)
+      d.y = fix(y)
+      d.alive = true
+      return
+    }
+  }
+}
+
+fn update_drops() {
+  for k in 0..MAX_DROPS {
+    let d = &drops[k]
+    if !d.alive { continue }
+    d.y += 0.7
+    if d.y + 7.0 >= fix(PAD_Y) && d.y <= fix(PAD_Y + 5) && d.x + 7.0 >= pad_x && d.x <= pad_x + fix(pad_w) {
+      d.alive = false
+      collect(d.kind)
+    } else if d.y > 130.0 {
+      d.alive = false
+    }
+  }
+}
+
+fn collect(kind: int) {
+  play(P_PICKUP)
+  pad_flash = 10
+  let cx = pad_x + fix(pad_w) / 2
+  for k in 0..10 { dust_at(cx, fix(PAD_Y), (rndf() - 0.5) * 3.0, -rndf() * 1.5, 12) }
+  add_label(int(cx), PAD_Y - 14, drop_names[kind])
+  if kind == D_HEAT {
+    for k in 0..MAX_EMBERS {
+      let e = &embers[k]
+      if e.alive {
+        e.heat = 4.99
+        for j in 0..10 { spark_at(e.x, e.y, (rndf() - 0.5) * 3.0, (rndf() - 0.5) * 3.0, 12 + rnd(10)) }
+      }
+    }
+    flash = 3
+  } else if kind == D_WIDE {
+    wide_t = 900
+  } else if kind == D_SPLIT {
+    split()
+  } else {
+    lives = min(lives + 1, 6)
+  }
+}
+
+// Two more embers fan out from the first one in flight.
+fn split() {
+  if serving { return }
+  let src: ref Ember = nil
+  for k in 0..MAX_EMBERS {
+    if embers[k].alive {
+      src = &embers[k]
+      break
+    }
+  }
+  if src == nil { return }
+  let made = 0
+  for k in 0..MAX_EMBERS {
+    let e = &embers[k]
+    if !e.alive && made < 2 {
+      let a = 0.09
+      if made == 1 { a = -0.09 }
+      let c = cos(a)
+      let s = sin(a)
+      e.alive = true
+      e.x = src.x
+      e.y = src.y
+      e.vx = src.vx * c - src.vy * s
+      e.vy = src.vx * s + src.vy * c
+      e.heat = src.heat
+      e.speed = src.speed
+      trail_reset(e)
+      made += 1
+    }
+  }
+}
+
+fn update_bricks() {
+  for i in 0..NB {
+    if bflash[i] > 0 { bflash[i] -= 1 }
+    if bshake[i] > 0 { bshake[i] -= 1 }
+  }
+}
+
+fn update_heat_hud() {
+  let h = 0.0
+  for k in 0..MAX_EMBERS {
+    if embers[k].alive && embers[k].heat > h { h = embers[k].heat }
+  }
+  hud_heat = h
+  hud_tier = int(h)
+  glow = lerp(glow, fix(hud_tier), 0.04)
+}
+
+fn level_cleared() {
+  let bonus = 100 * (level + 1)
+  score += bonus
+  play(P_CLEAR)
+  flash = 6
+  freeze = 8
+  shake = 6
+  for k in 0..MAX_EMBERS {
+    let e = &embers[k]
+    if e.alive {
+      for j in 0..16 { spark_at(e.x, e.y, (rndf() - 0.5) * 4.0, (rndf() - 0.5) * 4.0, 16 + rnd(20)) }
+      e.alive = false
+    }
+  }
+  for k in 0..MAX_DROPS { drops[k].alive = false }
+  go(CLEARED, false)
+}
+
+fn update_cleared() {
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  update_paddle()
+  update_parts()
+  update_pops()
+  if state_t % 6 == 0 && state_t < 90 {
+    let x = fix(GX + rnd(176))
+    let y = fix(GY + rnd(64))
+    for j in 0..6 { spark_at(x, y, (rndf() - 0.5) * 2.0, (rndf() - 0.5) * 2.0, 10 + rnd(12)) }
+  }
+  if state_t > 150 || (state_t > 40 && pressed(BTN_A)) {
+    level += 1
+    if level >= NUM_LEVELS {
+      level = NUM_LEVELS - 1
+      score += lives * 500
+      end_game(true)
+      return
+    }
+    load_level(level)
+    reset_round()
+    go(PLAY, false)
+  }
+}
+
+fn update_end() {
+  update_parts()
+  if state == WIN && state_t % 20 == 0 {
+    let x = fix(20 + rnd(152))
+    let y = fix(16 + rnd(50))
+    for j in 0..20 { spark_at(x, y, (rndf() - 0.5) * 3.0, (rndf() - 0.5) * 3.0, 20 + rnd(20)) }
+    play(P_BREAK)
+  }
+  if state == OVER && state_t % 4 == 0 {
+    dust_at(fix(8 + rnd(176)), -2.0, (rndf() - 0.5) * 0.3, 0.3 + rndf() * 0.3, 2 + rnd(2))
+  }
+  if state_t > 45 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(P_BLIP)
+    go(TITLE, true)
+  }
+  if state_t > 900 { go(TITLE, true) }
+}
+
+// --- particles and score pops -----------------------------------------------------
+
+fn new_part() -> ref Part {
+  let p = &parts[part_next]
+  part_next = (part_next + 1) % MAX_PARTS
+  return p
+}
+
+fn spark_at(x: fix, y: fix, vx: fix, vy: fix, life: int) {
+  let p = new_part()
+  p.x = x
+  p.y = y
+  p.vx = vx
+  p.vy = vy
+  p.life = life
+  p.kind = K_SPARK
+  p.col = 6
+}
+
+fn dust_at(x: fix, y: fix, vx: fix, vy: fix, col: int) {
+  let p = new_part()
+  p.x = x
+  p.y = y
+  p.vx = vx
+  p.vy = vy
+  p.life = 14 + rnd(14)
+  p.kind = K_DUST
+  p.col = col
+}
+
+fn shards(x: int, y: int, t: int, n: int) {
+  for k in 0..n {
+    let p = new_part()
+    p.x = fix(x - 6 + rnd(12))
+    p.y = fix(y - 2 + rnd(4))
+    p.vx = (rndf() - 0.5) * 2.4
+    p.vy = -0.4 - rndf() * 1.6
+    p.life = 18 + rnd(16)
+    p.kind = K_SHARD
+    p.col = shard_a[t]
+    if k % 3 == 0 { p.col = shard_b[t] }
+  }
+}
+
+fn clear_parts() {
+  for i in 0..MAX_PARTS { parts[i].life = 0 }
+  for i in 0..MAX_POPS { pops[i].life = 0 }
+}
+
+fn update_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life <= 0 { continue }
+    p.life -= 1
+    p.x += p.vx
+    p.y += p.vy
+    if p.kind == K_SHARD {
+      p.vy += 0.14
+    } else if p.kind == K_SPARK {
+      p.vx = p.vx * 0.94
+      p.vy = p.vy * 0.94 - 0.02
+    } else {
+      p.vx = p.vx * 0.92
+      p.vy = p.vy * 0.92
+    }
+  }
+}
+
+fn add_pop(x: int, y: int, v: int) {
+  let p = &pops[pop_next]
+  pop_next = (pop_next + 1) % MAX_POPS
+  p.x = x
+  p.y = fix(y)
+  p.v = v
+  p.life = 30
+  p.label = nil
+}
+
+fn add_label(x: int, y: int, label: str) {
+  add_pop(x, y, 0)
+  let p = &pops[(pop_next + MAX_POPS - 1) % MAX_POPS]
+  p.label = label
+  p.life = 45
+}
+
+fn update_pops() {
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.y -= 0.4
+    }
+  }
+}
+
+// --- drawing ----------------------------------------------------------------------
+
+fn draw() {
+  if state == TITLE {
+    draw_title()
+  } else if state == OVER || state == WIN {
+    draw_end()
+  } else {
+    draw_field()
+  }
+  apply_palette()
+}
+
+fn draw_field() {
+  clear(0)
+  let sx = 0
+  let sy = 0
+  if shake > 0 {
+    if !paused { shake -= 1 }
+    let a = shake / 4 + 1
+    sx = rnd(a * 2 + 1) - a
+    sy = rnd(a * 2 + 1) - a
+  }
+  camera(sx, sy)
+  tiles(0, 48, 0, 0, 24, 16)
+  for k in 0..MAX_EMBERS {
+    let e = &embers[k]
+    if e.alive {
+      let t = int(e.heat)
+      if t >= 1 { draw_glow(int(e.x), int(e.y), 3 + t, glow_col[t]) }
+    }
+  }
+  clip(FIELD_L, FIELD_T, FIELD_R - FIELD_L, 128 - FIELD_T)
+  draw_bricks()
+  for k in 0..MAX_DROPS {
+    let d = &drops[k]
+    if d.alive { sprite(1 + d.kind, d.x, d.y) }
+  }
+  clip()
+  draw_paddle()
+  draw_embers()
+  draw_parts()
+  draw_pops()
+  camera()
+  draw_hud()
+  if state == PLAY && serving && intro_t < 240 { draw_banner() }
+  if state == CLEARED && state_t > 8 { draw_cleared() }
+  if paused {
+    fill(62, 54, 68, 20, 0)
+    rect(62, 54, 68, 20, 2)
+    centre("PAUSED", 60, 5)
+  }
+}
+
+// A dithered halo: every other pixel of a disc.
+fn draw_glow(cx: int, cy: int, r: int, c: int) {
+  let rr = r * r
+  for dy in -r..r + 1 {
+    let start = -r + ((cx + cy + dy + r) & 1)
+    for dx in start..r + 1 step 2 {
+      if dx * dx + dy * dy <= rr { plot(cx + dx, cy + dy, c) }
+    }
+  }
+}
+
+fn draw_bricks() {
+  for i in 0..NB {
+    if btype[i] != 0 { draw_brick(i) }
+  }
+}
+
+fn draw_brick(i: int) {
+  let t = btype[i]
+  let r = i / COLS
+  let c = i % COLS
+  let x = GX + c * 16
+  let y = GY + r * 8
+  if state == PLAY && intro_t < INTRO {
+    let d = intro_t - r * 3 - c
+    if d < 0 { return }
+    if d < 14 { y -= (14 - d) * (14 - d) / 3 }
+  }
+  if bshake[i] > 0 { x += (bshake[i] & 2) - 1 }
+  let spr = brick_spr[t]
+  if t == T_STONE && bhp[i] < 2 { spr = 22 }
+  if bflash[i] > 0 {
+    for k in 1..16 { remap(k, 5) }
+  } else if t == T_GLAZE {
+    if hud_tier >= 4 && (state_t / 4 + c + r) % 3 == 0 {
+      remap(14, 15)
+      remap(13, 14)
+    }
+  } else if t == T_COAL {
+    let ph = (state_t / 6 + i * 7) % 3
+    if ph == 0 {
+      remap(8, 7)
+      remap(7, 6)
+    } else if ph == 1 {
+      remap(7, 8)
+    }
+  } else if hud_tier < need[t] {
+    // too cool to break: every clay drawn in the same cold dusk
+    if t == T_SLIP {
+      remap(4, 3)
+      remap(11, 2)
+      remap(10, 1)
+    } else if t == T_RAW {
+      remap(11, 3)
+      remap(10, 2)
+    } else {
+      remap(5, 3)
+      remap(4, 2)
+      remap(3, 1)
+    }
+  }
+  sprite(spr, x, y, 0, 2, 1)
+  remap()
+}
+
+fn draw_paddle() {
+  let x = int(pad_x)
+  let y = PAD_Y
+  if pad_squash > 0 { y += 1 }
+  if pad_flash > 0 {
+    remap(7, 5)
+    remap(6, 5)
+  }
+  sprite(32, x, y)
+  let m = x + 8
+  while m < x + pad_w - 16 {
+    sprite(33, m, y)
+    m += 8
+  }
+  sprite(33, x + pad_w - 16, y)
+  sprite(34, x + pad_w - 8, y)
+  remap()
+}
+
+fn draw_embers() {
+  for k in 0..MAX_EMBERS {
+    let e = &embers[k]
+    if !e.alive { continue }
+    let t = int(e.heat)
+    if !serving {
+      for j in 0..TRAIL - 1 {
+        let idx = (e.tn + j) % TRAIL
+        let c = 2
+        if t >= 1 {
+          c = 9
+          if j >= 3 { c = core_col[t - 1] }
+        }
+        if j >= 3 { disc(e.tx[idx], e.ty[idx], 1, c) } else { plot(e.tx[idx], e.ty[idx], c) }
+      }
+    }
+    disc(e.x, e.y, RAD, core_col[t])
+    plot(e.x, e.y, hot_col[t])
+    if t >= 4 && state_t % 4 < 2 { ring(e.x, e.y, RAD + 1, 6) }
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life <= 0 { continue }
+    if p.kind == K_SHARD {
+      if p.life > 8 { fill(p.x, p.y, 2, 2, p.col) } else { plot(p.x, p.y, p.col) }
+    } else if p.kind == K_SPARK {
+      plot(p.x, p.y, spark_ramp[min(p.life / 5, 3)])
+    } else {
+      plot(p.x, p.y, p.col)
+    }
+  }
+}
+
+fn draw_pops() {
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life > 0 {
+      if p.label != nil {
+        let lx = clamp(p.x - len(p.label) * 3, FIELD_L + 1, FIELD_R - 1 - len(p.label) * 6)
+        print(p.label, lx + 1, p.y + 1, 1)
+        print(p.label, lx, p.y, 12)
+      } else {
+        let c = 6
+        if p.life < 10 { c = 7 }
+        print(p.v, p.x - digits(p.v) * 3, p.y, c)
+      }
+    }
+  }
+}
+
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, 8, 0)
+  print_padded(score, 6, 2, 0, 5)
+  // the heat meter: four bars, the top one drains as the ember cools
+  disc(66, 3, 2, core_col[hud_tier])
+  for s in 0..4 {
+    let x = 72 + s * 10
+    fill(x, 2, 8, 4, 1)
+    if hud_tier > s {
+      let w = 8
+      if s == hud_tier - 1 { w = 2 + int((hud_heat - fix(hud_tier)) * 6.0) }
+      fill(x, 2, w, 4, seg_col[s])
+    }
+  }
+  sprite(6, 118, 0)
+  print(level + 1, 127, 0, 4)
+  for i in 0..lives { sprite(5, 182 - i * 7, 0) }
+}
+
+fn draw_banner() {
+  fill(36, 88, 120, 22, 0)
+  rect(36, 88, 120, 22, 2)
+  let w = 7 + digits(level + 1)
+  let x = print("FIRING ", (SCREEN_W - w * 6) / 2, 91, 4)
+  print(level + 1, x, 91, 4)
+  centre(level_names[level], 100, 6)
+}
+
+fn draw_cleared() {
+  fill(36, 50, 120, 26, 0)
+  rect(36, 50, 120, 26, 7)
+  centre("FIRED!", 54, 6)
+  let bonus = 100 * (level + 1)
+  let w = 7 + digits(bonus)
+  let x = print("BONUS ", (SCREEN_W - w * 6) / 2, 64, 4)
+  print(bonus, x, 64, 5)
+}
+
+fn draw_title() {
+  clear(0)
+  draw_parts()
+  // a row of clay along the floor, lit by the title's glow
+  for c in 0..12 { sprite(16 + (c % 3) * 2, c * 16, 120, 0, 2, 1) }
+  let bx = (state_t * 3 / 2) % 232 - 20
+  let hop = abs(sin(fix(state_t) / 64)) * 26
+  let by = 116 - int(hop)
+  draw_glow(bx, by, 5, 9)
+  disc(bx, by, RAD, 6)
+  plot(bx, by, 5)
+  draw_word(0, kiln_n, 50, 10, 4, true)
+  draw_word(kiln_n, word_at[0], 34, 46, 3, false)
+  centre("HEAT THE EMBER, BREAK THE CLAY", 80, 4)
+  let x = print("BEST ", 36, 92, 3)
+  x = print_padded(best, 6, x, 92, 5)
+  x = print("  FIRING ", x, 92, 3)
+  print(max(best_level, 1), x, 92, 5)
+  if state_t % 60 < 40 { centre("PRESS A", 106, 6) }
+}
+
+var fire_ramp: int[8] = [5, 6, 6, 7, 7, 8, 8, 9]
+var clay_ramp: int[8] = [4, 4, 11, 11, 11, 10, 10, 10]
+
+var ash_ramp: int[8] = [8, 9, 9, 2, 2, 2, 1, 1]
+
+fn draw_word(from: int, to: int, x0: int, y0: int, size: int, fire: bool) {
+  for i in from..to {
+    fill(x0 + lit_x[i] * size + 1, y0 + lit_y[i] * size + size / 2 + 1, size, size, 1)
+  }
+  for i in from..to {
+    let y = lit_y[i]
+    let c = clay_ramp[y]
+    if fire {
+      let f = y - ((state_t / 4 + lit_x[i] * 5 + y * 3) % 9) / 8
+      c = fire_ramp[clamp(f, 0, 7)]
+    }
+    fill(x0 + lit_x[i] * size, y0 + y * size, size, size, c)
+  }
+}
+
+fn draw_end() {
+  clear(0)
+  draw_parts()
+  if state == WIN {
+    draw_word(word_at[2], word_at[3], 48, 10, 2, true)
+    draw_word(word_at[3], word_at[4], 48, 30, 2, true)
+    centre("ALL TWELVE FIRINGS DONE", 54, 7)
+  } else {
+    draw_ash(word_at[0], word_at[1], 48, 10)
+    draw_ash(word_at[1], word_at[2], 48, 30)
+    let w = 15 + digits(level + 1)
+    let x = print("REACHED FIRING ", (SCREEN_W - w * 6) / 2, 54, 3)
+    print(level + 1, x, 54, 4)
+  }
+  centre("SCORE", 70, 3)
+  print_padded(score, 6, 78, 79, 5)
+  if new_best {
+    if state_t % 30 < 20 { centre("NEW BEST!", 92, 6) }
+  } else {
+    let x = print("BEST ", 63, 92, 3)
+    print_padded(best, 6, x, 92, 4)
+  }
+  if state_t > 45 && state_t % 60 < 40 { centre("PRESS A", 110, 6) }
+}
+
+// Big lettering that cools from the top: the last embers glow, then ash.
+fn draw_ash(from: int, to: int, x0: int, y0: int) {
+  let cool = min(state_t / 6, 4)
+  for i in from..to {
+    fill(x0 + lit_x[i] * 2 + 1, y0 + lit_y[i] * 2 + 1, 2, 2, 1)
+  }
+  for i in from..to {
+    let y = lit_y[i]
+    fill(x0 + lit_x[i] * 2, y0 + y * 2, 2, 2, ash_ramp[clamp(y + cool - 2, 0, 7)])
+  }
+}
+
+fn apply_palette() {
+  let warm = glow / 4
+  if state != PLAY && state != CLEARED { warm = 0.0 }
+  let fl = fix(flash) / 8
+  let f = 1.0 - fix(fade) / 16
+  for i in 0..16 {
+    let r = fix(base[i * 3])
+    let g = fix(base[i * 3 + 1])
+    let b = fix(base[i * 3 + 2])
+    if i == 0 {
+      r = lerp(r, 44.0, warm)
+      g = lerp(g, 13.0, warm)
+      b = lerp(b, 22.0, warm)
+    } else if i == 2 {
+      r = lerp(r, 120.0, warm)
+      g = lerp(g, 60.0, warm)
+      b = lerp(b, 72.0, warm)
+    }
+    if flash > 0 {
+      r = lerp(r, 255.0, fl)
+      g = lerp(g, 255.0, fl)
+      b = lerp(b, 255.0, fl)
+    }
+    palette(i, int(r * f), int(g * f), int(b * f))
+  }
+}
+
+// --- text helpers -------------------------------------------------------------------
+
+fn centre(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - len(s) * 6) / 2, y, c)
+}
+
+fn centre_shadow(s: str, y: int, c: int) {
+  let x = (SCREEN_W - len(s) * 6) / 2
+  print(s, x + 1, y + 1, 1)
+  print(s, x, y, c)
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_padded(n: int, width: int, x: int, y: int, c: int) -> int {
+  for k in 0..width - digits(n) { x = print("0", x, y, 1) }
+  return print(n, x, y, c)
+}
+== sprites ==
+; Palette plan: kiln walls dusk 2 / lavender 3 / plum 1; clay 11 / bark 10 / mist 4;
+; fire 9-8-7-6-5; glaze sky 14 / ice 15 / teal 13; pick-ups moss 12 only.
+; 1-4: pick-up capsules (moss, used for nothing else): heat, wide peel, split, life
+# 1
+.111111.
+1cc66cc1
+1c6776c1
+16777761
+16755761
+1c6776c1
+.111111.
+........
+# 2
+.111111.
+1cccccc1
+1c5cc5c1
+15555551
+1c5cc5c1
+1cccccc1
+.111111.
+........
+# 3
+.111111.
+1cc66cc1
+1cc66cc1
+1cccccc1
+166cc661
+166cc661
+.111111.
+........
+# 4
+.111111.
+1cccccc1
+1c8cc8c1
+18888881
+1c8888c1
+1cc88cc1
+.111111.
+........
+; 5: a life (HUD)
+# 5
+...6....
+..676...
+.67776..
+.67576..
+..777...
+........
+........
+........
+; 6: kiln (HUD level)
+# 6
+..2222..
+.233332.
+23111132
+23188132
+23177132
+22222222
+........
+........
+; 8-13: the kiln: left wall, right wall, top wall, corners, back wall
+# 8
+22222313
+22222313
+22222313
+11111313
+22313313
+22313313
+22313313
+11111313
+# 9
+31322222
+31322222
+31322222
+31311111
+31313322
+31313322
+31313322
+31311111
+# 10
+22222221
+22222221
+11111111
+22213222
+22213222
+11111111
+33333333
+22222222
+# 11
+22222221
+22222221
+11111111
+22213222
+22213222
+11111111
+22222223
+22222223
+# 12
+22222221
+22222221
+11111111
+22213222
+22213222
+11111111
+32222222
+32222222
+# 13
+1.......
+1.......
+1.......
+1.......
+1.......
+1.......
+1.......
+11111111
+# 14
+........
+........
+........
+........
+........
+........
+........
+11111111
+; 16-27: bricks, 16 x 8 each. Pips show the heat a brick needs.
+; 16 slip: dry clay, breaks warm (one pip)
+# 16 2x1
+.11111111111111.
+1b44444444444ba1
+1bbbbbbbbbbbbba1
+1bbbbbb1bbbbbba1
+1bbbbbbbbbbbbba1
+1baaaaaaaaaaaaa1
+.11111111111111.
+................
+; 18 raw clay: wet and dark, breaks hot (two pips)
+# 18 2x1
+.11111111111111.
+1bbbbbbbbbbbbbb1
+1baaaaaaaaaaaaa1
+1baaaa1a1aaaaaa1
+1baaaaaaaaaaaaa1
+1aaaaaaaaaaaaaa1
+.11111111111111.
+................
+; 20 stoneware: breaks white-hot (three pips), takes two hits; 22 is it cracked
+# 20 2x1
+.11111111111111.
+1555555555555541
+1544444444444431
+1544414141444431
+1544444444444431
+1433333333333331
+.11111111111111.
+................
+# 22 2x1
+.11111111111111.
+1555555515555541
+1544444414444431
+1544414141444431
+1544444441144431
+1433333333313331
+.11111111111111.
+................
+; 24 coal: breaks at any heat and heats the ember
+# 24 2x1
+.22222222222222.
+2111811111191112
+2119111117111112
+2111111811111912
+2171111111181112
+2111191111111112
+.11111111111111.
+................
+; 26 glaze: reflects; shatters only when blazing
+# 26 2x1
+.11111111111111.
+1f5fffffffffffe1
+1fe5eeeeeeeeeed1
+1feeeeeeeeeeeed1
+1feeeeeeeeee5ed1
+1eddddddddddddd1
+.11111111111111.
+................
+; 32-34: the peel (left end, middle, right end); its top is a hot plate
+# 32 3x1
+.1111111111111111111111.
+167777777777777777777761
+156666666666666666666651
+144444444444444444444441
+131333333333333333333131
+.1222222222222222222221.
+..11111111111111111111..
+........................
+== map ==
+; Levels: 11 bricks x 8 rows, each brick two cells (left and right half sprites).
+; Level L (0-based) sits at map cell ((L % 5) * 24, (L / 5) * 10).
+; s slip  r raw clay  t stoneware  c coal  g glaze
+; 1 FIRST FIRING
+;   ...........
+;   .rrrrrrrrr.
+;   ...........
+;   .sssssssss.
+;   .sssssssss.
+;   ..sssssss..
+;   ...........
+;   ...........
+@ 0 0
+............................................
+....121312131213121312131213121312131213....
+............................................
+....101110111011101110111011101110111011....
+....101110111011101110111011101110111011....
+........1011101110111011101110111011........
+............................................
+............................................
+; 2 COAL SEAM
+;   ...........
+;   rrr.rrr.rrr
+;   rcr.rcr.rcr
+;   rrr.rrr.rrr
+;   ...........
+;   sssssssssss
+;   .s.s.s.s.s.
+;   ...........
+@ 24 0
+............................................
+121312131213....121312131213....121312131213
+121318191213....121318191213....121318191213
+121312131213....121312131213....121312131213
+............................................
+10111011101110111011101110111011101110111011
+....1011....1011....1011....1011....1011....
+............................................
+; 3 STONEWARE
+;   ...........
+;   ..ttttttt..
+;   .trrrrrrrt.
+;   .trrcccrrt.
+;   .trrrrrrrt.
+;   ..sssssss..
+;   ...........
+;   ...........
+@ 48 0
+............................................
+........1415141514151415141514151415........
+....141512131213121312131213121312131415....
+....141512131213181918191819121312131415....
+....141512131213121312131213121312131415....
+........1011101110111011101110111011........
+............................................
+............................................
+; 4 GLAZE
+;   ...........
+;   .ttttttttt.
+;   .rrrrrrrrr.
+;   .sssssssss.
+;   ...........
+;   gg..ggg..gg
+;   ...........
+;   ...........
+@ 72 0
+............................................
+....141514151415141514151415141514151415....
+....121312131213121312131213121312131213....
+....101110111011101110111011101110111011....
+............................................
+1a1b1a1b........1a1b1a1b1a1b........1a1b1a1b
+............................................
+............................................
+; 5 CHIMNEYS
+;   g.........g
+;   g.ttt.ttt.g
+;   g.rcr.rcr.g
+;   g.rrr.rrr.g
+;   g.sss.sss.g
+;   g.sss.sss.g
+;   ...........
+;   ...........
+@ 96 0
+1a1b....................................1a1b
+1a1b....141514151415....141514151415....1a1b
+1a1b....121318191213....121318191213....1a1b
+1a1b....121312131213....121312131213....1a1b
+1a1b....101110111011....101110111011....1a1b
+1a1b....101110111011....101110111011....1a1b
+............................................
+............................................
+; 6 CHECKERS
+;   ...........
+;   t.t.t.t.t.t
+;   .r.r.r.r.r.
+;   s.s.c.c.s.s
+;   .s.s.s.s.s.
+;   s.s.s.s.s.s
+;   ...........
+;   ...........
+@ 0 10
+............................................
+1415....1415....1415....1415....1415....1415
+....1213....1213....1213....1213....1213....
+1011....1011....1819....1819....1011....1011
+....1011....1011....1011....1011....1011....
+1011....1011....1011....1011....1011....1011
+............................................
+............................................
+; 7 KILN DOOR
+;   ...ttttt...
+;   ..trrrrrt..
+;   .trrcccrrt.
+;   .trr...rrt.
+;   .trr...rrt.
+;   .gss...ssg.
+;   ...........
+;   ...........
+@ 24 10
+............14151415141514151415............
+........1415121312131213121312131415........
+....141512131213181918191819121312131415....
+....141512131213............121312131415....
+....141512131213............121312131415....
+....1a1b10111011............101110111a1b....
+............................................
+............................................
+; 8 TWIN FLUES
+;   ..g.....g..
+;   .rrr...rrr.
+;   .rcr...rcr.
+;   .ttt...ttt.
+;   .sss.g.sss.
+;   .sss...sss.
+;   ...........
+;   ...........
+@ 48 10
+........1a1b....................1a1b........
+....121312131213............121312131213....
+....121318191213............121318191213....
+....141514151415............141514151415....
+....101110111011....1a1b....101110111011....
+....101110111011............101110111011....
+............................................
+............................................
+; 9 SHELVES
+;   ttttttttttt
+;   rrrrrrrrrrr
+;   ccc.....ccc
+;   gggg...gggg
+;   sssssssssss
+;   s.s.s.s.s.s
+;   ...........
+;   ...........
+@ 72 10
+14151415141514151415141514151415141514151415
+12131213121312131213121312131213121312131213
+181918191819....................181918191819
+1a1b1a1b1a1b1a1b............1a1b1a1b1a1b1a1b
+10111011101110111011101110111011101110111011
+1011....1011....1011....1011....1011....1011
+............................................
+............................................
+; 10 FURNACE HEART
+;   .ttttttttt.
+;   .trrrrrrrt.
+;   .tr.ccc.rt.
+;   .tr.....rt.
+;   .trrr.rrrt.
+;   .ss.....ss.
+;   ...........
+;   ...........
+@ 96 10
+....141514151415141514151415141514151415....
+....141512131213121312131213121312131415....
+....14151213....181918191819....12131415....
+....14151213....................12131415....
+....1415121312131213....1213121312131415....
+....10111011....................10111011....
+............................................
+............................................
+; 11 GLAZED WARE
+;   g.g.g.g.g.g
+;   .t.t.t.t.t.
+;   r.r.c.c.r.r
+;   .r.r.r.r.r.
+;   s.s.s.s.s.s
+;   .g.......g.
+;   ...........
+;   ...........
+@ 0 20
+1a1b....1a1b....1a1b....1a1b....1a1b....1a1b
+....1415....1415....1415....1415....1415....
+1213....1213....1819....1819....1213....1213
+....1213....1213....1213....1213....1213....
+1011....1011....1011....1011....1011....1011
+....1a1b............................1a1b....
+............................................
+............................................
+; 12 THE GREAT KILN
+;   ttttttttttt
+;   trrrrrrrrrt
+;   trcccccccrt
+;   trrrrrrrrrt
+;   gsssssssssg
+;   .sssssssss.
+;   ...g...g...
+;   ...........
+@ 24 20
+14151415141514151415141514151415141514151415
+14151213121312131213121312131213121312131415
+14151213181918191819181918191819181912131415
+14151213121312131213121312131213121312131415
+1a1b1011101110111011101110111011101110111a1b
+....101110111011101110111011101110111011....
+............1a1b............1a1b............
+............................................
+; The kiln: walls and the back wall, drawn with one tiles() call
+@ 0 48
+................................................
+0b0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0c
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+080e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d09
+080d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e0d0e09
+== instruments ==
+; 0 lead, 1 bass, 2 kick, 3 snare, 4 hat: the song
+0: wave=1 attack=1 decay=8 sustain=8 release=6 vibrato=3 vibspeed=5
+1: wave=3 attack=0 decay=10 sustain=6 release=4
+2: wave=5 attack=0 decay=5 sustain=0 release=1 sweep=-48
+3: wave=5 attack=0 decay=8 sustain=0 release=2
+4: wave=5 attack=0 decay=2 sustain=0 release=1
+; 5 peel tink, 6 brick crunch, 7 thud, 8 glaze ping, 9 shatter, 10 coal whoosh
+5: wave=2 attack=0 decay=7 sustain=0 release=2
+6: wave=5 attack=0 decay=7 sustain=0 release=2 sweep=-20
+7: wave=3 attack=0 decay=7 sustain=0 release=2 sweep=-40
+8: wave=0 attack=0 decay=14 sustain=0 release=4 vibrato=2 vibspeed=12
+9: wave=5 attack=0 decay=26 sustain=0 release=8 sweep=12
+10: wave=5 attack=3 decay=18 sustain=0 release=6 sweep=30
+; 11 pick-up, 12 falling (lose / game over), 13 fanfare, 14 menu blip
+11: wave=3 attack=0 decay=4 sustain=8 release=4 vibrato=6 vibspeed=8
+12: wave=4 attack=0 decay=22 sustain=0 release=6 sweep=-14
+13: wave=2 attack=1 decay=8 sustain=7 release=6 vibrato=2 vibspeed=6
+14: wave=1 attack=0 decay=3 sustain=0 release=1
+== patterns ==
+; THE SONG "Banked Fire": D minor, 16 rows at speed 8 per order row (128 ticks).
+; Chords, two per order row:  0 Dm Bb   1 F C   2 Dm Bb   3 Gm A (A leads home to Dm)
+; 0: melody over Dm, Bb
+# 0 speed=8
+A-4 0 c
+...
+D-5 0 c
+F-5 0 b
+E-5 0 c
+...
+D-5 0 b
+A-4 0 b
+A#4 0 c
+...
+D-5 0 c
+F-5 0 b
+D-5 0 c
+...
+C-5 0 b
+off
+; 1: melody over F, C
+# 1 speed=8
+C-5 0 c
+...
+F-5 0 c
+A-5 0 b
+G-5 0 c
+...
+F-5 0 b
+E-5 0 b
+E-5 0 c
+...
+G-5 0 c
+E-5 0 b
+C-5 0 c
+...
+D-5 0 b
+E-5 0 b
+; 2: melody over Dm, Bb (answer)
+# 2 speed=8
+F-5 0 c
+...
+A-5 0 c
+F-5 0 b
+D-5 0 c
+...
+E-5 0 b
+F-5 0 b
+F-5 0 c
+...
+D-5 0 c
+A#4 0 b
+D-5 0 c
+...
+...
+off
+; 3: melody over Gm, A
+# 3 speed=8
+G-4 0 c
+...
+A#4 0 c
+D-5 0 b
+G-5 0 c
+...
+F-5 0 b
+D-5 0 b
+E-5 0 c
+...
+C#5 0 c
+A-4 0 b
+E-5 0 c
+...
+C#5 0 b
+...
+; 4: bass under Dm, Bb
+# 4 speed=8
+D-3 1 d
+...
+D-3 1 a
+A-2 1 b
+D-3 1 d
+...
+A-2 1 a
+...
+A#2 1 d
+...
+A#2 1 a
+F-2 1 b
+A#2 1 d
+...
+F-2 1 a
+...
+; 5: bass under F, C
+# 5 speed=8
+F-2 1 d
+...
+F-2 1 a
+C-3 1 b
+F-2 1 d
+...
+C-3 1 a
+...
+C-3 1 d
+...
+C-3 1 a
+G-2 1 b
+C-3 1 d
+...
+G-2 1 a
+...
+; 6: bass under Gm, A
+# 6 speed=8
+G-2 1 d
+...
+G-2 1 a
+D-3 1 b
+G-2 1 d
+...
+D-3 1 a
+...
+A-2 1 d
+...
+A-2 1 a
+E-3 1 b
+A-2 1 d
+...
+E-3 1 a
+...
+; 7: drums: kick 0 6 8, snare 4 12, hats between
+# 7 speed=8
+C-3 2 f
+C-7 4 4
+C-7 4 3
+C-7 4 4
+C-6 3 c
+C-7 4 3
+C-3 2 c
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-7 4 3
+C-7 4 4
+C-6 3 c
+C-7 4 3
+C-7 4 4
+C-7 4 3
+; 8: drums with a snare fill into the top
+# 8 speed=8
+C-3 2 f
+C-7 4 4
+C-7 4 3
+C-7 4 4
+C-6 3 c
+C-7 4 3
+C-3 2 c
+C-7 4 4
+C-3 2 f
+C-7 4 4
+C-3 2 c
+C-7 4 4
+C-6 3 a
+C-6 3 b
+C-6 3 c
+C-6 3 e
+; --- sound effects ---
+; 9-12: the peel, one step higher for each heat it gives
+# 9 speed=3
+C-5 5 c
+G-5 5 8
+# 10 speed=3
+D-5 5 c
+A-5 5 8
+# 11 speed=3
+E-5 5 c
+B-5 5 8
+# 12 speed=3
+G-5 5 d
+D-6 5 9
+; 13: a brick breaks
+# 13 speed=3
+A-5 6 d
+E-5 6 9
+; 14: thud: the ember is too cool for this brick
+# 14 speed=6
+C-3 7 d
+; 15: stoneware cracks
+# 15 speed=3
+F-4 6 f
+C-4 7 c
+; 16: glaze ping
+# 16 speed=4
+E-6 8 b
+B-6 8 7
+; 17: glaze shatters
+# 17 speed=4
+C-6 9 f
+G-6 8 a
+E-6 8 8
+B-6 8 6
+; 18: coal flares
+# 18 speed=12
+C-4 a d
+; 19: pick-up
+# 19 speed=3
+C-5 b c
+E-5 b c
+G-5 b c
+C-6 b c
+; 20: the ember falls
+# 20 speed=7
+G-4 c d
+D#4 c c
+C-4 c b
+G-3 c a
+; 21: launch
+# 21 speed=3
+G-4 5 a
+D-5 5 c
+; 22: level fired
+# 22 speed=5
+D-5 d c
+F-5 d c
+A-5 d c
+D-6 d d
+...
+...
+off
+; 23: game over
+# 23 speed=12
+A-4 c c
+F-4 c b
+D-4 c b
+A-3 c a
+; 24: the kiln is fired
+# 24 speed=6
+D-5 d c
+A-5 d c
+F-5 d c
+A-5 d c
+D-6 d d
+...
+...
+off
+; 25: menu blip
+# 25 speed=2
+A-5 e 9
+; 26: wall tick
+# 26 speed=2
+C-7 4 4
+== order ==
+; rows 0-3: the song with drums (play); rows 4-7: without (title)
+00 04 07 --
+01 05 07 --
+02 04 07 --
+03 06 08 --
+00 04 -- --
+01 05 -- --
+02 04 -- --
+03 06 -- --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=4 end=7 loop=4
