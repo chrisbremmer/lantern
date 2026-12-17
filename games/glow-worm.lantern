@@ -1,0 +1,2517 @@
+lantern cart v1
+title: Glow Worm
+author: Lantern Launch Team
+desc: You are the only light in the cave. Eat fireflies to glow brighter, then find the way out.
+genre: Arcade
+poster: 900
+demo: 0:- 40:A 42:-
+
+== code ==
+// GLOW WORM
+//
+// A cave in total darkness. You are a glowing worm, and only what your light reaches
+// can be seen. Eat fireflies to grow longer and brighter; eat enough and a crack in
+// the wall opens to the next cave. Ten caves, each tighter than the last. Your glow
+// fades while you go hungry: if it goes out, so do you.
+//
+// How the darkness is drawn, cheaply enough for 60 fps:
+//   1. clear to black;
+//   2. memory: rock you lit in the last few seconds is redrawn dimly (remapped to
+//      plum and dusk), from a list of the cave's edge cells made when it loads;
+//   3. each light is drawn scanline by scanline: on row y the circle spans x0..x1;
+//      fill that span with the floor colour, clip to it, and call tiles() on the one
+//      row of map cells under it. tiles() only charges for cells inside the clip, so
+//      the cost follows the lit area, not the screen;
+//   4. a 2x2 Bayer dither darkens the outer pixels of the worm's own light;
+//   5. things that glow (the worm, fireflies, the open exit) are drawn on top, so
+//      they can be seen in the dark.
+//
+// Movement is on the 8-pixel grid, one cell every `step_len` frames, drawn smoothly
+// between cells. Turns are buffered (two deep). Running into something does not kill
+// at once: the worm stalls against it for `grace` frames, and any turn that is free
+// in that time saves it.
+
+const COLS = 24
+const ROWS = 15
+const TOP = 8
+const NUM_CAVES = 10
+const TITLE_CAVE = 10
+const MAX_LEN = 64
+const MAX_FLIES = 3
+const MAX_PARTS = 64
+const MAX_POPS = 4
+const MAX_EDGE = 240
+
+const F_SOLID = 1
+const F_EXIT = 4
+const F_START = 8
+const T_START = 35
+const T_EXIT_OPEN = 40
+
+const SPR_FLY_ICON = 8
+const SPR_LIFE = 9
+const SPR_FLARE = 10
+const SPR_FLARE_OFF = 11
+const SPR_HEAD_R = 48
+const SPR_HEAD_U = 50
+const SPR_BEAD = 52
+const SPR_FLY = 56
+const SPR_SPARK = 58
+const SPR_HALO = 59
+
+const SFX_EAT = 16
+const SFX_BUMP = 21
+const SFX_DIE = 22
+const SFX_POP = 23
+const SFX_OPEN = 24
+const SFX_EXIT = 25
+const SFX_FLARE = 26
+const SFX_START = 27
+const SFX_TICK = 28
+const SFX_OVER = 29
+const SFX_WIN = 30
+const SFX_HEART = 31
+const SFX_BLIP = 32
+
+const S_TITLE = 0
+const S_PLAY = 1
+const S_OVER = 2
+const S_WIN = 3
+
+const P_ENTER = 0
+const P_RUN = 1
+const P_DYING = 2
+const P_EXIT = 3
+const P_TALLY = 4
+
+const D_ROCK = 0
+const D_DARK = 1
+const D_TAIL = 2
+
+const SLOT_BEST = 0
+const SLOT_DEEPEST = 1
+
+const L_WORM = 0
+const L_EXIT = 1
+const L_FLY = 2
+const C_WARM = 10           // bark, redefined each frame as the warm floor under the worm
+
+const FLARE_LEN = 150
+const ENTER_LEN = 60
+const FLIT_LEN = 12
+
+// --- state -------------------------------------------------------------------
+
+var state = S_TITLE
+var state_t = 0
+var wipe = 0
+var phase = P_ENTER
+var phase_t = 0
+var paused = false
+
+var cave = 0
+var lives = 3
+var score = 0
+var best = 0
+var deepest = 0
+var new_best = false
+
+var lvl_mx = 0
+var lvl_my = 0
+var start_x = 2
+var start_y = 7
+var start_dir = 1
+
+// the worm: cells, head first
+var wx: byte[MAX_LEN]
+var wy: byte[MAX_LEN]
+var wlen = 3
+var tail_x = 0              // where the last segment was before the last step
+var tail_y = 0
+var dir = 1                 // 0 left, 1 right, 2 up, 3 down (the BTN_ numbers)
+var qdir: int[2]            // buffered turns
+var qn = 0
+var q_age = 0
+var grow = 0
+var step_t = 0
+var step_len = 10
+var stall = 0
+var grace = 12
+var popped = 0
+var death_kind = 0
+
+// light
+var glow = 900
+var glow_max = 900
+var eaten = 0
+var need = 4
+var flares = 1
+var flare_t = 0
+var boost = 0
+var light_f = 0.0
+var light_r = 0
+var head_px = 0
+var head_py = 0
+var cave_frames = 0
+var exit_open = false
+var exit_cx = 0
+var exit_cy = 0
+var exit_t = 0
+
+// remembered rock: the cave's edge cells and how recently each was lit
+var edge_x: byte[MAX_EDGE]
+var edge_y: byte[MAX_EDGE]
+var edge_t: byte[MAX_EDGE]
+var edge_s: byte[MAX_EDGE]
+var edge_n = 0
+
+struct Fly { cx: int, cy: int, ox: int, oy: int, ft: int, wait: int, age: int, respawn: int, alive: bool }
+var flies: Fly[MAX_FLIES]
+
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, c1: int, c2: int }
+var parts: Part[MAX_PARTS]
+
+struct Pop { x: int, y: int, val: int, life: int }
+var pops: Pop[MAX_POPS]
+
+var shake = 0
+var freeze = 0
+var flash = 0
+
+var bonus_cave = 0
+var bonus_time = 0
+var bonus_flare = 0
+var tally_left = 0
+var tally_end = 0
+
+var dxs: int[4] = [-1, 1, 0, 0]
+var dys: int[4] = [0, 0, -1, 1]
+var bayer: int[4] = [0, 2, 3, 1]
+
+var cave_names: str[10] = ["THE HOLLOW", "PILLAR HALL", "TWIN CHAMBERS", "THE RING", "SPIRE FIELD",
+                           "SWITCHBACK", "THE COMB", "CRYSTAL MAZE", "THE NARROWS", "THE DEEP"]
+var cave_need: int[10] = [4, 5, 5, 6, 6, 7, 7, 8, 8, 9]
+var cave_speed: int[10] = [10, 10, 9, 9, 9, 8, 8, 8, 7, 7]
+var cave_par: int[10] = [35, 40, 45, 50, 50, 55, 60, 65, 70, 75]
+var cave_glow: int[10] = [960, 930, 900, 870, 840, 810, 780, 750, 720, 690]
+
+// title lettering, captured from the font in init()
+const MAX_LIT = 220
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var logo_ramp: int[8] = [5, 5, 6, 6, 6, 7, 7, 8]
+
+// --- entry points --------------------------------------------------------------
+
+fn init() {
+  best = load(SLOT_BEST)
+  deepest = load(SLOT_DEEPEST)
+  capture_logo()
+  go_title()
+}
+
+fn update() {
+  state_t += 1
+  if wipe > 0 { wipe -= 1 }
+  if state == S_TITLE {
+    update_title()
+  } else if state == S_PLAY {
+    update_play()
+  } else {
+    update_end()
+  }
+}
+
+fn draw() {
+  palette()
+  palette(C_WARM, 70, 46, 72)
+  if state == S_TITLE {
+    draw_title()
+  } else if state == S_PLAY {
+    draw_play()
+  } else if state == S_OVER {
+    draw_over()
+  } else {
+    draw_win()
+  }
+  if wipe > 0 {
+    let h = wipe * 4
+    fill(0, 64 - h, SCREEN_W, h * 2, 0)
+  }
+  if flash > 0 {
+    // a flash of light lifts the darkest colours for a frame or two
+    palette(0, 74, 58, 112)
+    palette(1, 120, 100, 160)
+  }
+}
+
+// --- states --------------------------------------------------------------------
+
+fn go_title() {
+  state = S_TITLE
+  state_t = 0
+  wipe = 16
+  paused = false
+  load_cave(TITLE_CAVE)
+  reset_worm(8)
+  step_len = 9
+  grace = 0
+  exit_open = false
+  eaten = 6
+  glow_max = 900
+  glow = glow_max
+  flare_t = 0
+  light_f = 30.0
+  clear_pools()
+  for i in 0..MAX_FLIES { spawn_fly(i) }
+  phase = P_RUN
+  music(0)
+}
+
+fn start_game() {
+  srand(frame())
+  score = 0
+  lives = 3
+  cave = 0
+  new_best = false
+  play(SFX_START)
+  state = S_PLAY
+  state_t = 0
+  wipe = 16
+  start_cave()
+}
+
+fn start_cave() {
+  load_cave(cave)
+  reset_worm(3)
+  step_len = cave_speed[cave]
+  grace = 14 - cave / 2
+  eaten = 0
+  need = cave_need[cave]
+  exit_open = false
+  exit_t = 0
+  glow_max = cave_glow[cave]
+  glow = glow_max
+  flares = 1
+  flare_t = 0
+  boost = 0
+  light_f = 0.0
+  cave_frames = 0
+  paused = false
+  clear_pools()
+  for i in 0..MAX_FLIES { spawn_fly(i) }
+  go_phase(P_ENTER)
+  if cave + 1 > deepest {
+    deepest = cave + 1
+    save(SLOT_DEEPEST, deepest)
+  }
+}
+
+fn go_phase(p: int) {
+  phase = p
+  phase_t = 0
+}
+
+fn check_best() {
+  if score > best {
+    best = score
+    save(SLOT_BEST, best)
+    new_best = true
+  }
+}
+
+fn game_over() {
+  check_best()
+  state = S_OVER
+  state_t = 0
+  wipe = 16
+  music()
+  play(SFX_OVER)
+}
+
+fn win_game() {
+  check_best()
+  state = S_WIN
+  state_t = 0
+  wipe = 16
+  clear_pools()
+  music()
+  play(SFX_WIN)
+}
+
+fn next_cave() {
+  cave += 1
+  if cave >= NUM_CAVES {
+    win_game()
+  } else {
+    wipe = 16
+    start_cave()
+  }
+}
+
+// --- the cave --------------------------------------------------------------------
+
+fn load_cave(k: int) {
+  lvl_mx = (k % 5) * COLS
+  lvl_my = (k / 5) * ROWS
+  edge_n = 0
+  for cy in 0..ROWS {
+    for cx in 0..COLS {
+      let t = tile(lvl_mx + cx, lvl_my + cy)
+      let f = flag(t)
+      if f & F_START != 0 {
+        start_x = cx
+        start_y = cy
+        start_dir = t - T_START
+      }
+      if f & F_EXIT != 0 {
+        exit_cx = cx
+        exit_cy = cy
+      }
+      if f & (F_SOLID | F_EXIT) != 0 && edge_n < MAX_EDGE {
+        if open_cell(cx - 1, cy) || open_cell(cx + 1, cy) || open_cell(cx, cy - 1) || open_cell(cx, cy + 1) {
+          edge_x[edge_n] = cx
+          edge_y[edge_n] = cy
+          edge_t[edge_n] = t
+          edge_s[edge_n] = 0
+          edge_n += 1
+        }
+      }
+    }
+  }
+}
+
+fn open_cell(cx: int, cy: int) -> bool {
+  if cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS { return false }
+  return flag(tile(lvl_mx + cx, lvl_my + cy)) & (F_SOLID | F_EXIT) == 0
+}
+
+fn cell_flags(cx: int, cy: int) -> int {
+  if cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS { return F_SOLID }
+  return flag(tile(lvl_mx + cx, lvl_my + cy))
+}
+
+fn on_worm(cx: int, cy: int, skip_tail: bool) -> bool {
+  let n = wlen
+  if skip_tail { n -= 1 }
+  for i in 0..n {
+    if wx[i] == cx && wy[i] == cy { return true }
+  }
+  return false
+}
+
+fn wall_at(cx: int, cy: int) -> bool {
+  let f = cell_flags(cx, cy)
+  if f & F_SOLID != 0 { return true }
+  return f & F_EXIT != 0 && !exit_open
+}
+
+fn blocked(cx: int, cy: int) -> bool {
+  if wall_at(cx, cy) { return true }
+  return on_worm(cx, cy, grow == 0)
+}
+
+// --- the worm ----------------------------------------------------------------------
+
+fn reset_worm(n: int) {
+  wlen = n
+  for i in 0..MAX_LEN {
+    wx[i] = start_x
+    wy[i] = start_y
+  }
+  tail_x = start_x
+  tail_y = start_y
+  dir = start_dir
+  qn = 0
+  q_age = 0
+  grow = 0
+  step_t = 0
+  stall = 0
+  popped = 0
+}
+
+fn read_turns() {
+  for b in 0..4 {
+    if pressed(b) { queue_turn(b) }
+  }
+}
+
+fn queue_turn(d: int) {
+  if stall > 0 {
+    // pressed against something: any way but straight back replaces the queue
+    if d != (dir ^ 1) {
+      qdir[0] = d
+      qn = 1
+      q_age = 0
+    }
+    return
+  }
+  let last = dir
+  if qn > 0 { last = qdir[qn - 1] }
+  if d == last || d == (last ^ 1) { return }
+  if qn < 2 {
+    qdir[qn] = d
+    qn += 1
+  }
+}
+
+fn pop_turn() {
+  qdir[0] = qdir[1]
+  qn -= 1
+  q_age = 0
+}
+
+fn try_step() {
+  let nd = dir
+  if qn > 0 {
+    let qd = qdir[0]
+    if !blocked(wx[0] + dxs[qd], wy[0] + dys[qd]) {
+      nd = qd
+      pop_turn()
+    } else if stall == 0 && !blocked(wx[0] + dxs[dir], wy[0] + dys[dir]) {
+      // that turn is not open yet: carry on, and keep it for one more cell
+      q_age += 1
+      if q_age > 1 { pop_turn() }
+    }
+  }
+  let nx = wx[0] + dxs[nd]
+  let ny = wy[0] + dys[nd]
+  if blocked(nx, ny) {
+    step_t = step_len
+    stall += 1
+    if stall == 1 && state == S_PLAY {
+      play(SFX_BUMP)
+      shake = 4
+    }
+    if stall > grace {
+      if wall_at(nx, ny) {
+        die(D_ROCK)
+      } else {
+        die(D_TAIL)
+      }
+    }
+    return
+  }
+  stall = 0
+  dir = nd
+  step_t = 0
+  advance(nx, ny)
+}
+
+fn shift_body(nx: int, ny: int) {
+  tail_x = wx[wlen - 1]
+  tail_y = wy[wlen - 1]
+  if grow > 0 && wlen < MAX_LEN {
+    wlen += 1
+    grow -= 1
+  }
+  for i in wlen - 1..0 step -1 {
+    wx[i] = wx[i - 1]
+    wy[i] = wy[i - 1]
+  }
+  wx[0] = nx
+  wy[0] = ny
+}
+
+fn advance(nx: int, ny: int) {
+  shift_body(nx, ny)
+  for f in 0..MAX_FLIES {
+    let fl = &flies[f]
+    if fl.alive {
+      // kind: while a firefly is still leaving a cell, that cell counts too
+      let here = fl.cx == nx && fl.cy == ny
+      let was = fl.ft > FLIT_LEN / 2 && fl.ox == nx && fl.oy == ny
+      if here || was { eat(f) }
+    }
+  }
+  if exit_open && nx == exit_cx && ny == exit_cy && state == S_PLAY { enter_exit() }
+}
+
+// Where segment i is drawn this frame (its centre, in pixels).
+fn step_frac() -> fix {
+  return fix(min(step_t, step_len)) / step_len
+}
+
+fn seg_x(i: int) -> int {
+  let p = tail_x
+  if i + 1 < wlen { p = wx[i + 1] }
+  return int((fix(p) + fix(wx[i] - p) * step_frac()) * 8) + 4
+}
+
+fn seg_y(i: int) -> int {
+  let p = tail_y
+  if i + 1 < wlen { p = wy[i + 1] }
+  return int((fix(p) + fix(wy[i] - p) * step_frac()) * 8) + TOP + 4
+}
+
+fn die(kind: int) {
+  if state != S_PLAY {
+    reset_worm(8)
+    return
+  }
+  death_kind = kind
+  go_phase(P_DYING)
+  freeze = 10
+  shake = 16
+  flash = 4
+  flare_t = 0
+  popped = 0
+  play(SFX_DIE)
+}
+
+fn eat(f: int) {
+  let fl = &flies[f]
+  fl.alive = false
+  fl.respawn = 50 + rnd(40)
+  let px = fl.cx * 8 + 4
+  let py = TOP + fl.cy * 8 + 4
+  burst(px, py, 14, 15, 14)
+  boost = 14
+  if state != S_PLAY {
+    play(SFX_EAT + rnd(3))
+    return
+  }
+  eaten += 1
+  grow += 2
+  glow = glow_max
+  let pts = 10 * (cave + 1)
+  score += pts
+  add_pop(px, py - 6, pts)
+  play(SFX_EAT + min(eaten - 1, 4))
+  if eaten == need {
+    exit_open = true
+    exit_t = 0
+    flash = 2
+    play(SFX_OPEN)
+  }
+}
+
+fn enter_exit() {
+  go_phase(P_EXIT)
+  play(SFX_EXIT)
+  step_t = 0
+  step_len = 4
+  grow = 0
+  bonus_cave = 100 * (cave + 1)
+  bonus_time = max(0, cave_par[cave] - cave_frames / 60) * 10
+  bonus_flare = flares * 150
+  burst(exit_cx * 8 + 4, TOP + exit_cy * 8 + 4, 16, 5, 4)
+}
+
+fn use_flare() {
+  if flare_t > 0 { return }
+  if flares <= 0 {
+    play(SFX_BLIP)
+    return
+  }
+  flares -= 1
+  flare_t = 1
+  flash = 3
+  play(SFX_FLARE)
+  burst(head_px, head_py, 16, 6, 7)
+}
+
+// --- fireflies -----------------------------------------------------------------------
+
+fn fly_cell_ok(cx: int, cy: int, me: int) -> bool {
+  if cell_flags(cx, cy) & (F_SOLID | F_EXIT) != 0 { return false }
+  if on_worm(cx, cy, false) { return false }
+  for j in 0..MAX_FLIES {
+    if j != me && flies[j].alive && flies[j].cx == cx && flies[j].cy == cy { return false }
+  }
+  return true
+}
+
+fn spawn_fly(i: int) {
+  let fl = &flies[i]
+  for tries in 0..60 {
+    let cx = 1 + rnd(COLS - 2)
+    let cy = 1 + rnd(ROWS - 2)
+    if fly_cell_ok(cx, cy, i) && abs(cx - wx[0]) + abs(cy - wy[0]) >= 6 {
+      fl.cx = cx
+      fl.cy = cy
+      fl.ox = cx
+      fl.oy = cy
+      fl.ft = 0
+      fl.wait = 120 + rnd(120)
+      fl.age = 0
+      fl.alive = true
+      return
+    }
+  }
+  fl.respawn = 10
+}
+
+fn update_flies() {
+  for i in 0..MAX_FLIES {
+    let fl = &flies[i]
+    if !fl.alive {
+      if fl.respawn > 0 {
+        fl.respawn -= 1
+        if fl.respawn == 0 { spawn_fly(i) }
+      }
+      continue
+    }
+    fl.age += 1
+    if fl.ft > 0 { fl.ft -= 1 }
+    fl.wait -= 1
+    if fl.wait <= 0 {
+      fl.wait = 100 + rnd(120) - cave * 6
+      let d = rnd(4)
+      let nx = fl.cx + dxs[d]
+      let ny = fl.cy + dys[d]
+      if fly_cell_ok(nx, ny, i) {
+        fl.ox = fl.cx
+        fl.oy = fl.cy
+        fl.cx = nx
+        fl.cy = ny
+        fl.ft = FLIT_LEN
+      }
+    }
+  }
+}
+
+fn fly_x(i: int) -> int {
+  let fl = &flies[i]
+  let x = fix(fl.cx)
+  if fl.ft > 0 { x = lerp(fix(fl.ox), fix(fl.cx), smooth(fix(FLIT_LEN - fl.ft) / FLIT_LEN)) }
+  return int(x * 8 + sin(fix(fl.age + i * 37) / 110) * 1.5) + 4
+}
+
+fn fly_y(i: int) -> int {
+  let fl = &flies[i]
+  let y = fix(fl.cy)
+  if fl.ft > 0 { y = lerp(fix(fl.oy), fix(fl.cy), smooth(fix(FLIT_LEN - fl.ft) / FLIT_LEN)) }
+  return int(y * 8 + sin(fix(fl.age + i * 23) / 70) * 1.5) + TOP + 4
+}
+
+// --- particles and score pop-ups -------------------------------------------------------
+
+fn clear_pools() {
+  for i in 0..MAX_PARTS { parts[i].life = 0 }
+  for i in 0..MAX_POPS { pops[i].life = 0 }
+  for i in 0..MAX_FLIES {
+    flies[i].alive = false
+    flies[i].respawn = 0
+  }
+}
+
+fn new_part() -> ref Part {
+  for i in 0..MAX_PARTS {
+    if parts[i].life <= 0 { return &parts[i] }
+  }
+  return nil
+}
+
+fn burst(x: int, y: int, n: int, c1: int, c2: int) {
+  for k in 0..n {
+    let p = new_part()
+    if p == nil { return }
+    let a = rndf()
+    let v = 0.4 + rndf() * 1.4
+    p.x = fix(x)
+    p.y = fix(y)
+    p.vx = cos(a) * v
+    p.vy = sin(a) * v
+    p.life = 14 + rnd(16)
+    p.c1 = c1
+    p.c2 = c2
+  }
+}
+
+fn update_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      p.vx = p.vx * 0.92
+      p.vy = p.vy * 0.92
+    }
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      let c = p.c1
+      if p.life < 10 { c = p.c2 }
+      plot(p.x, p.y, c)
+    }
+  }
+}
+
+fn add_pop(x: int, y: int, v: int) {
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life <= 0 {
+      p.x = x
+      p.y = y
+      p.val = v
+      p.life = 40
+      return
+    }
+  }
+}
+
+fn update_pops() {
+  for i in 0..MAX_POPS {
+    if pops[i].life > 0 { pops[i].life -= 1 }
+  }
+}
+
+fn draw_pops() {
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life > 0 {
+      let y = p.y - (40 - p.life) / 3
+      let w = 6 + 6 * digits(p.val)
+      let x = clamp(p.x - w / 2, 1, SCREEN_W - w - 1)
+      let c = 15
+      if p.life < 12 { c = 14 }
+      let px = print("+", x + 1, y + 1, 0)
+      print(p.val, px, y + 1, 0)
+      px = print("+", x, y, c)
+      print(p.val, px, y, c)
+    }
+  }
+}
+
+// --- play ----------------------------------------------------------------------------
+
+fn update_play() {
+  if phase == P_RUN && pressed(BTN_START) {
+    paused = !paused
+    play(SFX_BLIP)
+  }
+  if paused { return }
+  if shake > 0 { shake -= 1 }
+  if flash > 0 { flash -= 1 }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  phase_t += 1
+  update_parts()
+  update_pops()
+  if phase == P_ENTER {
+    read_turns()
+    update_flies()
+    if phase_t >= ENTER_LEN { go_phase(P_RUN) }
+  } else if phase == P_RUN {
+    run_tick()
+  } else if phase == P_DYING {
+    dying_tick()
+  } else if phase == P_EXIT {
+    exit_tick()
+  } else {
+    tally_tick()
+  }
+  update_light()
+}
+
+fn run_tick() {
+  cave_frames += 1
+  read_turns()
+  if pressed(BTN_A) || pressed(BTN_B) { use_flare() }
+  if flare_t > 0 {
+    flare_t += 1
+    if flare_t > FLARE_LEN { flare_t = 0 }
+  }
+  glow -= 1
+  if glow < glow_max / 4 && glow % 40 == 0 { play(SFX_HEART) }
+  if glow <= 0 {
+    glow = 0
+    die(D_DARK)
+    return
+  }
+  if exit_open { exit_t += 1 }
+  update_flies()
+  step_t += 1
+  if step_t >= step_len { try_step() }
+}
+
+fn dying_tick() {
+  // the beads go out one by one, head first
+  if phase_t % 3 == 0 && popped < wlen {
+    burst(seg_x(popped), seg_y(popped), 5, 6, 8)
+    if popped % 2 == 0 { play(SFX_POP) }
+    popped += 1
+  }
+  if popped >= wlen && phase_t > wlen * 3 + 80 {
+    lives -= 1
+    if lives <= 0 {
+      game_over()
+    } else {
+      wipe = 16
+      start_cave()
+    }
+  }
+}
+
+fn exit_tick() {
+  step_t += 1
+  if step_t >= step_len {
+    if wx[wlen - 1] == exit_cx && wy[wlen - 1] == exit_cy && tail_x == exit_cx && tail_y == exit_cy {
+      go_phase(P_TALLY)
+      tally_left = bonus_cave + bonus_time + bonus_flare
+      tally_end = 0
+      return
+    }
+    step_t = 0
+    shift_body(exit_cx, exit_cy)
+  }
+}
+
+fn tally_tick() {
+  if phase_t < 40 { return }
+  if tally_left > 0 {
+    if pressed(BTN_A) || pressed(BTN_START) {
+      score += tally_left
+      tally_left = 0
+      play(SFX_TICK)
+    } else {
+      let d = min(tally_left, 10)
+      score += d
+      tally_left -= d
+      if phase_t % 4 == 0 { play(SFX_TICK) }
+    }
+    if tally_left == 0 { tally_end = phase_t }
+    return
+  }
+  let waited = phase_t - tally_end
+  if waited > 120 || (waited > 20 && (pressed(BTN_A) || pressed(BTN_START))) { next_cave() }
+}
+
+fn flare_radius() -> int {
+  if flare_t < 14 { return int(ease_out(fix(flare_t) / 14) * 240) }
+  if flare_t < 50 { return 240 }
+  let t = fix(flare_t - 50) / (FLARE_LEN - 50)
+  return int((1.0 - ease_in(t)) * 240)
+}
+
+fn update_light() {
+  let base = 24 + 3 * min(eaten, 10)
+  let frac = 0.4 + 0.6 * fix(glow) / glow_max
+  let target = fix(base) * frac + boost
+  if boost > 0 { boost -= 1 }
+  if state == S_PLAY {
+    if phase == P_ENTER {
+      target = target * ease_out(fix(phase_t) / ENTER_LEN)
+      light_f = target
+    } else if phase == P_DYING {
+      target = target * max(0.0, 1.0 - fix(phase_t) / 70)
+    }
+  }
+  light_f = lerp(light_f, target, 0.2)
+  let r = int(light_f + sin(fix(state_t) / 50) * 0.8)
+  if glow < glow_max / 4 && phase == P_RUN && rnd(5) == 0 { r -= 2 }
+  if flare_t > 0 { r = max(r, flare_radius()) }
+  light_r = max(0, r)
+  head_px = seg_x(0)
+  head_py = seg_y(0)
+  mark_seen()
+}
+
+fn mark_seen() {
+  let r = light_r + 3
+  for i in 0..edge_n {
+    let dx = edge_x[i] * 8 + 4 - head_px
+    let dy = TOP + edge_y[i] * 8 + 4 - head_py
+    if abs(dx) <= r && abs(dy) <= r && dx * dx + dy * dy <= r * r {
+      edge_s[i] = 255
+    } else if edge_s[i] > 0 {
+      edge_s[i] = edge_s[i] - 1
+    }
+  }
+}
+
+// --- title ----------------------------------------------------------------------------
+
+fn update_title() {
+  update_parts()
+  update_flies()
+  step_t += 1
+  if step_t >= step_len {
+    auto_steer()
+    try_step()
+  }
+  update_light()
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) { start_game() }
+}
+
+// The title worm hunts fireflies by itself: of the open ways, the one that gets
+// closest to the nearest firefly, avoiding pockets.
+fn auto_steer() {
+  let tx = wx[0]
+  let ty = wy[0]
+  let near = 999
+  for i in 0..MAX_FLIES {
+    if flies[i].alive {
+      let d = abs(flies[i].cx - wx[0]) + abs(flies[i].cy - wy[0])
+      if d < near {
+        near = d
+        tx = flies[i].cx
+        ty = flies[i].cy
+      }
+    }
+  }
+  let pick = -1
+  let pick_score = 99999
+  for d in 0..4 {
+    if d == (dir ^ 1) { continue }
+    let nx = wx[0] + dxs[d]
+    let ny = wy[0] + dys[d]
+    if blocked(nx, ny) { continue }
+    let s = (abs(tx - nx) + abs(ty - ny)) * 4 + rnd(3)
+    for e in 0..4 {
+      if blocked(nx + dxs[e], ny + dys[e]) { s += 3 }
+    }
+    if s < pick_score {
+      pick_score = s
+      pick = d
+    }
+  }
+  qn = 0
+  if pick >= 0 {
+    qdir[0] = pick
+    qn = 1
+  }
+}
+
+fn capture_logo() {
+  clear(0)
+  print("GLOW WORM", 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..54 {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn draw_logo(x0: int, y0: int) {
+  // halo, shadow, then the letters with a warm ramp; each letter bobs on its own beat
+  for i in 0..lit_n {
+    let x = x0 + lit_x[i] * 3
+    let y = y0 + lit_y[i] * 3 + logo_lift(lit_x[i])
+    fill(x - 1, y - 1, 5, 5, 1)
+  }
+  for i in 0..lit_n {
+    let x = x0 + lit_x[i] * 3
+    let y = y0 + lit_y[i] * 3 + logo_lift(lit_x[i])
+    fill(x + 1, y + 2, 3, 3, 9)
+  }
+  for i in 0..lit_n {
+    let x = x0 + lit_x[i] * 3
+    let y = y0 + lit_y[i] * 3 + logo_lift(lit_x[i])
+    fill(x, y, 3, 3, logo_ramp[lit_y[i]])
+  }
+}
+
+fn logo_lift(fx: int) -> int {
+  let letter = fx / 6
+  return int(sin(fix(state_t * 2 + letter * 18) / 240) * 1.6)
+}
+
+fn draw_title() {
+  clear(0)
+  draw_cave()
+  draw_flies()
+  draw_worm()
+  draw_parts()
+  clip()
+  draw_logo(15, 12)
+  outline_centre("EAT FIREFLIES, FIND THE EXIT", 46, 4)
+  let x = 30
+  if best > 0 || deepest > 0 {
+    x = outline_print("BEST ", 24, 100, 3)
+    x = outline_num(best, x, 100, 6)
+    x = outline_print("  DEEPEST ", x, 100, 3)
+    outline_num(deepest, x, 100, 6)
+  }
+  if state_t % 60 < 40 { outline_centre("PRESS A", 113, 5) }
+}
+
+// --- drawing the cave ------------------------------------------------------------------
+
+fn draw_cave() {
+  clip(0, TOP, SCREEN_W, SCREEN_H - TOP)
+  draw_memory()
+  light_circle(head_px, head_py, light_r, L_WORM)
+  if exit_open { light_circle(exit_cx * 8 + 4, TOP + exit_cy * 8 + 4, 11 + (exit_t / 6) % 3, L_EXIT) }
+  for i in 0..MAX_FLIES {
+    if flies[i].alive { light_circle(fly_x(i), fly_y(i), 9, L_FLY) }
+  }
+}
+
+fn draw_memory() {
+  // lit in the last two seconds or so: one step dimmer than lit
+  remap(2, 1)
+  remap(3, 2)
+  remap(4, 2)
+  remap(5, 3)
+  remap(8, 2)
+  remap(9, 1)
+  for i in 0..edge_n {
+    if edge_s[i] > 120 { sprite(edge_t[i], edge_x[i] * 8, TOP + edge_y[i] * 8) }
+  }
+  // older: a faint outline, then nothing
+  for c in 2..16 { remap(c, 1) }
+  for i in 0..edge_n {
+    let s = edge_s[i]
+    if s > 0 && s <= 120 { sprite(edge_t[i], edge_x[i] * 8, TOP + edge_y[i] * 8) }
+  }
+  remap()
+}
+
+// One light: per scanline, the floor span and the map cells under it.
+// kind L_WORM: a warm two-tone floor pool with a dithered edge; L_EXIT: a plain
+// floor pool; L_FLY: no floor at all, it only catches the rock and pebbles nearby.
+fn light_circle(hx: int, hy: int, r: int, kind: int) {
+  if r <= 0 { return }
+  let ri = r * 5 / 8
+  let rri = ri * ri + ri
+  let y0 = max(TOP, hy - r)
+  let y1 = min(SCREEN_H - 1, hy + r)
+  let rr = r * r + r
+  let big = rr > 32000
+  for y in y0..y1 + 1 {
+    let dy = y - hy
+    let hw = 0
+    if big {
+      hw = int(sqrt(fix((rr - dy * dy) >> 2))) * 2
+    } else {
+      hw = int(sqrt(fix(rr - dy * dy)))
+    }
+    let x0 = max(0, hx - hw)
+    let x1 = min(SCREEN_W - 1, hx + hw)
+    if x0 > x1 { continue }
+    let w = x1 - x0 + 1
+    if kind != L_FLY { fill(x0, y, w, 1, 1) }
+    if kind == L_WORM && abs(dy) < ri {
+      let hi = int(sqrt(fix(rri - dy * dy)))
+      fill(hx - hi, y, hi * 2 + 1, 1, C_WARM)
+    }
+    clip(x0, y, w, 1)
+    let row = (y - TOP) >> 3
+    let c0 = x0 >> 3
+    tiles(lvl_mx + c0, lvl_my + row, c0 * 8, TOP + row * 8, (x1 >> 3) - c0 + 1, 1)
+    clip(0, TOP, SCREEN_W, SCREEN_H - TOP)
+    if kind == L_WORM {
+      let vk = r - abs(dy)
+      if vk < 3 {
+        // the top and bottom of the circle: dither the whole span
+        let lim = 3 - vk
+        for x in x0..x1 + 1 {
+          if bayer[((y & 1) * 2) + (x & 1)] < lim { plot(x, y, 0) }
+        }
+      } else {
+        for k in 0..3 {
+          let lim = 3 - k
+          let lx = hx - hw + k
+          if bayer[((y & 1) * 2) + (lx & 1)] < lim { plot(lx, y, 0) }
+          let rx = hx + hw - k
+          if bayer[((y & 1) * 2) + (rx & 1)] < lim { plot(rx, y, 0) }
+        }
+      }
+    }
+  }
+}
+
+fn draw_worm() {
+  let inside_ok = phase == P_EXIT || phase == P_TALLY
+  for i in wlen - 1..0 step -1 {
+    if i < popped { continue }
+    if inside_ok && hidden_in_exit(i) { continue }
+    let spr = SPR_BEAD
+    if i == wlen - 1 && wlen > 2 {
+      spr = SPR_BEAD + 3
+    } else if i * 3 >= wlen * 2 {
+      spr = SPR_BEAD + 2
+    } else if i * 3 >= wlen {
+      spr = SPR_BEAD + 1
+    }
+    // a pulse of light runs down the body
+    let wave = (state_t / 3 - i) % 24 == 0
+    if wave {
+      remap(6, 5)
+      remap(7, 6)
+      remap(8, 7)
+      remap(9, 8)
+    }
+    sprite(spr, seg_x(i) - 4, seg_y(i) - 4)
+    if wave { remap() }
+  }
+  if popped > 0 { return }
+  if inside_ok && hidden_in_exit(0) { return }
+  let face = dir
+  if qn > 0 { face = qdir[0] }
+  let hx = seg_x(0) - 4
+  let hy = seg_y(0) - 4
+  if stall > 0 && (stall / 2) % 2 == 0 {
+    hx += dxs[dir]
+    hy += dys[dir]
+  }
+  let blink = 0
+  if state_t % 170 < 7 { blink = 1 }
+  if face == 1 {
+    sprite(SPR_HEAD_R + blink, hx, hy)
+  } else if face == 0 {
+    sprite(SPR_HEAD_R + blink, hx, hy, 1)
+  } else if face == 2 {
+    sprite(SPR_HEAD_U + blink, hx, hy)
+  } else {
+    sprite(SPR_HEAD_U + blink, hx, hy, 2)
+  }
+}
+
+fn hidden_in_exit(i: int) -> bool {
+  if wx[i] != exit_cx || wy[i] != exit_cy { return false }
+  if i + 1 < wlen { return wx[i + 1] == exit_cx && wy[i + 1] == exit_cy }
+  return tail_x == exit_cx && tail_y == exit_cy
+}
+
+fn draw_flies() {
+  for i in 0..MAX_FLIES {
+    let fl = &flies[i]
+    if !fl.alive { continue }
+    let x = fly_x(i)
+    let y = fly_y(i)
+    if fl.age < 24 { ring(x, y, 24 - fl.age, 13) }
+    sprite(SPR_HALO + (fl.age / 6 + i) % 2, x - 4, y - 4)
+    sprite(SPR_FLY + (fl.age / 4) % 2, x - 4, y - 4)
+  }
+}
+
+fn draw_exit() {
+  if !exit_open { return }
+  let x = exit_cx * 8
+  let y = TOP + exit_cy * 8
+  if exit_t < 90 {
+    // the opening: a wave of light that crosses the whole cave
+    let c = 4
+    if exit_t > 30 { c = 3 }
+    if exit_t > 60 { c = 2 }
+    ring(x + 4, y + 4, exit_t * 3, c)
+  }
+  let ph = exit_t % 50
+  if ph < 24 {
+    let c = 5
+    if ph > 8 { c = 4 }
+    if ph > 16 { c = 3 }
+    ring(x + 4, y + 4, 5 + ph / 2, c)
+  }
+  sprite(T_EXIT_OPEN + (exit_t / 8) % 2, x, y)
+}
+
+fn draw_play() {
+  clear(0)
+  if shake > 0 {
+    let a = shake / 4 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+  draw_cave()
+  draw_exit()
+  draw_flies()
+  draw_worm()
+  draw_parts()
+  draw_pops()
+  camera()
+  clip()
+  draw_hud()
+  if phase == P_ENTER || (phase == P_RUN && phase_t < 50) { draw_cave_name() }
+  if phase == P_DYING && phase_t > 6 { draw_death() }
+  if phase == P_TALLY { draw_tally() }
+  if paused {
+    fill(60, 52, 72, 22, 0)
+    rect(60, 52, 72, 22, 3)
+    centre("PAUSED", 56, 5)
+    centre("START", 65, 3)
+  }
+}
+
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, TOP, 0)
+  let x = print("CAVE", 1, 0, 3)
+  print(cave + 1, x + 2, 0, 6)
+  sprite(SPR_FLY_ICON, 46, 0)
+  x = print(eaten, 54, 0, 15)
+  x = print("/", x, 0, 2)
+  print(need, x, 0, 14)
+  // glow meter
+  rect(83, 1, 34, 5, 2)
+  let w = glow * 32 / glow_max
+  let c = 6
+  if glow * 2 < glow_max { c = 7 }
+  if glow * 4 < glow_max {
+    c = 8
+    if state_t % 20 < 10 { c = 9 }
+  }
+  fill(84, 2, w, 3, c)
+  if flares > 0 {
+    sprite(SPR_FLARE, 120, 0)
+  } else {
+    sprite(SPR_FLARE_OFF, 120, 0)
+  }
+  for i in 0..lives { sprite(SPR_LIFE, 129 + i * 7, 0) }
+  print(score, SCREEN_W - 1 - 6 * digits(score), 0, 5)
+}
+
+fn draw_cave_name() {
+  let y = 92
+  if head_py > 72 { y = 26 }
+  fill(0, y - 3, SCREEN_W, 22, 0)
+  line(0, y - 4, SCREEN_W - 1, y - 4, 1)
+  line(0, y + 19, SCREEN_W - 1, y + 19, 1)
+  let x = print("CAVE ", 66, y, 3)
+  x = print(cave + 1, x, y, 6)
+  x = print("   ", x, y, 3)
+  // the quota, as fireflies
+  sprite(SPR_FLY_ICON, x, y)
+  print(need, x + 9, y, 15)
+  centre(cave_names[cave], y + 10, 5)
+}
+
+fn draw_death() {
+  let y = 54
+  fill(0, y - 3, SCREEN_W, 14, 0)
+  if death_kind == D_DARK {
+    centre("YOUR LIGHT WENT OUT", y, 8)
+  } else if death_kind == D_TAIL {
+    centre("ALL TANGLED UP", y, 7)
+  } else {
+    centre("BONK!", y, 7)
+  }
+}
+
+fn draw_tally() {
+  let y = 40
+  fill(36, y - 6, 120, 52, 0)
+  rect(36, y - 6, 120, 52, 2)
+  centre("CAVE CLEAR!", y, 6)
+  tally_line("CAVE BONUS", bonus_cave, y + 12)
+  tally_line("SPEED BONUS", bonus_time, y + 21)
+  tally_line("FLARE BONUS", bonus_flare, y + 30)
+}
+
+fn tally_line(s: str, v: int, y: int) {
+  print(s, 44, y, 3)
+  print(v, 148 - 6 * digits(v), y, 5)
+}
+
+// --- endings -------------------------------------------------------------------------
+
+fn update_end() {
+  update_parts()
+  if state == S_WIN && state_t % 6 == 0 {
+    // fireflies rising into the dawn
+    let p = new_part()
+    if p != nil {
+      p.x = fix(10 + rnd(172))
+      p.y = 100.0
+      p.vx = rndf() * 0.4 - 0.2
+      p.vy = -0.3 - rndf() * 0.4
+      p.life = 120
+      p.c1 = 15
+      p.c2 = 14
+    }
+  }
+  if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(SFX_BLIP)
+    go_title()
+    return
+  }
+  if state_t > 1200 { go_title() }
+}
+
+fn draw_over() {
+  clear(0)
+  // the last bead of light, going out
+  let r = max(0, 14 - state_t / 6)
+  if r > 0 {
+    disc(96, 34, r + 4, 1)
+    disc(96, 34, r, 9)
+    disc(96, 34, r / 2, 8)
+  } else if state_t % 40 < 20 {
+    plot(96, 34, 9)
+  }
+  centre("THE LIGHT GOES OUT", 54, 4)
+  let x = print("SCORE ", 60, 70, 3)
+  print(score, x, 70, 6)
+  x = print("REACHED CAVE ", 48, 80, 3)
+  print(cave + 1, x, 80, 6)
+  if new_best {
+    if state_t % 30 < 20 { centre("NEW BEST!", 92, 7) }
+  } else {
+    x = print("BEST ", 66, 92, 2)
+    print(best, x, 92, 3)
+  }
+  if state_t > 60 && state_t % 60 < 40 { centre("PRESS A", 112, 5) }
+}
+
+fn draw_win() {
+  // dawn: bands of sky, a rising sun, the hill the worm came out of
+  let rise = min(state_t, 120)
+  let sun_y = 92 - int(ease_out(fix(rise) / 120) * 34)
+  fill(0, 0, SCREEN_W, 30, 2)
+  fill(0, 30, SCREEN_W, 24, 3)
+  fill(0, 54, SCREEN_W, 18, 9)
+  fill(0, 72, SCREEN_W, 14, 8)
+  fill(0, 86, SCREEN_W, 12, 7)
+  disc(150, sun_y, 15, 7)
+  disc(150, sun_y, 12, 6)
+  disc(150, sun_y, 8, 5)
+  disc(40, 128, 50, 13)
+  disc(150, 140, 60, 13)
+  fill(0, 104, SCREEN_W, 24, 13)
+  disc(96, 150, 56, 12)
+  draw_parts()
+  // the worm, basking on the hill top
+  let wy0 = 91
+  for i in 0..6 {
+    let bob = int(sin(fix(state_t * 2 + i * 20) / 120) * 1.5)
+    sprite(SPR_BEAD + min(i / 2, 2), 92 - i * 7, wy0 + bob)
+  }
+  sprite(SPR_HEAD_R, 99, wy0 - 1)
+  outline_centre("YOU REACHED THE SURFACE", 10, 5)
+  let x = outline_print("SCORE ", 60, 26, 4)
+  outline_num(score, x, 26, 6)
+  if new_best {
+    if state_t % 30 < 20 { outline_centre("NEW BEST!", 38, 6) }
+  } else {
+    x = outline_print("BEST ", 66, 38, 4)
+    outline_num(best, x, 38, 5)
+  }
+  if state_t > 60 && state_t % 60 < 40 { outline_centre("PRESS A", 116, 5) }
+}
+
+// --- text and maths helpers ------------------------------------------------------------
+
+fn digits(n: int) -> int {
+  let count = 1
+  if n < 0 {
+    count += 1
+    n = -n
+  }
+  while n >= 10 {
+    n /= 10
+    count += 1
+  }
+  return count
+}
+
+fn centre(s: str, y: int, c: int) {
+  print(s, (SCREEN_W - len(s) * 6) / 2, y, c)
+}
+
+fn outline_print(s: str, x: int, y: int, c: int) -> int {
+  print(s, x - 1, y, 0)
+  print(s, x + 1, y, 0)
+  print(s, x, y - 1, 0)
+  print(s, x, y + 1, 0)
+  return print(s, x, y, c)
+}
+
+fn outline_num(v: int, x: int, y: int, c: int) -> int {
+  print(v, x - 1, y, 0)
+  print(v, x + 1, y, 0)
+  print(v, x, y - 1, 0)
+  print(v, x, y + 1, 0)
+  return print(v, x, y, c)
+}
+
+fn outline_centre(s: str, y: int, c: int) {
+  outline_print(s, (SCREEN_W - len(s) * 6) / 2, y, c)
+}
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+fn ease_in(t: fix) -> fix { return t * t }
+fn smooth(t: fix) -> fix { return t * t * (3.0 - 2.0 * t) }
+== sprites ==
+; Palette plan: night 0 is the dark; rock is the purple ramp 1-2-3-4; the worm is warm
+; (paper 5, lantern 6, flame 7, ember 8, wine 9); fireflies are cool (sky 14, ice 15);
+; crystal spikes are wine/ember, the only warm thing that is not you.
+;
+; 1-4: floor details (drawn only where light falls)
+# 1
+........
+........
+...2....
+..232...
+........
+.....2..
+........
+........
+# 2
+........
+.2......
+..2.....
+..22....
+....2...
+....2...
+........
+........
+# 3
+........
+........
+........
+.....22.
+....2332
+.....22.
+........
+........
+# 4
+........
+........
+..3.....
+.333....
+..2..3..
+..2.333.
+.....2..
+........
+; 8: HUD firefly
+# 8
+........
+.e...e..
+.ee.ee..
+..eff...
+..f5f...
+...f....
+........
+........
+; 9: HUD life (a bead of the worm)
+# 9
+........
+..666...
+.65566..
+.65666..
+.66677..
+..777...
+........
+........
+; 10: HUD flare (ready)
+# 10
+...5....
+.5.6.5..
+..666...
+5665665.
+..666...
+.5.6.5..
+...5....
+........
+; 11: HUD flare (spent)
+# 11
+........
+...1....
+..121...
+.12221..
+..121...
+...1....
+........
+........
+; 32-33: crystal spikes (solid)
+# 32
+...1....
+..181...
+..1891..
+.118911.
+.1891891
+18899891
+19999991
+.111111.
+# 33
+.....1..
+.1..181.
+181.1891
+1891891.
+18918991
+18999991
+.199991.
+..1111..
+; 34: the exit, sealed: rock with light leaking through a crack
+# 34
+.444332.
+44333332
+43335332
+43353322
+43335322
+43533322
+43353322
+.322221.
+; 40-41: the exit, open (two frames of shimmer)
+# 40
+.133331.
+13444431
+34455443
+34555543
+34555543
+34455443
+13444431
+.133331.
+# 41
+.133331.
+13445431
+34555543
+45555554
+45555554
+34555543
+13454431
+.133331.
+; 48-49: worm head facing right (open eye, blink). 50-51 (up) are made from these.
+# 48
+..6666..
+.656666.
+65665566
+66655156
+66655156
+66665567
+.666677.
+..7777..
+# 49
+..6666..
+.656666.
+65666666
+66666666
+66611156
+66666667
+.666677.
+..7777..
+; 52-55: body beads, from bright to the tail tip
+# 52
+..6666..
+.655666.
+65566667
+65666667
+66666677
+66666777
+.666777.
+..7777..
+# 53
+........
+..7777..
+.765777.
+.757778.
+.777788.
+.777888.
+..7888..
+........
+# 54
+........
+........
+..8788..
+..8778..
+..8889..
+..8899..
+........
+........
+# 55
+........
+........
+........
+...89...
+...99...
+........
+........
+........
+; 56-57: firefly, wings up and wings down
+# 56
+........
+.e....e.
+.ee..ee.
+..efe...
+...5f...
+...ff...
+....f...
+........
+# 57
+........
+........
+...ff...
+eee5fee.
+.ee5fe..
+...ff...
+....f...
+........
+; 58: a spark of firefly light (particles, title)
+# 58
+........
+........
+...f....
+..f5f...
+...f....
+........
+........
+........
+; 50-51: the head facing up (rotated from 48-49 by the build script)
+# 50
+..6667..
+.665567.
+66511577
+66555567
+66655667
+65666667
+.656666.
+..6666..
+# 51
+..6667..
+.666567.
+66661677
+66661667
+66661667
+65666667
+.656666.
+..6666..
+; 59: firefly halo
+# 59
+..d.d...
+.d.e.d..
+d.e...d.
+.e.....d
+d.....e.
+.d...e.d
+..d.e.d.
+...d.d..
+; 60: firefly halo
+# 60
+...d.d..
+..d.e.d.
+.d...e.d
+d.....e.
+.e.....d
+d.e...d.
+.d.e.d..
+..d.d...
+; 16-31: rock, one tile per combination of open sides (16 + 1 up, 2 right, 4 down, 8 left)
+# 16
+33332333
+23333333
+33323333
+33333332
+33333334
+23333333
+33333333
+32333334
+# 17
+44444444
+43343343
+33334333
+33233243
+33332333
+33333333
+33433233
+23333333
+# 18
+33333221
+33233321
+33333221
+34333321
+33332221
+23233321
+33433221
+33333321
+# 19
+444444..
+4324332.
+33333221
+33334321
+33343221
+33333321
+33233221
+32333321
+# 20
+33333333
+33333333
+33333333
+33332232
+32223333
+32323232
+22222222
+11111111
+# 21
+44444444
+43343343
+33333333
+33334233
+24333333
+32323232
+22222222
+11111111
+# 22
+33333221
+33323321
+34333221
+23333421
+32343221
+32423222
+2222221.
+111111..
+# 23
+444444..
+4334332.
+32333221
+22333321
+33333221
+32323222
+2222221.
+111111..
+# 24
+43323333
+44333434
+42333333
+44223333
+44323333
+43333333
+43333333
+44333333
+# 25
+..444444
+.4343344
+43333433
+42233233
+44333332
+43333333
+43323333
+44333333
+# 26
+43333221
+44333321
+43333221
+43333321
+44333221
+43433321
+43333221
+44243321
+# 27
+..4444..
+.444332.
+43332221
+43333321
+44343221
+43343321
+43323221
+44323221
+# 28
+43343333
+44233333
+43233233
+43323233
+44444343
+42223232
+.2222222
+..111111
+# 29
+..444444
+.4443343
+43233333
+43333332
+44333332
+42323232
+.2222222
+..111111
+# 30
+43333221
+44333321
+43323221
+43333321
+44333221
+42423222
+.222221.
+..1111..
+# 31
+..4444..
+.424332.
+43333221
+43333321
+44333221
+42223222
+.222221.
+..1111..
+== flags ==
+; bit 0 solid, bit 1 spike, bit 2 exit, bit 3 start marker
+16: 01
+17: 01
+18: 01
+19: 01
+20: 01
+21: 01
+22: 01
+23: 01
+24: 01
+25: 01
+26: 01
+27: 01
+28: 01
+29: 01
+30: 01
+31: 01
+32: 03
+33: 03
+34: 04
+35: 08
+36: 08
+37: 08
+38: 08
+== map ==
+; Built from ASCII by a script; each cave is 24 x 15 cells, five caves per band.
+; # rock (autotiled), ^ crystal spike, . floor (with scattered pebbles), E exit,
+; R L U D the worm start. The 11th cave is the title screen backdrop.
+; cave 1 THE HOLLOW
+;   ########################
+;   #......................#
+;   #......................#
+;   #....###.........##....#
+;   #...#####.......####...#
+;   #....###.........##....#
+;   #......................#
+;   #.R....................E
+;   #......................#
+;   #......................#
+;   #.....##.........###...#
+;   #....####.........#....#
+;   #......................#
+;   #......................#
+;   ########################
+@ 0 0
+101414141414141414141414141414141414141414141410
+12......................................02....18
+120301............04..0401....................18
+12....01..191113............0204..191301......18
+12......1d10101017......01......1d101017......18
+12........1c1416......04..........1c16........18
+12......................................02....18
+12..24............03..........................22
+12....03..................03..........01......18
+12....03............04..01....................18
+12..........1913....03............1d1117......18
+12..04....1d141417..................1e........18
+12........04..........................03....0418
+12....03..............................02......18
+101111111111111111111111111111111111111111111110
+; cave 2 PILLAR HALL
+;   ########################
+;   #......................#
+;   #.##....##....##....##.#
+;   #.##....##....##....##.#
+;   #......................#
+;   #......^.......^.......#
+;   #.R....................#
+;   #..........##..........#
+;   #....^.....##.....^....#
+;   #......................E
+;   #.##....##....##....##.#
+;   #.##....##....##....##.#
+;   #......................#
+;   #......................#
+;   ########################
+@ 24 0
+101414141414141414141414141414141414141414141410
+12..........01........................0304....18
+12..1913......021913..01..011913......0219130118
+12..1c16..0202..1c16........1c16........1c16..18
+12....................................020301..18
+12......03....20........04....20......02......18
+12..24........................................18
+12..............01....1913........01..........18
+12..03....20..........1c16..........2103....0318
+12....................01......04....0403..01..22
+12..1913........1913........1913........1913..18
+12..1c16........1c16........1c16........1c160318
+12..........................04......01......0118
+12..04......02..01............................18
+101111111111111111111111111111111111111111111110
+; cave 3 TWIN CHAMBERS
+;   ########################
+;   #..........#...........#
+;   #..........#...........#
+;   #...^......#.....##....#
+;   #..........#.....##....#
+;   #..........#...........#
+;   #.R....................#
+;   #..........#...........#
+;   #....##....#.......^...#
+;   #....##....#...........#
+;   #..........#...........#
+;   #..........#...........#
+;   #...............^......#
+;   #..........#...........#
+;   ################E#######
+@ 48 0
+101414141414141414141410141414141414141414141410
+12....04..............1a03....................18
+12....................1a040404............03..18
+12......2001........021a0401......1913........18
+12..............02....1a....01....1c16........18
+12....................1e............03......0418
+12..24................04......................18
+12..03..........04....1b..........02..........18
+12........1913........1a..01....04....21......18
+12........1c16........1a....03..01............18
+12....03..............1a......0204....03......18
+12..........0204......1e......................18
+12......0103....................21....02......18
+12....................1b04....................18
+101111111111111111111110111111112211111111111110
+; cave 4 THE RING
+;   ########################
+;   #......................#
+;   #......................#
+;   #..^...####..####...^..#
+;   #.....#####..#####.....#
+;   #....######..######....#
+;   #.R..######..######....E
+;   #....##############....#
+;   #....##############....#
+;   #.....############.....#
+;   #..^...##########...^..#
+;   #......................#
+;   #......................#
+;   #......................#
+;   ########################
+@ 72 0
+101414141414141414141414141414141414141414141410
+12....02..01....02............................18
+12....01........01....03..............02......18
+12....2101....19111113....1911111301....21....18
+12..........1910101012....1810101013..........18
+12........191010101012....181010101013........18
+120424....181010101012....181010101012........22
+12........18101010101011111010101010120103....18
+12........1c10101010101010101010101016..0101..18
+12....04....1c1010101010101010101016..........18
+12....21......1c1414141414141414160301..20....18
+12........02..03........02........01....02....18
+12..................01............02..........18
+12............................................18
+101111111111111111111111111111111111111111111110
+; cave 5 SPIRE FIELD
+;   ########################
+;   #......................#
+;   #..^.....^......^...^..#
+;   #......^.....^.........#
+;   #.^.........^.....^....#
+;   #.....^..........^...^.#
+;   #.R......^...^.........#
+;   #...^..........^....^..#
+;   #........^..^......^...#
+;   #..^...............^...#
+;   #.....^....^...^.......E
+;   #..^......^.......^....#
+;   #......^........^......#
+;   #......................#
+;   ########################
+@ 96 0
+101414141414141414141414141414141414141414141410
+12............................02..............18
+1201..21..........20..01........21......21....18
+12..........042104........20..01......02......18
+12..20......04..........21....02....20........18
+12..........2001..................21....0320..18
+12..24............21..01..20........0102......18
+12......21..04................20..04....21....18
+12................20....20............21......18
+12....21..........02..................21..020118
+12......04..21........21..03..21......01......22
+12..0120....01..010320..01..........21........18
+12............20........0104....20..........0418
+12..........0304..............0202....02......18
+101111111111111111111111111111111111111111111110
+; cave 6 SWITCHBACK
+;   ########################
+;   #.R....................#
+;   #.........^............#
+;   #......................#
+;   #################......#
+;   #......................#
+;   #.....^.........^......#
+;   #......................#
+;   #......#################
+;   #......................#
+;   #..........^...........#
+;   #......................#
+;   #....^.............^...#
+;   #......................E
+;   ########################
+@ 0 15
+101414141414141414141414141414141414141414141410
+12..24..................04..............04....18
+12..............04..20..........04....01......18
+12....04....04................01..............18
+1015151515151515151515151515151517....0103..0218
+12..........................03......02........18
+12..........20..................21............18
+1201......04......0303..............02........18
+12......01..011d15151515151515151515151515151510
+12....................03..................02..18
+12............03......21....01......02..03....18
+12............................0401......04....18
+12........20................04........21..02..18
+12................04..01......................22
+101111111111111111111111111111111111111111111110
+; cave 7 THE COMB
+;   ########################
+;   #..#....#....#....#....#
+;   #..#....#....#....#....#
+;   #..#....#....#....#....#
+;   #..#....#....#....#....#
+;   #......................#
+;   #.R....................#
+;   #......................#
+;   #....#....#....#....#..#
+;   #....#....#....#....#..#
+;   #....#....#....#....#..#
+;   #....#....#....#....#..#
+;   #......................#
+;   #......^.......^.......#
+;   ###########E############
+@ 24 15
+101414101414141410141414141014141414101414141410
+12....1a02......1a02..02..1a........1a..03....18
+12....1a........1a..02....1a........1a..03..0318
+12..021a01......1a........1a....03..1a....01..18
+12..021e........1e..02....1e......021e......0318
+12..................01....0401................18
+12..24....04......01........................0318
+12............................04..............18
+1202......1b..03..021b........1b........1b....18
+12........1a....01..1a..04....1a....02021a....18
+1201......1a....04..1a........1a........1a....18
+12......011e........1e........1e........1e....18
+12....01..04..........................02......18
+12............21..............20....04......0318
+101111111111111111111122111111111111111111111110
+; cave 8 CRYSTAL MAZE
+;   ########################
+;   #..........##..........#
+;   #..........##..........#
+;   #..####....##....####..#
+;   #..####..........####..#
+;   #..##......^^......##..#
+;   #..##..##########..##..#
+;   #.R....##########......E
+;   #..##..##########..##..#
+;   #..##..............##..#
+;   #..####....##....####..#
+;   #..####....##....####..#
+;   #..........##..........#
+;   #..........##..........#
+;   ########################
+@ 48 15
+101414141414141414141410101414141414141414141410
+12........03..01......1812..0201........01....18
+12......0403........021812........02..........18
+12....19111113..02....1c16........19111113....18
+1202..18101416....................1c14101202..18
+12....1812..01....04..2120............1812....18
+12....1c16....19111111111111111113....1c16....18
+12..24........18101010101010101012..020301..0122
+12....1913....1c141414141414141416....1913....18
+12....18120403..02..04................1812....18
+12..0418101113........1913....020219111012....18
+1202..1c141416..03..021812..0403..1c141416....18
+12..................021812..................0318
+12..02..............021812........03..03......18
+101111111111111111111110101111111111111111111110
+; cave 9 THE NARROWS
+;   ########################
+;   #.....#.........#......#
+;   #.....#.........#......#
+;   #.....#...^.....#..^...#
+;   #.....####...####......#
+;   #.R...............##...#
+;   #.....####...####.##...#
+;   ###..##.......##.......#
+;   #.....#...##...#....####
+;   #.....#...##...#.......#
+;   #..^..#........###.....#
+;   #.....##..^^...........#
+;   #......................#
+;   #....#####....####.....E
+;   ########################
+@ 72 15
+101414141414101414141414141414141014141414141410
+12......02..1a............01....1a............18
+12..........1a02............01..1a............18
+12..........1a......20..........1a..0121....0418
+1201........1c151517......1d151516............18
+12..24....030102............01......1913......18
+12..........1915151701....1d111117..1c16......18
+101517....1d12..............1c12..............18
+12....0202041a......1913......1a........1d151510
+12..........1a......1c1601....1a..............18
+12....21..021a........0103..041c1517......020118
+12..........1c17....2120..................04..18
+12................01..02............01........18
+12........1911111113..03....19111113........0222
+101111111110101010101111111110101010111111111110
+; cave 10 THE DEEP
+;   ########################
+;   #....^.....#.....^.....#
+;   #..........#...........#
+;   #..###..^..#..^..###...#
+;   #..#...........#.......#
+;   #..#..####...........^.#
+;   #.R...#..#..^..###.....#
+;   #.....#.....#..#...#...#
+;   ###...###...#......#...#
+;   #.........^.####...#...#
+;   #..^..............^#...#
+;   #.....###.....^........#
+;   #..#.....#....##..###..E
+;   #..#..^..#.............#
+;   ########################
+@ 96 15
+101414141414141414141410141414141414141414141410
+1202......21......01..1a......01..2003........18
+1202..........04......1a......................18
+12....191517....21....1e....21....1d1517..04..18
+12....1a......................1f..............18
+12..021e03..19151513......................200218
+12..24......1a..031e....20....191517..........18
+12..........1a......01..1b..041e03....1b......18
+101517......1c1517......1a............1a04....18
+12........02..03....20..1c151517......1a....0318
+1201..20........01..................211e..03..18
+12......03..1d1517..04......20....040403......18
+1201..1b..........1b02......1d17....1d1517....22
+12....1a....21....1a..........................18
+101111101111111111101111111111111111111111111110
+; cave 11 TITLE
+;   ########################
+;   ########################
+;   ########################
+;   ###.......######.......#
+;   #......................#
+;   #..^................^..#
+;   #......................#
+;   #.R.......##...........#
+;   #......................#
+;   #......................#
+;   #..^..............^....#
+;   #......................#
+;   #......................#
+;   ##....................##
+;   ########################
+@ 0 30
+101010101010101010101010101010101010101010101010
+101010101010101010101010101010101010101010101010
+101010141414141414141010101010101414141414141410
+101416........02....1c1414141416..............18
+12..............01......01..............02....18
+12....20......................02......0420....18
+12......03..........04............02..01....0118
+120224..............1d17......03..............18
+12..............01..................03........18
+12..............................01......0403..18
+12....21......................04....20........18
+12..02........................................18
+12..03....02..04..03....02....01..............18
+1013..........01........02....02......01....1910
+101011111111111111111111111111111111111111111010
+== instruments ==
+; Music (channels 0-2; channel 3 is left free for effects)
+; 0: lead, a soft triangle with a slow vibrato, like a voice in a cave
+0: wave=3 attack=2 decay=12 sustain=7 release=12 vibrato=3 vibspeed=5
+; 1: bass, triangle, short so repeated notes stay distinct
+1: wave=3 attack=0 decay=14 sustain=5 release=6
+; 2: drip, a square plink that slides up
+2: wave=2 attack=0 decay=5 sustain=0 release=2 sweep=24
+; 3: thump, noise swept down (a heartbeat in the rock)
+3: wave=5 attack=0 decay=6 sustain=0 release=1 sweep=-48
+; Effects
+; 5: eat chirp
+5: wave=1 attack=0 decay=6 sustain=0 release=2 sweep=12
+; 6: bump against rock
+6: wave=3 attack=0 decay=8 sustain=0 release=2 sweep=-40
+; 7: death, a long falling hiss
+7: wave=5 attack=0 decay=50 sustain=0 release=10 sweep=-5
+; 8: chime for the exit and the endings
+8: wave=3 attack=0 decay=10 sustain=6 release=8 vibrato=4 vibspeed=6
+; 9: flare, a rising rush of noise
+9: wave=5 attack=6 decay=40 sustain=0 release=10 sweep=16
+; 10: whoosh into the exit
+10: wave=0 attack=0 decay=20 sustain=0 release=4 sweep=40
+; 11: blip for menus and the tally
+11: wave=1 attack=0 decay=3 sustain=0 release=1
+; 12: pop of a bead going out
+12: wave=2 attack=0 decay=4 sustain=0 release=1 sweep=-24
+; 13: heartbeat when your glow is nearly gone
+13: wave=3 attack=0 decay=6 sustain=0 release=2 sweep=-20
+== patterns ==
+; THE SONG "Under the Hill": A minor, speed 9, 16 rows a pattern (144 ticks).
+; Chords per order row: Am|G, F|E, Am|C, Dm|E, then two rows without the lead.
+; 0: lead over Am | G
+# 0 speed=9
+E-5 0 c
+...
+...
+...
+A-4 0 a
+...
+C-5 0 b
+...
+D-5 0 c
+...
+...
+B-4 0 a
+...
+G-4 0 a
+...
+off
+; 1: lead over F | E (the G# leans back to A)
+# 1 speed=9
+C-5 0 b
+...
+A-4 0 a
+...
+F-4 0 a
+...
+A-4 0 a
+...
+G#4 0 b
+...
+...
+...
+B-4 0 a
+...
+E-4 0 a
+off
+; 2: lead over Am | C
+# 2 speed=9
+A-4 0 b
+...
+C-5 0 b
+...
+E-5 0 c
+...
+...
+D-5 0 a
+E-5 0 c
+...
+G-5 0 b
+...
+E-5 0 a
+...
+C-5 0 a
+off
+; 3: lead over Dm | E
+# 3 speed=9
+F-5 0 b
+...
+E-5 0 a
+...
+D-5 0 b
+...
+A-4 0 a
+...
+B-4 0 b
+...
+G#4 0 a
+...
+E-4 0 b
+...
+...
+off
+; 4: bass under Am | G
+# 4 speed=9
+A-2 1 d
+...
+...
+...
+E-3 1 a
+...
+A-2 1 b
+...
+G-2 1 d
+...
+...
+...
+D-3 1 a
+...
+G-2 1 b
+...
+; 5: bass under F | E
+# 5 speed=9
+F-2 1 d
+...
+...
+...
+C-3 1 a
+...
+F-2 1 b
+...
+E-2 1 d
+...
+...
+...
+B-2 1 a
+...
+E-2 1 b
+...
+; 6: bass under Am | C
+# 6 speed=9
+A-2 1 d
+...
+...
+...
+E-3 1 a
+...
+A-2 1 b
+...
+C-3 1 d
+...
+...
+...
+G-2 1 a
+...
+C-3 1 b
+...
+; 7: bass under Dm | E
+# 7 speed=9
+D-3 1 d
+...
+...
+...
+A-2 1 a
+...
+D-3 1 b
+...
+E-2 1 d
+...
+...
+...
+B-2 1 a
+...
+E-3 1 b
+...
+; 8: thumps and drips
+# 8 speed=9
+C-3 3 9
+...
+...
+E-6 2 5
+...
+...
+...
+...
+C-3 3 7
+...
+...
+B-5 2 4
+...
+...
+E-6 2 2
+...
+; 9: thumps and drips, the other way round
+# 9 speed=9
+C-3 3 9
+...
+...
+...
+...
+...
+A-5 2 5
+...
+C-3 3 7
+...
+...
+...
+...
+E-6 2 4
+...
+C-6 2 2
+; EFFECTS
+; 16-20: eating a firefly, one step higher for each in the cave
+# 16 speed=2
+C-5 5 c
+G-5 5 c
+C-6 5 b
+# 17 speed=2
+D-5 5 c
+A-5 5 c
+D-6 5 b
+# 18 speed=2
+E-5 5 c
+B-5 5 c
+E-6 5 b
+# 19 speed=2
+G-5 5 c
+D-6 5 c
+G-6 5 b
+# 20 speed=2
+A-5 5 c
+E-6 5 c
+A-6 5 b
+; 21: bump
+# 21 speed=6
+C-3 6 d
+; 22: death
+# 22 speed=40
+C-4 7 f
+; 23: pop
+# 23 speed=2
+E-6 c 9
+; 24: the exit opens
+# 24 speed=4
+A-4 8 b
+C-5 8 b
+E-5 8 b
+A-5 8 c
+C-6 8 b
+E-6 8 a
+; 25: into the exit
+# 25 speed=14
+C-4 a b
+; 26: flare
+# 26 speed=30
+C-5 9 d
+; 27: start
+# 27 speed=3
+A-5 b b
+E-6 b c
+; 28: tally tick
+# 28 speed=2
+C-6 b 6
+; 29: game over
+# 29 speed=14
+E-4 8 a
+C-4 8 a
+A-3 8 a
+off
+; 30: the surface (A major)
+# 30 speed=7
+A-4 8 b
+C#5 8 b
+E-5 8 b
+A-5 8 c
+...
+E-5 8 a
+A-5 8 c
+...
+...
+off
+; 31: heartbeat
+# 31 speed=4
+A-2 d b
+...
+A-2 d 7
+; 32: menu blip
+# 32 speed=2
+A-5 b 8
+== order ==
+; lead, bass, drips, (effects)
+00 04 08 --
+01 05 09 --
+02 06 08 --
+03 07 09 --
+-- 04 08 --
+-- 05 09 --
+== songs ==
+0: start=0 end=5 loop=0
