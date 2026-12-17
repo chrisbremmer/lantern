@@ -1,5 +1,10 @@
 # Machine (CPU, firmware, syscall dispatch) — spec notes
 
+> **Read `machine-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `machine-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Places where `docs/spec/` was silent or could be read two ways, and what
 `src/machine/machine.js` / `mathlib.js` do. None of these needed a spec edit to
 proceed; each is covered by a test in `tests/unit/machine/`.

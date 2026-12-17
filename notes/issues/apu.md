@@ -1,5 +1,10 @@
 # APU — spec notes (src/machine/apu.js)
 
+> **Read `apu-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `apu-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Places where `docs/spec/03-audio.md` left room, and what the sound chip does. Nothing
 here contradicts the spec text; the first section is the one worth a decision.
 

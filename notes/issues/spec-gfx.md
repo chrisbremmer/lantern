@@ -1,5 +1,10 @@
 # Graphics black-box tests (`tests/spec/gfx/`) — spec questions and assumptions
 
+> **Read `gpu-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `gpu-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Written by the agent that owns `tests/spec/gfx/`. These are places where
 `docs/spec/02-graphics.md` (with `01-machine.md` §1 and `07-interfaces.md` §2) did not
 settle a behaviour. Each entry says what the tests assume, and whether a test depends

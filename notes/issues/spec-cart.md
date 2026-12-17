@@ -1,5 +1,10 @@
 # tests/spec/cart — notes
 
+> **Read `cart-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `cart-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Black-box tests for carts and ROM files, written from `docs/spec/06-cart.md`,
 `03-audio.md` §1, `01-machine.md` §1 and `07-interfaces.md` §7 without reading
 `src/cart/`.

@@ -1,5 +1,10 @@
 # Audio spec tests (tests/spec/audio) — notes
 
+> **Read `apu-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `apu-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Black-box tests for `Apu`, written from `docs/spec/03-audio.md` without reading
 `src/machine/apu.js`. `LANTERN_AUDIO_SELFTEST=1` runs them against the tests' own
 reference model (`model.js`) instead of the chip.

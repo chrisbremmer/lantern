@@ -1,5 +1,10 @@
 # Graphics hardware and font (`src/machine/gpu.js`, `src/machine/font.js`) — spec notes
 
+> **Read `gpu-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `gpu-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Places where `docs/spec/02-graphics.md` could be read two ways, and what the `Gpu`
 does. None of them blocked the work. They agree with the readings recorded
 independently in `notes/issues/spec-gfx.md` and `notes/issues/machine.md` (item 14),

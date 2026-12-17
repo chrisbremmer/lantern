@@ -1,5 +1,10 @@
 # Wick compiler — spec questions and what was assumed
 
+> **Read `wick-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `wick-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Owner: the Wick compiler (`src/wick/`). Each item says where the spec (`docs/spec/04-wick.md`
 unless noted) is silent or ambiguous, and the reading the compiler implements. None of
 these blocked anything; they are listed so the spec can be tightened on purpose.

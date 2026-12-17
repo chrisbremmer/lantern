@@ -1,5 +1,10 @@
 # Black-box machine tests (`tests/spec/cpu/`) — spec notes
 
+> **Read `machine-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `machine-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Written from `docs/spec/` alone, without reading `src/machine/machine.js` or
 `mathlib.js`. Each item says where the spec is silent or can be read two ways, what the
 tests assume, and whether a test depends on it. The same assumptions are encoded in the

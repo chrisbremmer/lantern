@@ -1,5 +1,10 @@
 # Carts and ROMs — spec notes (src/cart/)
 
+> **Read `cart-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `cart-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Places where `docs/spec/06-cart.md` (and `07-interfaces.md` §7) left room, and what
 `text.js`, `rom.js` and `build.js` do. Nothing here needed a spec edit to proceed; each
 reading is pinned by a test in `tests/unit/cart/`. The first section is the one worth a

@@ -1,5 +1,10 @@
 # Black-box Wick tests (`tests/spec/wick/`) — spec notes
 
+> **Read `wick-reconcile.md` with this file.** These are the author's notes from before the two
+> sides were reconciled. Where `wick-reconcile.md` says something different, it is
+> the current word. The open questions from every area are collected in
+> `notes/core-report.md`.
+
 Written from `docs/spec/` alone, without reading anything under `src/wick/`. Each item
 says where the spec is silent or can be read two ways and what the tests assume.
 
