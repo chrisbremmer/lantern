@@ -1,0 +1,2450 @@
+lantern cart v1
+title: Dusk & Dawn
+author: Lantern Launch Team
+desc: Night and day fight over an 8 x 8 board. Trap a line of the other side's discs to turn them to yours, against a friend or a machine that thinks ahead.
+genre: Board game
+poster: 600
+demo: 0:- 70:RIGHT 71:- 74:A 75:- 105:UP 106:- 111:RIGHT 112:- 117:A 118:- 222:RIGHT 223:- 228:RIGHT 229:- 234:A 235:- 343:UP 344:- 349:UP 350:- 355:UP 356:- 361:UP 362:- 367:A 368:- 472:DOWN 473:- 478:DOWN 479:- 484:RIGHT 485:- 490:RIGHT 491:- 496:RIGHT 497:- 502:A 503:- 611:DOWN 612:- 617:DOWN 618:- 623:LEFT 624:- 629:A 630:- 734:UP 735:- 740:UP 741:- 746:UP 747:- 752:LEFT 753:- 758:A 759:- 867:DOWN 868:- 873:DOWN 874:- 879:DOWN 880:- 885:DOWN 886:- 891:DOWN 892:- 897:A 898:- 1006:UP 1007:- 1012:UP 1013:- 1018:UP 1019:- 1024:RIGHT 1025:- 1030:RIGHT 1031:- 1036:A 1037:- 1141:DOWN 1142:- 1147:DOWN 1148:- 1153:DOWN 1154:- 1159:LEFT 1160:- 1165:LEFT 1166:- 1171:LEFT 1172:- 1177:A 1178:- 1286:UP 1287:- 1292:UP 1293:- 1298:RIGHT 1299:- 1304:RIGHT 1305:- 1310:RIGHT 1311:- 1316:RIGHT 1317:- 1322:RIGHT 1323:- 1328:A 1329:- 1437:DOWN 1438:- 1443:DOWN 1444:- 1449:A 1450:- 1558:UP 1559:- 1564:UP 1565:- 1570:RIGHT 1571:- 1576:A 1577:- 1681:DOWN 1682:- 1687:DOWN 1688:- 1693:DOWN 1694:- 1699:DOWN 1700:- 1705:DOWN 1706:- 1711:DOWN 1712:- 1717:LEFT 1718:- 1723:LEFT 1724:- 1729:LEFT 1730:- 1735:LEFT 1736:- 1741:LEFT 1742:- 1747:A 1748:- 1852:UP 1853:- 1858:UP 1859:- 1864:UP 1865:- 1870:A 1871:- 1975:UP 1976:- 1981:UP 1982:- 1987:UP 1988:- 1993:RIGHT 1994:- 1999:RIGHT 2000:- 2005:A 2006:- 2114:DOWN 2115:- 2120:DOWN 2121:- 2126:DOWN 2127:- 2132:DOWN 2133:- 2138:DOWN 2139:- 2144:LEFT 2145:- 2150:A 2151:- 2259:DOWN 2260:- 2265:RIGHT 2266:- 2271:RIGHT 2272:- 2277:RIGHT 2278:- 2283:RIGHT 2284:- 2289:RIGHT 2290:- 2295:RIGHT 2296:- 2301:A 2302:- 2410:UP 2411:- 2416:UP 2417:- 2422:UP 2423:- 2428:UP 2429:- 2434:UP 2435:- 2440:UP 2441:- 2446:LEFT 2447:- 2452:A 2453:- 2569:DOWN 2570:- 2575:DOWN 2576:- 2581:DOWN 2582:- 2587:DOWN 2588:- 2593:DOWN 2594:- 2599:DOWN 2600:- 2605:LEFT 2606:- 2611:LEFT 2612:- 2617:A 2618:- 2726:DOWN 2727:- 2732:RIGHT 2733:- 2738:RIGHT 2739:- 2744:RIGHT 2745:- 2750:A 2751:- 2867:UP 2868:- 2873:UP 2874:- 2879:UP 2880:- 2885:UP 2886:- 2891:LEFT 2892:- 2897:LEFT 2898:- 2903:LEFT 2904:- 2909:LEFT 2910:- 2915:LEFT 2916:- 2921:LEFT 2922:- 2927:A 2928:- 3040:DOWN 3041:- 3046:DOWN 3047:- 3052:DOWN 3053:- 3058:LEFT 3059:- 3064:A 3065:- 3177:UP 3178:- 3183:UP 3184:- 3189:RIGHT 3190:- 3195:RIGHT 3196:- 3201:RIGHT 3202:- 3207:RIGHT 3208:- 3213:A 3214:- 3322:DOWN 3323:- 3328:DOWN 3329:- 3334:LEFT 3335:- 3340:LEFT 3341:- 3346:LEFT 3347:- 3352:LEFT 3353:- 3358:LEFT 3359:- 3364:A 3365:- 3473:UP 3474:- 3479:UP 3480:- 3485:UP 3486:- 3491:UP 3492:- 3497:UP 3498:- 3503:A 3504:- 3608:DOWN 3609:- 3614:RIGHT 3615:- 3620:RIGHT 3621:- 3626:RIGHT 3627:- 3632:RIGHT 3633:- 3638:RIGHT 3639:- 3644:A 3645:-
+
+== code ==
+// DUSK & DAWN — a disc-flipping board game for two sides of the sky.
+//
+// Place a disc so that a straight line of the other side's discs is trapped between
+// it and one of yours; the whole line turns over. No move, no turn. When neither side
+// can move, the side with more discs wins.
+//
+// Boards are 10 x 10 bytes: an 8 x 8 field inside a ring of WALL cells, so the eight
+// directions (-11 -10 -9 -1 +1 +9 +10 +11) never need a bounds test. Square (row r,
+// column c) is (r + 1) * 10 + c + 1.
+//
+// The computer searches with negamax and alpha-beta on an explicit stack (one board
+// per ply, in sb), a slice of work every frame, so the screen never stops moving.
+// Three strengths: GLIMMER looks one move ahead and is careless, EMBER looks three
+// ahead, BLAZE deepens move by move for up to two seconds and plays the last ten or
+// so empties perfectly.
+
+// ---------------------------------------------------------------- memory layout
+// The three board arrays are the first globals, so their addresses are known
+// (globals are placed in declaration order from 0x8000) and memcpy/peek/poke can
+// work on them directly. init() checks this.
+const MAXPLY = 30
+const BS = 100
+const NHIST = 64
+var sb: byte[MAXPLY * BS]           // search boards, one per ply
+var hb: byte[NHIST * BS]            // history boards for undo
+var gb: byte[BS]                    // the game board
+const SB = 0x8000
+const HB = SB + MAXPLY * BS
+const GB = HB + NHIST * BS
+
+const EMPTY = 0
+const DUSK = 1
+const DAWN = 2
+const WALL = 3
+
+// ---------------------------------------------------------------- screens
+const ST_TITLE = 0
+const ST_PLAY = 1
+const ST_OVER = 2
+
+const PH_INPUT = 0
+const PH_THINK = 1
+const PH_ANIM = 2
+const PH_PASS = 3
+const PH_END = 4
+
+// layout
+const CELL = 14
+const BX = 5                        // the board's outer grid line
+const BY = 7
+const PX = 126                      // panel left
+
+// animation
+const FLIP_LEN = 14
+const DROP_LEN = 9
+const RIPPLE = 4
+
+// save slots
+const SLOT_WINS = 0                 // 0, 1, 2: wins against each strength
+const SLOT_BEST = 3                 // 3, 4, 5: best winning margin against each
+const SLOT_PLAYED = 6               // 6, 7, 8: games finished against each
+const SLOT_HINTS = 9                // 1 = hints off
+const SLOT_OPP = 10                 // last opponent chosen on the title (0-3)
+const SLOT_SIDE = 11                // last side chosen (1 dusk, 2 dawn)
+const SLOT_FRIEND = 12              // games finished with a friend
+
+const INF = 1000000
+const WIN = 30000
+
+var think_letters: str[8] = ["T", "H", "I", "N", "K", "I", "N", "G"]
+var opp_names: str[4] = ["GLIMMER", "EMBER", "BLAZE", "A FRIEND"]
+var opp_blurb: str[4] = ["CARELESS, ONE MOVE AHEAD", "THINKS THREE MOVES AHEAD", "DEEP SEARCH, NO MERCY", "PASS THE PAD"]
+
+// ---------------------------------------------------------------- tables
+var dirs: int[8] = [-11, -10, -9, -1, 1, 9, 10, 11]
+
+// positional value of each square for its owner, row by row
+var w8: int[64] = [
+  120, -25, 14,  6,  6, 14, -25, 120,
+  -25, -45, -4, -3, -3, -4, -45, -25,
+   14,  -4,  3,  2,  2,  3,  -4,  14,
+    6,  -3,  2,  0,  0,  2,  -3,   6,
+    6,  -3,  2,  0,  0,  2,  -3,   6,
+   14,  -4,  3,  2,  2,  3,  -4,  14,
+  -25, -45, -4, -3, -3, -4, -45, -25,
+  120, -25, 14,  6,  6, 14, -25, 120]
+var wt: int[BS]                     // w8 laid out on the 10 x 10 board
+var order: int[64]                  // squares, best first: the move-ordering of the search
+var emp: int[64]                    // the squares empty at the root of a search, in order
+var emp_n = 0
+
+// ---------------------------------------------------------------- the search
+const MAXMV = 36
+var s_side: int[MAXPLY]
+var s_depth: int[MAXPLY]
+var s_alpha: int[MAXPLY]
+var s_beta: int[MAXPLY]
+var s_best: int[MAXPLY]
+var s_n: int[MAXPLY]
+var s_i: int[MAXPLY]                // index of the move being searched; -1 = passing
+var s_ev: int[MAXPLY]               // positional score, Dusk's point of view
+var s_disc: int[MAXPLY]             // Dusk discs minus Dawn discs
+var s_empty: int[MAXPLY]
+var s_pass: bool[MAXPLY]            // this node was reached by a pass
+var s_moves: byte[MAXPLY * MAXMV]
+var s_j: int[MAXPLY]                // where next_move() continues in emp
+var s_seen: int[MAXPLY]             // empty squares passed so far by next_move()
+var sp = 0                          // the ply being worked on
+var s_ret = 0                       // value travelling up the stack
+var s_up = false                    // true while a value travels up
+var work = 0                        // work units left this frame
+var fx_n = 0                        // discs flipped by the last apply()
+
+var r_moves: int[MAXMV]             // root moves, best first after each iteration
+var r_score: int[MAXMV]
+var r_noise: int[MAXMV]
+var r_n = 0
+var it_depth = 0
+var it_best = -1
+var best_move = -1
+var best_score = 0
+var depth_done = 0
+var think_t = 0
+var think_done = false
+var cpu_maxdepth = 1
+var cpu_noise = 0
+var cpu_soft = 60
+var cpu_hard = 150
+var cpu_min = 30
+var cpu_mobility = false            // BLAZE: values having moves, and denying them
+var cpu_greedy = false              // GLIMMER: counts discs instead of judging squares
+var nodes = 0
+
+const WORK_PER_FRAME = 340
+
+// ---------------------------------------------------------------- game state
+var state = ST_TITLE
+var state_t = 0
+var phase = PH_INPUT
+var phase_t = 0
+var turn = DUSK
+var is_human: bool[3]
+var level = 2                       // 0-2 the computer, 3 a friend
+var you = DUSK                      // the human's side against the computer
+var hints = true
+var n_dusk = 2
+var n_dawn = 2
+var legal: bool[BS]
+var n_legal = 0
+var last_move = -1
+var passed_side = 0
+var anim_wait = 0
+var moves_made = 0
+var count_rows = 8                  // the end-of-game tally counts this many rows
+
+var hist_turn: byte[NHIST]
+var hist_last: int[NHIST]
+var hist_n = 0
+
+var fl_t: int[BS]                   // flip countdown (delay + FLIP_LEN)
+var drop_t: int[BS]                 // drop countdown for a newly placed disc
+var pv: bool[BS]                    // discs the cursor's move would turn
+var pv_sq = -1
+var tick_n = 0                      // flip ticks sounded for this move
+var flips_this = 0
+
+// cursor
+var cur_c = 2
+var cur_r = 3
+var cur_x = 0.0
+var cur_y = 0.0
+var cur_shake = 0
+var rep_t: int[4]
+
+// feel
+var shake = 0
+var flash = 0
+var flash_side = 0
+var fade = 0.0                      // 0 = black, 1 = full
+var fade_to = -1                    // state to switch to once faded out
+var mood = 0.0                      // -1 dusk sky .. +1 dawn sky
+var base: byte[48]
+
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, col: int }
+const MAXP = 48
+var parts: Part[MAXP]
+
+// pause menu
+var paused = false
+var pause_sel = 0
+
+// title menu
+var menu_row = 0
+var title_t = 0
+
+// results
+var res_winner = 0                  // DUSK, DAWN or 0 for a draw
+var res_margin = 0
+var res_new_best = false
+var res_you_won = false
+var res_wins = 0
+var res_played = 0
+
+// big lettering: lit pixels of captured words
+const MAX_LIT = 1100
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var word_a: int[24]
+var word_b: int[24]
+var word_w: int[24]
+const W_DUSK = 0
+const W_AMP = 1
+const W_DAWN = 2
+const W_DIGIT = 3                   // 3..12
+const W_YOUWIN = 13
+const W_YOULOSE = 14
+const W_DRAW = 15
+const W_DUSKWINS = 16
+const W_DAWNWINS = 17
+const W_PAUSED = 18
+
+// ================================================================ init
+fn init() {
+  // the board arrays must sit where the constants say
+  gb[0] = 77
+  if peek(GB) != 77 { trace("layout: gb is not at GB") }
+  gb[0] = 0
+  for i in 0..48 { base[i] = peek(0x7100 + i) }
+  for i in 0..BS { wt[i] = 0 }
+  for r in 0..8 {
+    for c in 0..8 { wt[(r + 1) * 10 + c + 1] = w8[r * 8 + c] }
+  }
+  build_order()
+  capture_words()
+  let h = load(SLOT_HINTS)
+  hints = h == 0
+  level = load(SLOT_OPP)
+  if level < 0 || level > 3 { level = 2 }
+  you = load(SLOT_SIDE)
+  if you != DAWN { you = DUSK }
+  fade = 0.0
+  go(ST_TITLE)
+  music(0)
+}
+
+// Squares sorted by positional value, so the search tries corners first.
+fn build_order() {
+  for i in 0..64 { order[i] = (i / 8 + 1) * 10 + i % 8 + 1 }
+  for i in 0..64 {
+    let bi = i
+    for j in i + 1..64 {
+      if wt[order[j]] > wt[order[bi]] { bi = j }
+    }
+    let t = order[i]
+    order[i] = order[bi]
+    order[bi] = t
+  }
+}
+
+fn capture(slot: int, word: str) {
+  clear(0)
+  print(word, 0, 0, 1)
+  word_a[slot] = lit_n
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  word_b[slot] = lit_n
+  word_w[slot] = 6 * len(word) - 1
+  clear(0)
+}
+
+fn capture_words() {
+  capture(W_DUSK, "DUSK")
+  capture(W_AMP, "&")
+  capture(W_DAWN, "DAWN")
+  var_digits()
+  capture(W_YOUWIN, "YOU WIN")
+  capture(W_YOULOSE, "YOU LOSE")
+  capture(W_DRAW, "A DRAW")
+  capture(W_DUSKWINS, "DUSK WINS")
+  capture(W_DAWNWINS, "DAWN WINS")
+  capture(W_PAUSED, "PAUSED")
+}
+
+fn var_digits() {
+  capture(W_DIGIT + 0, "0")
+  capture(W_DIGIT + 1, "1")
+  capture(W_DIGIT + 2, "2")
+  capture(W_DIGIT + 3, "3")
+  capture(W_DIGIT + 4, "4")
+  capture(W_DIGIT + 5, "5")
+  capture(W_DIGIT + 6, "6")
+  capture(W_DIGIT + 7, "7")
+  capture(W_DIGIT + 8, "8")
+  capture(W_DIGIT + 9, "9")
+}
+
+// Draw a captured word with blocks of `size`, a shadow, and colours c1 (upper rows)
+// and c2 (lower rows). wave > 0 makes the letters bob.
+fn draw_word(slot: int, x0: int, y0: int, size: int, c1: int, c2: int, sh: int, wave: int) {
+  let a = word_a[slot]
+  let b = word_b[slot]
+  for i in a..b {
+    let lx = lit_x[i]
+    let oy = 0
+    if wave > 0 { oy = int(sin(fix(state_t) / 90 + fix(lx) / 40) * wave) }
+    fill(x0 + lx * size + 1, y0 + lit_y[i] * size + oy + 1, size, size, sh)
+  }
+  for i in a..b {
+    let lx = lit_x[i]
+    let ly = lit_y[i]
+    let oy = 0
+    if wave > 0 { oy = int(sin(fix(state_t) / 90 + fix(lx) / 40) * wave) }
+    let c = c1
+    if ly >= 4 { c = c2 }
+    fill(x0 + lx * size, y0 + ly * size + oy, size, size, c)
+  }
+}
+
+fn word_width(slot: int, size: int) -> int { return word_w[slot] * size }
+
+// A number in big digits, right-aligned so its last column ends at xr.
+fn draw_big_num(n: int, xr: int, y: int, size: int, c1: int, c2: int, sh: int) {
+  let x = xr
+  loop {
+    let d = n % 10
+    x -= 5 * size
+    draw_word(W_DIGIT + d, x, y, size, c1, c2, sh, 0)
+    x -= size
+    n = n / 10
+    if n == 0 { break }
+  }
+}
+
+// ================================================================ states
+fn go(s: int) {
+  state = s
+  state_t = 0
+}
+
+// Fade out, switch to state s, fade back in.
+fn fade_go(s: int) {
+  if fade_to < 0 { fade_to = s }
+}
+
+fn update() {
+  state_t += 1
+  update_fade()
+  update_parts()
+  if cur_shake > 0 { cur_shake -= 1 }
+  if fade_to >= 0 { return }
+  if state == ST_TITLE { update_title() }
+  else if state == ST_PLAY { update_play() }
+  else if state == ST_OVER { update_over() }
+}
+
+fn update_fade() {
+  if fade_to >= 0 {
+    fade -= 0.1
+    if fade <= 0.0 {
+      fade = 0.0
+      let s = fade_to
+      fade_to = -1
+      if s == ST_PLAY { new_game() }
+      if s == ST_TITLE { music(0) }
+      go(s)
+    }
+  } else if fade < 1.0 {
+    fade += 0.08
+    if fade > 1.0 { fade = 1.0 }
+  }
+}
+
+// ---------------------------------------------------------------- title
+fn update_title() {
+  title_t += 1
+  if dir_pressed(BTN_UP) || dir_pressed(BTN_DOWN) {
+    if level < 3 { menu_row = 1 - menu_row } else { menu_row = 0 }
+    sfx(26)
+  }
+  let dx = 0
+  if dir_pressed(BTN_LEFT) { dx = -1 }
+  if dir_pressed(BTN_RIGHT) { dx = 1 }
+  if dx != 0 {
+    if menu_row == 0 {
+      level = (level + dx + 4) % 4
+      if level == 3 { menu_row = 0 }
+    } else {
+      you = 3 - you
+    }
+    sfx(26)
+  }
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    save(SLOT_OPP, level)
+    save(SLOT_SIDE, you)
+    sfx(31)
+    fade_go(ST_PLAY)
+  }
+}
+
+fn dir_pressed(b: int) -> bool {
+  if pressed(b) {
+    rep_t[b] = 0
+    return true
+  }
+  if held(b) {
+    rep_t[b] += 1
+    if rep_t[b] >= 16 && (rep_t[b] - 16) % 5 == 0 { return true }
+  }
+  return false
+}
+
+// ---------------------------------------------------------------- a new game
+fn new_game() {
+  for i in 0..BS {
+    gb[i] = WALL
+    fl_t[i] = 0
+    drop_t[i] = 0
+    pv[i] = false
+  }
+  for r in 0..8 {
+    for c in 0..8 { gb[(r + 1) * 10 + c + 1] = EMPTY }
+  }
+  gb[44] = DAWN
+  gb[45] = DUSK
+  gb[54] = DUSK
+  gb[55] = DAWN
+  is_human[DUSK] = true
+  is_human[DAWN] = true
+  if level < 3 {
+    is_human[3 - you] = false
+    cpu_greedy = level == 0
+    cpu_mobility = level == 2
+    if level == 0 {
+      cpu_maxdepth = 1
+      cpu_noise = 25
+      cpu_soft = 40
+      cpu_hard = 60
+      cpu_min = 34
+    } else if level == 1 {
+      cpu_maxdepth = 3
+      cpu_noise = 10
+      cpu_soft = 60
+      cpu_hard = 140
+      cpu_min = 34
+    } else {
+      cpu_maxdepth = 16
+      cpu_noise = 0
+      cpu_soft = 45
+      cpu_hard = 140
+      cpu_min = 30
+    }
+  }
+  turn = DUSK
+  hist_n = 0
+  last_move = -1
+  moves_made = 0
+  paused = false
+  pause_sel = 0
+  cur_c = 2
+  cur_r = 3
+  cur_x = fix(cell_x(cur_c))
+  cur_y = fix(cell_y(cur_r))
+  mood = 0.0
+  count_rows = 8
+  count_discs()
+  music(1)
+  start_turn()
+}
+
+fn cell_x(c: int) -> int { return BX + c * CELL }
+fn cell_y(r: int) -> int { return BY + r * CELL }
+fn sq_of(r: int, c: int) -> int { return (r + 1) * 10 + c + 1 }
+
+// Count the discs as the player sees them: a disc still turning counts for its old
+// side until it is past edge-on, and a disc still dropping does not count yet.
+fn count_discs() {
+  n_dusk = 0
+  n_dawn = 0
+  for s in 11..count_rows * 10 + 9 {
+    let v = gb[s]
+    if v == DUSK || v == DAWN {
+      if fl_t[s] > FLIP_LEN / 2 { v = 3 - v }
+      if drop_t[s] > 0 { v = 0 }
+      if v == DUSK { n_dusk += 1 }
+      if v == DAWN { n_dawn += 1 }
+    }
+  }
+}
+
+// Fill legal[] for side p on the game board; returns how many.
+fn find_legal(p: int) -> int {
+  let n = 0
+  let o = 3 - p
+  for i in 0..BS { legal[i] = false }
+  for r in 0..8 {
+    for c in 0..8 {
+      let s = sq_of(r, c)
+      if gb[s] == EMPTY && legal_at(GB + s, p, o) {
+        legal[s] = true
+        n += 1
+      }
+    }
+  }
+  return n
+}
+
+fn start_turn() {
+  n_legal = find_legal(turn)
+  if n_legal == 0 {
+    let other = 3 - turn
+    let m = find_legal(other)
+    if m == 0 {
+      for i in 0..BS { legal[i] = false }
+      n_legal = 0
+      set_phase(PH_END)
+      return
+    }
+    // this side must pass
+    passed_side = turn
+    turn = other
+    n_legal = m
+    sfx(27)
+    set_phase(PH_PASS)
+    return
+  }
+  begin_move()
+}
+
+// The side to move has moves: hand over to the player or the computer.
+fn begin_move() {
+  if is_human[turn] {
+    set_phase(PH_INPUT)
+    // keep the cursor where it is if that is a legal square; otherwise go to the
+    // nearest legal square, so the first press of A always does something
+    let s = sq_of(cur_r, cur_c)
+    if !legal[s] { cursor_to_nearest() }
+    update_preview()
+  } else {
+    set_phase(PH_THINK)
+    start_think()
+  }
+}
+
+fn set_phase(p: int) {
+  phase = p
+  phase_t = 0
+}
+
+fn cursor_to_nearest() {
+  let bd = 1000
+  let br = cur_r
+  let bc = cur_c
+  for r in 0..8 {
+    for c in 0..8 {
+      if legal[sq_of(r, c)] {
+        let d = abs(r - cur_r) + abs(c - cur_c)
+        if d < bd {
+          bd = d
+          br = r
+          bc = c
+        }
+      }
+    }
+  }
+  cur_r = br
+  cur_c = bc
+}
+
+// Work out which discs the move under the cursor would turn.
+fn update_preview() {
+  for i in 0..BS { pv[i] = false }
+  pv_sq = -1
+  let s = sq_of(cur_r, cur_c)
+  if phase != PH_INPUT || !legal[s] { return }
+  pv_sq = s
+  let p = turn
+  let o = 3 - p
+  for di in 0..8 {
+    let d = dirs[di]
+    let t = s + d
+    while gb[t] == o { t += d }
+    if gb[t] == p && t != s + d {
+      let u = s + d
+      while u != t {
+        pv[u] = true
+        u += d
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- play
+fn update_play() {
+  if paused {
+    update_pause()
+    return
+  }
+  if pressed(BTN_START) && phase != PH_END {
+    paused = true
+    pause_sel = 0
+    sfx(26)
+    return
+  }
+  phase_t += 1
+  update_cursor_motion()
+  update_anims()
+  if phase == PH_INPUT { update_input() }
+  else if phase == PH_THINK { update_think() }
+  else if phase == PH_ANIM {
+    anim_wait -= 1
+    if anim_wait <= 0 {
+      turn = 3 - turn
+      start_turn()
+    }
+  } else if phase == PH_PASS {
+    if phase_t > 100 || (phase_t > 20 && pressed(BTN_A)) { begin_move() }
+  } else if phase == PH_END {
+    // the tally: rows are counted one by one, top to bottom
+    let row = (phase_t - 16) / 6
+    if phase_t >= 16 && (phase_t - 16) % 6 == 0 && row < 8 { sfx(21 + row % 4) }
+    count_rows = clamp(row + 1, 0, 8)
+    if phase_t == 16 + 48 + 30 {
+      count_rows = 8
+      finish_game()
+    }
+  }
+  // the sky leans toward whoever leads
+  let total = n_dusk + n_dawn
+  let target = 0.0
+  if total > 0 { target = fix(n_dawn - n_dusk) / total }
+  mood = lerp(mood, target, 0.04)
+}
+
+fn update_pause() {
+  if pressed(BTN_START) || pressed(BTN_B) {
+    paused = false
+    sfx(26)
+    return
+  }
+  if dir_pressed(BTN_UP) {
+    pause_sel = (pause_sel + 2) % 3
+    sfx(26)
+  }
+  if dir_pressed(BTN_DOWN) {
+    pause_sel = (pause_sel + 1) % 3
+    sfx(26)
+  }
+  if pressed(BTN_A) {
+    if pause_sel == 0 {
+      paused = false
+      sfx(26)
+    } else if pause_sel == 1 {
+      hints = !hints
+      let h = 0
+      if !hints { h = 1 }
+      save(SLOT_HINTS, h)
+      sfx(26)
+    } else {
+      paused = false
+      sfx(30)
+      fade_go(ST_TITLE)
+    }
+  }
+}
+
+fn update_cursor_motion() {
+  cur_x = lerp(cur_x, fix(cell_x(cur_c)), 0.45)
+  cur_y = lerp(cur_y, fix(cell_y(cur_r)), 0.45)
+}
+
+fn update_input() {
+  let moved = false
+  if dir_pressed(BTN_LEFT) && cur_c > 0 {
+    cur_c -= 1
+    moved = true
+  }
+  if dir_pressed(BTN_RIGHT) && cur_c < 7 {
+    cur_c += 1
+    moved = true
+  }
+  if dir_pressed(BTN_UP) && cur_r > 0 {
+    cur_r -= 1
+    moved = true
+  }
+  if dir_pressed(BTN_DOWN) && cur_r < 7 {
+    cur_r += 1
+    moved = true
+  }
+  if moved {
+    sfx(26)
+    update_preview()
+  }
+  if pressed(BTN_A) {
+    let s = sq_of(cur_r, cur_c)
+    if legal[s] {
+      place(s)
+    } else {
+      cur_shake = 10
+      sfx(25)
+    }
+  } else if pressed(BTN_B) {
+    undo()
+  }
+}
+
+// Take back moves: against the computer, back to the player's previous turn.
+fn undo() {
+  let target = -1
+  let i = hist_n - 1
+  while i >= 0 {
+    if is_human[hist_turn[i]] {
+      target = i
+      break
+    }
+    i -= 1
+  }
+  if target < 0 {
+    cur_shake = 10
+    sfx(25)
+    return
+  }
+  memcpy(GB, HB + target * BS, BS)
+  turn = hist_turn[target]
+  last_move = hist_last[target]
+  hist_n = target
+  moves_made = target
+  for s in 0..BS {
+    fl_t[s] = 0
+    drop_t[s] = 0
+  }
+  count_discs()
+  sfx(32)
+  n_legal = find_legal(turn)
+  begin_move()
+}
+
+// Place a disc for the side to move on the game board, with the animation.
+fn place(s: int) {
+  if hist_n < NHIST {
+    memcpy(HB + hist_n * BS, GB, BS)
+    hist_turn[hist_n] = turn
+    hist_last[hist_n] = last_move
+    hist_n += 1
+  }
+  moves_made += 1
+  let p = turn
+  let o = 3 - p
+  gb[s] = p
+  drop_t[s] = DROP_LEN
+  let maxd = 0
+  let n = 0
+  for di in 0..8 {
+    let d = dirs[di]
+    let t = s + d
+    let dist = 0
+    while gb[t] == o {
+      t += d
+      dist += 1
+    }
+    if gb[t] == p && dist > 0 {
+      let u = s + d
+      let k = 1
+      while u != t {
+        gb[u] = p
+        fl_t[u] = DROP_LEN + k * RIPPLE + FLIP_LEN
+        n += 1
+        u += d
+        k += 1
+      }
+      if dist > maxd { maxd = dist }
+    }
+  }
+  flips_this = n
+  tick_n = 0
+  last_move = s
+  for i in 0..BS {
+    legal[i] = false
+    pv[i] = false
+  }
+  pv_sq = -1
+  anim_wait = DROP_LEN + maxd * RIPPLE + FLIP_LEN + 8
+  set_phase(PH_ANIM)
+}
+
+// Count the animations down and fire the effects that belong to their moments.
+fn update_anims() {
+  let tick = false
+  for s in 11..89 {
+    if drop_t[s] > 0 {
+      drop_t[s] -= 1
+      if drop_t[s] == 0 { landed(s) }
+    }
+    if fl_t[s] > 0 {
+      fl_t[s] -= 1
+      if fl_t[s] == FLIP_LEN / 2 { tick = true }
+    }
+  }
+  count_discs()
+  if tick {
+    sfx(21 + min(tick_n, 3))
+    tick_n += 1
+  }
+}
+
+fn landed(s: int) {
+  let x = cell_x((s % 10) - 1) + 7
+  let y = cell_y((s / 10) - 1) + 7
+  let p = gb[s]
+  let corner = s == 11 || s == 18 || s == 81 || s == 88
+  if corner {
+    sfx(28)
+    burst(x, y, 18, p, 1.6)
+    flash = 8
+    flash_side = p
+    shake = 8
+  } else {
+    sfx(20)
+    burst(x, y, 6, p, 0.8)
+    if flips_this >= 5 {
+      shake = 6 + min(flips_this, 10)
+      flash = 5
+      flash_side = p
+      sfx(33)
+    } else {
+      shake = 2
+    }
+  }
+}
+
+fn burst(x: int, y: int, n: int, p: int, speed: fix) {
+  for k in 0..n {
+    let q = new_part()
+    if q == nil { return }
+    let a = rndf()
+    let v = (0.4 + rndf()) * speed
+    q.x = fix(x)
+    q.y = fix(y)
+    q.vx = cos(a) * v
+    q.vy = sin(a) * v - 0.3
+    q.life = 18 + rnd(14)
+    if p == DUSK {
+      q.col = 3 + rnd(2)
+      if rnd(4) == 0 { q.col = 15 }
+    } else {
+      q.col = 6 + rnd(2)
+      if rnd(4) == 0 { q.col = 5 }
+    }
+  }
+}
+
+fn new_part() -> ref Part {
+  for i in 0..MAXP {
+    if parts[i].life <= 0 { return &parts[i] }
+  }
+  return nil
+}
+
+fn update_parts() {
+  for i in 0..MAXP {
+    let q = &parts[i]
+    if q.life > 0 {
+      q.life -= 1
+      q.x += q.vx
+      q.y += q.vy
+      q.vy += 0.06
+      q.vx = q.vx * 0.94
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the end
+fn finish_game() {
+  count_rows = 8
+  count_discs()
+  res_margin = abs(n_dusk - n_dawn)
+  res_winner = 0
+  if n_dusk > n_dawn { res_winner = DUSK }
+  if n_dawn > n_dusk { res_winner = DAWN }
+  res_you_won = false
+  res_new_best = false
+  if level < 3 {
+    res_you_won = res_winner == you
+    let played = load(SLOT_PLAYED + level) + 1
+    save(SLOT_PLAYED + level, played)
+    res_played = played
+    res_wins = load(SLOT_WINS + level)
+    if res_you_won {
+      res_wins += 1
+      save(SLOT_WINS + level, res_wins)
+      if res_margin > load(SLOT_BEST + level) {
+        save(SLOT_BEST + level, res_margin)
+        res_new_best = true
+      }
+    }
+  } else {
+    save(SLOT_FRIEND, load(SLOT_FRIEND) + 1)
+  }
+  music()
+  if level < 3 && !res_you_won && res_winner != 0 { sfx(30) } else { sfx(29) }
+  go(ST_OVER)
+}
+
+fn update_over() {
+  update_anims()
+  let target = 0.0
+  if res_winner == DUSK { target = -1.0 }
+  if res_winner == DAWN { target = 1.0 }
+  mood = lerp(mood, target, 0.03)
+  if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) {
+    sfx(31)
+    fade_go(ST_TITLE)
+  }
+}
+
+// ================================================================ the computer
+fn update_think() {
+  think_t += 1
+  if !think_done {
+    work = WORK_PER_FRAME
+    while work > 0 && !think_done { think_slice() }
+    if !think_done && think_t >= cpu_hard { abort_search() }
+  }
+  if think_done && think_t >= cpu_min {
+    trace(depth_done)
+    trace(nodes)
+    trace(think_t)
+    trace(s_empty[0])
+    let s = best_move
+    if s < 0 || !legal[s] { s = r_moves[0] }
+    place(s)
+  }
+}
+
+// Set up the root of the search from the game board.
+fn start_think() {
+  think_t = 0
+  think_done = false
+  nodes = 0
+  depth_done = 0
+  best_move = -1
+  memcpy(SB, GB, BS)
+  s_side[0] = turn
+  s_pass[0] = false
+  let ev = 0
+  let dd = 0
+  let em = 0
+  for r in 0..8 {
+    for c in 0..8 {
+      let s = sq_of(r, c)
+      let v = gb[s]
+      if v == DUSK {
+        ev += wt[s]
+        dd += 1
+      } else if v == DAWN {
+        ev -= wt[s]
+        dd -= 1
+      } else {
+        em += 1
+      }
+    }
+  }
+  s_ev[0] = ev
+  s_disc[0] = dd
+  s_empty[0] = em
+  emp_n = 0
+  for j in 0..64 {
+    if gb[order[j]] == EMPTY {
+      emp[emp_n] = order[j]
+      emp_n += 1
+    }
+  }
+  r_n = gen_moves(0)
+  for i in 0..r_n {
+    r_moves[i] = s_moves[i]
+    r_score[i] = 0
+    r_noise[i] = 0
+    if cpu_noise > 0 { r_noise[i] = rnd(cpu_noise * 2 + 1) - cpu_noise }
+  }
+  best_move = r_moves[0]
+  if r_n == 1 {
+    think_done = true
+    return
+  }
+  begin_iteration(1)
+}
+
+fn begin_iteration(d: int) {
+  it_depth = d
+  it_best = -1
+  sp = 0
+  s_depth[0] = d
+  s_alpha[0] = -INF
+  s_beta[0] = INF
+  s_best[0] = -INF
+  s_i[0] = 0
+  s_n[0] = r_n
+  push_child(0, r_moves[0], -INF - r_noise[0], INF - r_noise[0])
+}
+
+// Do one step of the search; handle a finished iteration.
+fn think_slice() {
+  if !search_step() { return }
+  // the root has returned: this depth is complete
+  best_move = it_best
+  best_score = s_best[0]
+  depth_done = it_depth
+  sort_root()
+  if it_depth >= s_empty[0] || it_depth >= cpu_maxdepth || think_t >= cpu_soft || best_score >= WIN || best_score <= -WIN {
+    think_done = true
+    return
+  }
+  begin_iteration(it_depth + 1)
+}
+
+// Out of time in the middle of a depth: keep the deepest result we can trust.
+fn abort_search() {
+  if s_i[0] >= 1 && it_best >= 0 { best_move = it_best }
+  think_done = true
+}
+
+fn sort_root() {
+  for i in 1..r_n {
+    let m = r_moves[i]
+    let v = r_score[i]
+    let z = r_noise[i]
+    let j = i - 1
+    while j >= 0 && r_score[j] < v {
+      r_moves[j + 1] = r_moves[j]
+      r_score[j + 1] = r_score[j]
+      r_noise[j + 1] = r_noise[j]
+      j -= 1
+    }
+    r_moves[j + 1] = m
+    r_score[j + 1] = v
+    r_noise[j + 1] = z
+  }
+}
+
+// One step of negamax with alpha-beta on the explicit stack. Returns true when the
+// root (ply 0) has been fully searched. Moves below the root are found lazily, one
+// at a time (next_move), because most nodes are cut off after their first move or two.
+fn search_step() -> bool {
+  if !s_up {
+    let k = sp
+    nodes += 1
+    if s_empty[k] == 0 {
+      s_ret = final_score(k)
+      s_up = true
+      return false
+    }
+    if s_depth[k] <= 0 || k >= MAXPLY - 2 {
+      s_ret = leaf_eval(k)
+      s_up = true
+      return false
+    }
+    s_j[k] = 0
+    s_seen[k] = 0
+    let m = next_move(k)
+    if m < 0 {
+      if s_pass[k] {
+        s_ret = final_score(k)
+        s_up = true
+        return false
+      }
+      s_i[k] = -1
+      push_pass(k)
+      return false
+    }
+    s_i[k] = 0
+    s_best[k] = -INF
+    push_child(k, m, s_alpha[k], s_beta[k])
+    return false
+  }
+  if sp == 0 { return true }
+  sp -= 1
+  let k = sp
+  let v = -s_ret
+  let i = s_i[k]
+  if i < 0 { return false }               // passing straight back up
+  if k == 0 {
+    v += r_noise[i]
+    r_score[i] = v
+    if v > s_best[0] {
+      s_best[0] = v
+      it_best = r_moves[i]
+    }
+  } else if v > s_best[k] {
+    s_best[k] = v
+  }
+  if v > s_alpha[k] {
+    s_alpha[k] = v
+    if v >= s_beta[k] {
+      s_ret = v
+      return false                         // cut-off: keep returning
+    }
+  }
+  i += 1
+  s_i[k] = i
+  if k == 0 {
+    if i < r_n {
+      push_child(0, r_moves[i], s_alpha[0] - r_noise[i], s_beta[0] - r_noise[i])
+      return false
+    }
+  } else {
+    let m = next_move(k)
+    if m >= 0 {
+      push_child(k, m, s_alpha[k], s_beta[k])
+      return false
+    }
+  }
+  s_ret = s_best[k]
+  return false
+}
+
+// The next legal move at ply k after the ones already tried, or -1. Only squares that
+// were empty at the root (emp, best first) can be empty here.
+fn next_move(k: int) -> int {
+  let bb = SB + k * BS
+  let p = s_side[k]
+  let o = 3 - p
+  let j = s_j[k]
+  let seen = s_seen[k]
+  let em = s_empty[k]
+  let j0 = j
+  while j < emp_n && seen < em {
+    let s = emp[j]
+    j += 1
+    let a = bb + s
+    if peek(a) == 0 {
+      seen += 1
+      if legal_at(a, p, o) {
+        s_j[k] = j
+        s_seen[k] = seen
+        work -= 1 + (j - j0) / 6
+        return s
+      }
+    }
+  }
+  work -= 1 + (j - j0) / 6
+  s_j[k] = j
+  s_seen[k] = seen
+  return -1
+}
+
+// Make move s on a copy of ply k's board as ply k + 1, searched in the window (a, b)
+// of ply k.
+fn push_child(k: int, s: int, a: int, b: int) {
+  let c = k + 1
+  let cb = SB + c * BS
+  memcpy(cb, cb - BS, BS)
+  let p = s_side[k]
+  let w = apply(cb, s, p)
+  let gain = wt[s] + w + w
+  let dd = 1 + fx_n + fx_n
+  if p == DUSK {
+    s_ev[c] = s_ev[k] + gain
+    s_disc[c] = s_disc[k] + dd
+  } else {
+    s_ev[c] = s_ev[k] - gain
+    s_disc[c] = s_disc[k] - dd
+  }
+  s_side[c] = 3 - p
+  s_depth[c] = s_depth[k] - 1
+  s_alpha[c] = -b
+  s_beta[c] = -a
+  s_pass[c] = false
+  s_empty[c] = s_empty[k] - 1
+  sp = c
+  s_up = false
+  work -= 1
+}
+
+// The side at ply k cannot move: the other side moves on the same board.
+fn push_pass(k: int) {
+  let c = k + 1
+  let cb = SB + c * BS
+  memcpy(cb, cb - BS, BS)
+  s_ev[c] = s_ev[k]
+  s_disc[c] = s_disc[k]
+  s_side[c] = 3 - s_side[k]
+  s_depth[c] = s_depth[k]
+  s_alpha[c] = -s_beta[k]
+  s_beta[c] = -s_alpha[k]
+  s_pass[c] = true
+  s_empty[c] = s_empty[k]
+  sp = c
+  s_up = false
+  work -= 1
+}
+
+// Legal moves of ply k into s_moves, best squares first. Only the squares that were
+// empty at the root (emp, already in order) can be empty here.
+fn gen_moves(k: int) -> int {
+  let bb = SB + k * BS
+  let p = s_side[k]
+  let o = 3 - p
+  let mb = k * MAXMV
+  let n = 0
+  let em = s_empty[k]
+  let seen = 0
+  for j in 0..emp_n {
+    let s = emp[j]
+    let a = bb + s
+    if peek(a) == 0 {
+      if legal_at(a, p, o) {
+        s_moves[mb + n] = s
+        n += 1
+      }
+      seen += 1
+      if seen >= em { break }
+    }
+  }
+  s_n[k] = n
+  return n
+}
+
+// Can p play at address a (an empty cell of some board)?
+fn legal_at(a: int, p: int, o: int) -> bool {
+  return peek(a - 11) == o && ray(a - 11, -11, p, o) ||
+    peek(a - 10) == o && ray(a - 10, -10, p, o) ||
+    peek(a - 9) == o && ray(a - 9, -9, p, o) ||
+    peek(a - 1) == o && ray(a - 1, -1, p, o) ||
+    peek(a + 1) == o && ray(a + 1, 1, p, o) ||
+    peek(a + 9) == o && ray(a + 9, 9, p, o) ||
+    peek(a + 10) == o && ray(a + 10, 10, p, o) ||
+    peek(a + 11) == o && ray(a + 11, 11, p, o)
+}
+
+// From t (an o disc), does the line in direction d end in a p disc?
+fn ray(t: int, d: int, p: int, o: int) -> bool {
+  t += d
+  while peek(t) == o { t += d }
+  return peek(t) == p
+}
+
+// Place p at square s of the board at bb and turn the trapped discs. Returns the
+// summed square values of the turned discs; fx_n is how many turned.
+fn apply(bb: int, s: int, p: int) -> int {
+  let a = bb + s
+  let o = 3 - p
+  poke(a, p)
+  fx_n = 0
+  let w = 0
+  if peek(a - 11) == o { w += flip_ray(bb, a, -11, p, o) }
+  if peek(a - 10) == o { w += flip_ray(bb, a, -10, p, o) }
+  if peek(a - 9) == o { w += flip_ray(bb, a, -9, p, o) }
+  if peek(a - 1) == o { w += flip_ray(bb, a, -1, p, o) }
+  if peek(a + 1) == o { w += flip_ray(bb, a, 1, p, o) }
+  if peek(a + 9) == o { w += flip_ray(bb, a, 9, p, o) }
+  if peek(a + 10) == o { w += flip_ray(bb, a, 10, p, o) }
+  if peek(a + 11) == o { w += flip_ray(bb, a, 11, p, o) }
+  return w
+}
+
+fn flip_ray(bb: int, a: int, d: int, p: int, o: int) -> int {
+  let t = a + d + d
+  while peek(t) == o { t += d }
+  if peek(t) != p { return 0 }
+  let w = 0
+  t -= d
+  while t != a {
+    poke(t, p)
+    w += wt[t - bb]
+    fx_n += 1
+    t -= d
+  }
+  return w
+}
+
+// Static value of ply k for the side to move there.
+fn leaf_eval(k: int) -> int {
+  if cpu_greedy {
+    // GLIMMER likes to turn lots of discs, and has a weakness for corners and edges
+    let g = s_disc[k] * 10 + s_ev[k] / 8
+    if s_side[k] == DUSK { return g }
+    return -g
+  }
+  let bb = SB + k * BS
+  let e = s_ev[k] + corner_fix(bb)
+  let em = s_empty[k]
+  if cpu_mobility { e += mobility(bb, em) * 9 }
+  if em < 24 { e += s_disc[k] * (24 - em) / 3 }
+  if s_side[k] == DUSK { return e }
+  return -e
+}
+
+// Dusk's legal moves minus Dawn's on the board at bb (em empty squares).
+fn mobility(bb: int, em: int) -> int {
+  let m = 0
+  let seen = 0
+  for j in 0..emp_n {
+    let a = bb + emp[j]
+    if peek(a) == 0 {
+      if legal_at(a, DUSK, DAWN) { m += 1 }
+      if legal_at(a, DAWN, DUSK) { m -= 1 }
+      seen += 1
+      if seen >= em { break }
+    }
+  }
+  work -= 2 + em / 2
+  return m
+}
+
+// Once a corner is taken, the squares beside it are no longer dangerous.
+fn corner_fix(bb: int) -> int {
+  let adj = 0
+  if peek(bb + 11) != 0 { adj += near_corner(bb, 12) + near_corner(bb, 21) + near_corner(bb, 22) }
+  if peek(bb + 18) != 0 { adj += near_corner(bb, 17) + near_corner(bb, 28) + near_corner(bb, 27) }
+  if peek(bb + 81) != 0 { adj += near_corner(bb, 71) + near_corner(bb, 82) + near_corner(bb, 72) }
+  if peek(bb + 88) != 0 { adj += near_corner(bb, 87) + near_corner(bb, 78) + near_corner(bb, 77) }
+  return adj
+}
+
+fn near_corner(bb: int, s: int) -> int {
+  let v = peek(bb + s)
+  if v == DUSK { return 8 - wt[s] }
+  if v == DAWN { return wt[s] - 8 }
+  return 0
+}
+
+// The game is over at ply k: a win or loss outweighs any position.
+fn final_score(k: int) -> int {
+  let d = s_disc[k]
+  let v = d * 64
+  if d > 0 { v += WIN }
+  if d < 0 { v -= WIN }
+  if s_side[k] == DUSK { return v }
+  return -v
+}
+
+// ================================================================ sound
+fn sfx(p: int) { play(p, 3) }
+
+// ================================================================ drawing
+fn draw() {
+  apply_palette()
+  if state == ST_TITLE { draw_title() }
+  else { draw_game() }
+}
+
+// Sky colours for the four sky entries (9, 10, 11, 14) and the star entry (12),
+// mixed between dusk (mood -1) and dawn (mood +1).
+var sky_dusk: int[15] = [14, 10, 34,  30, 20, 58,  58, 36, 92,  96, 58, 118,  14, 10, 34]
+var sky_dawn: int[15] = [54, 96, 170,  118, 150, 214,  236, 168, 132,  255, 214, 140,  54, 96, 170]
+var sky_ent: int[5] = [9, 10, 11, 14, 12]
+
+fn apply_palette() {
+  let t = (mood + 1.0) / 2
+  let fl = 0.0
+  if flash > 0 {
+    flash -= 1
+    fl = fix(flash) / 14
+  }
+  for i in 0..16 {
+    let r = fix(base[i * 3])
+    let g = fix(base[i * 3 + 1])
+    let b = fix(base[i * 3 + 2])
+    for k in 0..5 {
+      if sky_ent[k] == i {
+        r = lerp(fix(sky_dusk[k * 3]), fix(sky_dawn[k * 3]), t)
+        g = lerp(fix(sky_dusk[k * 3 + 1]), fix(sky_dawn[k * 3 + 1]), t)
+        b = lerp(fix(sky_dusk[k * 3 + 2]), fix(sky_dawn[k * 3 + 2]), t)
+        if i == 12 {
+          // stars: as bright as the night is deep
+          let st = clamp(-mood * 1.4 + 0.1, 0.0, 1.0)
+          r = lerp(r, 230.0, st)
+          g = lerp(g, 226.0, st)
+          b = lerp(b, 255.0, st)
+        }
+      }
+    }
+    if fl > 0.0 {
+      if flash_side == DAWN {
+        r = lerp(r, 255.0, fl)
+        g = lerp(g, 236.0, fl)
+        b = lerp(b, 170.0, fl)
+      } else {
+        r = lerp(r, 190.0, fl)
+        g = lerp(g, 200.0, fl)
+        b = lerp(b, 255.0, fl)
+      }
+    }
+    palette(i, int(r * fade), int(g * fade), int(b * fade))
+  }
+}
+
+// ---------------------------------------------------------------- title
+fn draw_title() {
+  mood = sin(fix(title_t) / 900) * 0.9
+  clear(0)
+  draw_sky(0, 0, 192, 72, 1)
+  let tw = word_width(W_DUSK, 4)
+  draw_word(W_DUSK, 10, 6, 4, 15, 3, 1, 1)
+  draw_word(W_AMP, 62, 40, 3, 5, 4, 1, 0)
+  draw_word(W_DAWN, 182 - tw, 38, 4, 6, 7, 10, 1)
+  // menu plaque
+  fill(0, 72, 192, 56, 0)
+  line(0, 72, 191, 72, 2)
+  center("TRAP THEIR DISCS TO TURN THEM", 76, 4)
+  let blink = (state_t / 16) % 2 == 0
+  let c0 = 3
+  let c1 = 3
+  if menu_row == 0 { c0 = 5 } else { c1 = 5 }
+  // row 0: opponent
+  let s = opp_names[level]
+  let x = (192 - 6 * (len(s) + 9)) / 2
+  x = print("< VS ", x, 88, c0)
+  x = print(s, x, 88, 6)
+  print(" >", x, 88, c0)
+  // row 1: side, or a note for two players
+  if level < 3 {
+    let label = "< YOU: DUSK, MOVE FIRST >"
+    if you == DAWN { label = "< YOU: DAWN, MOVE SECOND >" }
+    center(label, 98, c1)
+    let wins = load(SLOT_WINS + level)
+    let played = load(SLOT_PLAYED + level)
+    let best = load(SLOT_BEST + level)
+    let w = 6 * (digits(wins) + digits(played) + 9)
+    if best > 0 { w += 6 * (digits(best) + 8) }
+    x = (192 - w) / 2
+    x = print("WON ", x, 108, 3)
+    x = print(wins, x, 108, 4)
+    x = print(" OF ", x, 108, 3)
+    x = print(played, x, 108, 4)
+    if best > 0 {
+      x = print("  BEST +", x, 108, 3)
+      print(best, x, 108, 6)
+    }
+  } else {
+    center("DUSK AND DAWN TAKE TURNS", 98, c1)
+    center("ON ONE PAD", 108, 3)
+  }
+  if blink { center("PRESS A", 119, 5) }
+}
+
+fn center(s: str, y: int, c: int) { print(s, (192 - 6 * len(s)) / 2, y, c) }
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+// A sky in bands, with the moon and the sun at heights set by mood, stars, and a
+// row of hills. Sizes are in pixels; `big` picks the title's larger bodies.
+fn draw_sky(x: int, y: int, w: int, h: int, big: int) {
+  let bh = h / 5
+  fill(x, y, w, bh + 1, 9)
+  fill(x, y + bh, w, bh + 1, 10)
+  fill(x, y + bh * 2, w, bh + 1, 11)
+  fill(x, y + bh * 3, w, h - bh * 3, 14)
+  clip(x, y, w, h)
+  // stars (palette entry 12 fades them in at night)
+  let nstars = 0
+  if mood < 0.3 { nstars = 14 }
+  for i in 0..nstars {
+    let sx = x + (i * 37 + 11) % w
+    let sy = y + (i * 23 + 5) % (bh * 2 + 2)
+    plot(sx, sy, 12)
+    if i % 4 == 0 && (state_t / 20 + i) % 3 != 0 {
+      plot(sx - 1, sy, 12)
+      plot(sx + 1, sy, 12)
+      plot(sx, sy - 1, 12)
+      plot(sx, sy + 1, 12)
+    }
+  }
+  let horizon = y + h - 6
+  let up = (mood + 1.0) / 2
+  let sun_y = int(lerp(fix(horizon + 4), fix(y + 4), up))
+  let moon_y = int(lerp(fix(horizon + 4), fix(y + 4), 1.0 - up))
+  sprite(36, x + w / 4 - 8, moon_y, 0, 2, 2)
+  sprite(38, x + w * 3 / 4 + 2 - 8 * big, sun_y, 0, 2, 2)
+  // hills
+  for hx in 0..w {
+    let hy = horizon + int(sin(fix(hx) / 53 + 0.1) * 2 + sin(fix(hx) / 23) * 1)
+    fill(x + hx, hy, 1, y + h - hy, 1)
+  }
+  clip()
+}
+
+// ---------------------------------------------------------------- the game
+fn draw_game() {
+  clear(0)
+  let sx = 0
+  let sy = 0
+  if shake > 0 {
+    shake -= 1
+    let a = shake / 4 + 1
+    sx = rnd(a * 2 + 1) - a
+    sy = rnd(a * 2 + 1) - a
+  }
+  camera(sx, sy)
+  draw_board()
+  draw_parts()
+  camera()
+  draw_panel()
+  if state == ST_PLAY {
+    if phase == PH_PASS { draw_pass_banner() }
+    if paused { draw_pause() }
+  } else if state == ST_OVER {
+    draw_results()
+  }
+}
+
+fn draw_board() {
+  let w = CELL * 8
+  // frame
+  fill(BX - 3, BY - 3, w + 7, w + 7, 1)
+  rect(BX - 3, BY - 3, w + 7, w + 7, 2)
+  fill(BX, BY, w + 1, w + 1, 13)
+  for i in 0..9 {
+    fill(BX + i * CELL, BY, 1, w + 1, 0)
+    fill(BX, BY + i * CELL, w + 1, 1, 0)
+  }
+  // the four star points
+  fill(BX + 2 * CELL - 1, BY + 2 * CELL - 1, 3, 3, 0)
+  fill(BX + 6 * CELL - 1, BY + 2 * CELL - 1, 3, 3, 0)
+  fill(BX + 2 * CELL - 1, BY + 6 * CELL - 1, 3, 3, 0)
+  fill(BX + 6 * CELL - 1, BY + 6 * CELL - 1, 3, 3, 0)
+  let show_hints = state == ST_PLAY && phase == PH_INPUT && hints && !paused
+  let sweep = -1
+  if state == ST_PLAY && phase == PH_END && phase_t >= 16 { sweep = (phase_t - 16) / 6 }
+  for r in 0..8 {
+    for c in 0..8 {
+      let s = sq_of(r, c)
+      let x = cell_x(c) + 1
+      let y = cell_y(r) + 1
+      if r == sweep { y -= 2 }
+      let v = gb[s]
+      if v == DUSK || v == DAWN {
+        draw_disc(s, x, y, v)
+        if pv[s] && show_hints && (state_t / 6) % 3 != 0 {
+          if turn == DUSK { sprite(66, x + 2, y + 2) } else { sprite(67, x + 2, y + 2) }
+        }
+      } else if show_hints && legal[s] {
+        if turn == DUSK { sprite(64, x + 2, y + 2) } else { sprite(65, x + 2, y + 2) }
+      }
+    }
+  }
+  // the last move: four small ticks in the corners of its square
+  if last_move > 0 && state == ST_PLAY && drop_t[last_move] == 0 && phase != PH_END {
+    let x = cell_x(last_move % 10 - 1)
+    let y = cell_y(last_move / 10 - 1)
+    let c = 3
+    if gb[last_move] == DAWN { c = 7 }
+    fill(x + 1, y + 1, 2, 1, c)
+    fill(x + 1, y + 1, 1, 2, c)
+    fill(x + 12, y + 1, 2, 1, c)
+    fill(x + 13, y + 1, 1, 2, c)
+    fill(x + 1, y + 13, 2, 1, c)
+    fill(x + 1, y + 12, 1, 2, c)
+    fill(x + 12, y + 13, 2, 1, c)
+    fill(x + 13, y + 12, 1, 2, c)
+  }
+  if state == ST_PLAY && !paused {
+    if phase == PH_INPUT { draw_cursor() }
+    if phase == PH_THINK { draw_thinking_eye() }
+  }
+}
+
+// A disc, with its drop or flip animation.
+fn draw_disc(s: int, x: int, y: int, v: int) {
+  if drop_t[s] > 0 {
+    let t = drop_t[s]
+    let lift = t * t / 7
+    sprite(14, x + 1, y + 1, 0, 2, 2)
+    sprite(face(v, 0), x, y - lift, 0, 2, 2)
+    return
+  }
+  let f = fl_t[s]
+  if f > 0 {
+    if f > FLIP_LEN {
+      sprite(14, x + 1, y + 1, 0, 2, 2)
+      sprite(face(3 - v, 0), x, y, 0, 2, 2)
+      return
+    }
+    let ph = FLIP_LEN - f                 // 0 .. FLIP_LEN - 1
+    let stg = ph * 8 / FLIP_LEN           // 0 .. 7
+    let lift = int(sin(fix(ph) / (FLIP_LEN * 2)) * 4)
+    sprite(14, x + 1, y + 1, 0, 2, 2)
+    if stg < 3 { sprite(face(3 - v, stg), x, y - lift, 0, 2, 2) }
+    else if stg < 5 { sprite(6, x, y - lift, 0, 2, 2) }
+    else { sprite(face(v, 7 - stg), x, y - lift, 0, 2, 2) }
+    return
+  }
+  sprite(14, x + 1, y + 1, 0, 2, 2)
+  sprite(face(v, 0), x, y, 0, 2, 2)
+}
+
+// The sprite of side v's face at turn stage 0 (full), 1 (two-thirds) or 2 (one-third).
+fn face(v: int, stg: int) -> int {
+  if v == DUSK { return stg * 2 }
+  return 8 + stg * 2
+}
+
+fn draw_cursor() {
+  let x = int(cur_x)
+  let y = int(cur_y)
+  if cur_shake > 0 { x += int(sin(fix(cur_shake) / 4) * 2) }
+  let s = sq_of(cur_r, cur_c)
+  let ok = legal[s]
+  if ok {
+    if turn == DUSK { sprite(32, x + 1, y + 1, 0, 2, 2) } else { sprite(34, x + 1, y + 1, 0, 2, 2) }
+  }
+  let pulse = int(sin(fix(state_t) / 30) * 1.5 + 1.5)
+  let c = 5
+  if !ok { c = 8 }
+  let x0 = x - pulse
+  let y0 = y - pulse
+  let x1 = x + CELL + pulse
+  let y1 = y + CELL + pulse
+  // corner brackets
+  fill(x0, y0, 4, 1, c)
+  fill(x0, y0, 1, 4, c)
+  fill(x1 - 3, y0, 4, 1, c)
+  fill(x1, y0, 1, 4, c)
+  fill(x0, y1, 4, 1, c)
+  fill(x0, y1 - 3, 1, 4, c)
+  fill(x1 - 3, y1, 4, 1, c)
+  fill(x1, y1 - 3, 1, 4, c)
+}
+
+// While the computer thinks, a faint disc wanders over the squares it is weighing.
+fn draw_thinking_eye() {
+  let s = -1
+  if think_done { s = best_move }
+  else if s_i[0] >= 0 && s_i[0] < r_n { s = r_moves[s_i[0]] }
+  if s < 0 { return }
+  let x = cell_x(s % 10 - 1) + 1
+  let y = cell_y(s / 10 - 1) + 1
+  if think_done || (state_t / 3) % 2 == 0 {
+    if turn == DUSK { sprite(32, x, y, 0, 2, 2) } else { sprite(34, x, y, 0, 2, 2) }
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAXP {
+    let q = &parts[i]
+    if q.life > 0 {
+      if q.life > 12 { fill(q.x, q.y, 2, 2, q.col) } else { plot(q.x, q.y, q.col) }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the panel
+fn draw_panel() {
+  // the sky window: who is winning, as a sky
+  rect(PX, 3, 64, 36, 2)
+  draw_sky(PX + 1, 4, 62, 34, 0)
+  // the two sides
+  draw_side_row(DUSK, 44)
+  draw_side_row(DAWN, 68)
+  // status
+  draw_status(94)
+}
+
+fn draw_side_row(v: int, y: int) {
+  let active = state == ST_PLAY && turn == v && phase != PH_END
+  let n = n_dusk
+  if v == DAWN { n = n_dawn }
+  let bg = 1
+  fill(PX, y, 64, 21, bg)
+  if active {
+    let c = 3
+    if v == DAWN { c = 7 }
+    rect(PX, y, 64, 21, c)
+    // a small arrow that bobs toward the active side
+    let ax = PX - 5 + int(sin(fix(state_t) / 40) * 1.5)
+    fill(ax, y + 8, 2, 5, c)
+    fill(ax + 2, y + 9, 1, 3, c)
+  } else {
+    rect(PX, y, 64, 21, 2)
+  }
+  sprite(14, PX + 5, y + 5, 0, 2, 2)
+  sprite(face(v, 0), PX + 4, y + 4, 0, 2, 2)
+  let tc = 3
+  if v == DAWN { tc = 7 }
+  print(side_label(v), PX + 19, y + 7, tc)
+  if v == DUSK { draw_big_num(n, PX + 61, y + 4, 2, 15, 4, 0) }
+  else { draw_big_num(n, PX + 61, y + 4, 2, 6, 7, 0) }
+}
+
+fn side_label(v: int) -> str {
+  if level == 3 {
+    if v == DUSK { return "P1" }
+    return "P2"
+  }
+  if is_human[v] { return "YOU" }
+  return "CPU"
+}
+
+fn draw_status(y: int) {
+  fill(PX, y, 64, 31, 0)
+  rect(PX, y, 64, 31, 2)
+  if state == ST_OVER {
+    center_in("GAME OVER", y + 7, 4)
+    if state_t > 50 && (state_t / 16) % 2 == 0 { center_in("PRESS A", y + 18, 5) }
+    return
+  }
+  if phase == PH_THINK {
+    // THINKING, letters bobbing, and a moon running round its phases
+    for i in 0..8 {
+      let oy = int(sin(fix(state_t) / 24 + fix(i) / 8) * 1.6)
+      let c = 3
+      if turn == DAWN { c = 7 }
+      print(think_letters[i], PX + 8 + i * 6, y + 5 + oy, c)
+    }
+    if level == 2 && depth_done > 0 {
+      let x = print("AHEAD: ", PX + 11, y + 18, 2)
+      print(depth_done, x, y + 18, 4)
+    } else {
+      let k = (state_t / 8) % 4
+      for i in 0..3 {
+        let c = 2
+        if i < k { c = 4 }
+        fill(PX + 26 + i * 5, y + 20, 2, 2, c)
+      }
+    }
+    return
+  }
+  if phase == PH_PASS {
+    center_in("NO MOVE:", y + 6, 8)
+    if passed_side == DUSK { center_in("DUSK PASSES", y + 16, 4) } else { center_in("DAWN PASSES", y + 16, 4) }
+    return
+  }
+  if phase == PH_END {
+    center_in("COUNTING", y + 11, 4)
+    return
+  }
+  if phase == PH_ANIM {
+    if flips_this > 0 {
+      center_in("TURNED", y + 4, 2)
+      let nw = digits(flips_this) * 12 - 2
+      let x0 = PX + (64 - nw - 8) / 2 + 1
+      let c1 = 15
+      let c2 = 4
+      if turn == DAWN {
+        c1 = 6
+        c2 = 7
+      }
+      fill(x0, y + 19, 6, 2, c2)
+      fill(x0 + 2, y + 17, 2, 6, c2)
+      draw_big_num(flips_this, x0 + 8 + nw, y + 13, 2, c1, c2, 0)
+    }
+    return
+  }
+  if is_human[turn] {
+    if level == 3 {
+      if turn == DUSK { center_in("DUSK", y + 6, 15) } else { center_in("DAWN", y + 6, 6) }
+      center_in("TO MOVE", y + 15, 4)
+    } else {
+      center_in("YOUR MOVE", y + 7, 5)
+      if hist_n > 0 { center_in("B: UNDO", y + 18, 2) } else { center_in("A: PLACE", y + 18, 2) }
+    }
+  } else {
+    center_in("...", y + 11, 3)
+  }
+}
+
+fn center_in(s: str, y: int, c: int) { print(s, PX + (64 - 6 * len(s)) / 2 + 1, y, c) }
+
+// ---------------------------------------------------------------- overlays
+fn draw_pass_banner() {
+  let t = min(phase_t, 12)
+  let h = t * 2
+  let y = BY + 56 - h / 2
+  fill(BX - 3, y, CELL * 8 + 7, h, 0)
+  if t >= 12 {
+    line(BX - 3, y, BX + CELL * 8 + 3, y, 2)
+    line(BX - 3, y + h - 1, BX + CELL * 8 + 3, y + h - 1, 2)
+    let s = "DUSK HAS NO MOVE"
+    if passed_side == DAWN { s = "DAWN HAS NO MOVE" }
+    print(s, BX + (CELL * 8 - 6 * len(s)) / 2 + 1, y + 4, 5)
+    let s2 = "DAWN PLAYS AGAIN"
+    if passed_side == DAWN { s2 = "DUSK PLAYS AGAIN" }
+    print(s2, BX + (CELL * 8 - 6 * len(s2)) / 2 + 1, y + 14, 4)
+  }
+}
+
+fn draw_pause() {
+  fill(BX + 10, BY + 22, 92, 68, 0)
+  rect(BX + 10, BY + 22, 92, 68, 3)
+  let ww = word_width(W_PAUSED, 2)
+  draw_word(W_PAUSED, BX + 56 - ww / 2, BY + 28, 2, 5, 4, 1, 0)
+  pause_item(0, "RESUME", BY + 50)
+  if hints { pause_item(1, "HINTS: ON", BY + 61) } else { pause_item(1, "HINTS: OFF", BY + 61) }
+  pause_item(2, "QUIT GAME", BY + 72)
+}
+
+fn pause_item(i: int, s: str, y: int) {
+  let c = 3
+  if pause_sel == i {
+    c = 5
+    print(">", BX + 20, y, 6)
+  }
+  print(s, BX + 28, y, c)
+}
+
+fn draw_results() {
+  let h = min(state_t, 16) * 4
+  let y = BY + 56 - h / 2
+  fill(BX - 3, y, CELL * 8 + 7, h, 0)
+  if state_t < 16 { return }
+  line(BX - 3, y, BX + CELL * 8 + 3, y, 2)
+  line(BX - 3, y + h - 1, BX + CELL * 8 + 3, y + h - 1, 2)
+  let slot = W_DRAW
+  let c1 = 5
+  let c2 = 4
+  if level < 3 {
+    if res_winner != 0 {
+      if res_you_won { slot = W_YOUWIN } else { slot = W_YOULOSE }
+    }
+  } else {
+    if res_winner == DUSK { slot = W_DUSKWINS }
+    if res_winner == DAWN { slot = W_DAWNWINS }
+  }
+  if res_winner == DUSK {
+    c1 = 15
+    c2 = 3
+  }
+  if res_winner == DAWN {
+    c1 = 6
+    c2 = 7
+  }
+  let cx = BX + CELL * 4 + 1
+  let ww = word_width(slot, 2)
+  draw_word(slot, cx - ww / 2, y + 6, 2, c1, c2, 1, 0)
+  // the count
+  let x = cx - 6 * (digits(n_dusk) + digits(n_dawn) + 13) / 2
+  x = print("DUSK ", x, y + 28, 3)
+  x = print(n_dusk, x, y + 28, 15)
+  x = print(" - ", x, y + 28, 2)
+  x = print(n_dawn, x, y + 28, 6)
+  print(" DAWN", x, y + 28, 7)
+  if level < 3 {
+    let nm = opp_names[level]
+    let x2 = cx - 6 * (len(nm) + 10 + digits(res_wins)) / 2
+    x2 = print("WINS VS ", x2, y + 40, 2)
+    x2 = print(nm, x2, y + 40, 3)
+    x2 = print(": ", x2, y + 40, 2)
+    print(res_wins, x2, y + 40, 4)
+    if res_new_best && (state_t / 10) % 4 != 0 {
+      let x3 = cx - 6 * (10 + digits(res_margin)) / 2
+      x3 = print("NEW BEST +", x3, y + 51, 6)
+      print(res_margin, x3, y + 51, 6)
+    }
+  }
+}
+== sprites ==
+; Generated by out/games/dusk-and-dawn/gen-sprites.mjs, then kept here as the source.
+; Discs are 12 x 12 at the top-left of 16 x 16 blocks; the flip shows a disc at full,
+; two-thirds and one-third width, then edge-on, then the other face opening back up.
+; Dusk disc, full: plum body, lavender rim lit from the top-left, a mist crescent
+# 0 2x2
+....3333........
+..33111122......
+.3111111112.....
+.3144111112.....
+311411111111....
+314411111111....
+31ff11111111....
+311441111111....
+.2144444111.....
+.2111111111.....
+..22111111......
+....1111........
+................
+................
+................
+................
+; Dusk disc, two-thirds turned
+# 2 2x2
+....3333........
+...311112.......
+...311112.......
+..31411112......
+..31411111......
+..31411111......
+..31f11111......
+..31411111......
+..31444111......
+...211111.......
+...211111.......
+....2111........
+................
+................
+................
+................
+; Dusk disc, one-third turned
+# 4 2x2
+.....33.........
+.....33.........
+....3112........
+....3112........
+....3112........
+....3111........
+....3111........
+....3111........
+....2111........
+....2111........
+.....21.........
+.....11.........
+................
+................
+................
+................
+; any disc seen edge-on
+# 6 2x2
+.....3..........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+.....43.........
+......2.........
+................
+................
+................
+................
+; Dawn disc, full: lantern body, paper rim, flame shade and a small sun
+# 8 2x2
+....5555........
+..55666666......
+.5566666666.....
+.5666776666.....
+566677776667....
+566775577667....
+566775577667....
+566677776677....
+.6666776677.....
+.6666666777.....
+..66666777......
+....7777........
+................
+................
+................
+................
+; Dawn disc, two-thirds turned
+# 10 2x2
+....5555........
+...556666.......
+...566666.......
+..55666666......
+..56677667......
+..56755767......
+..56755767......
+..56677677......
+..56666677......
+...666677.......
+...666777.......
+....7777........
+................
+................
+................
+................
+; Dawn disc, one-third turned
+# 12 2x2
+.....55.........
+.....55.........
+....5666........
+....5666........
+....5667........
+....5667........
+....5667........
+....5667........
+....6667........
+....6667........
+.....77.........
+.....77.........
+................
+................
+................
+................
+; disc shadow (plum), drawn under every disc
+# 14 2x2
+....1111........
+..11111111......
+.1111111111.....
+.1111111111.....
+111111111111....
+111111111111....
+111111111111....
+111111111111....
+.1111111111.....
+.1111111111.....
+..11111111......
+....1111........
+................
+................
+................
+................
+; Dusk ghost: where a disc would go
+# 32 2x2
+....3333........
+..33.1.133......
+.31.1.1.1.3.....
+.3.1.1.1.13.....
+3.1.1.1.1.13....
+31.1.1.1.1.3....
+3.1.1.1.1.13....
+31.1.1.1.1.3....
+.31.1.1.1.3.....
+.3.1.1.1.13.....
+..331.1.33......
+....3333........
+................
+................
+................
+................
+; Dawn ghost
+# 34 2x2
+....6666........
+..66.7.766......
+.67.7.7.7.6.....
+.6.7.7.7.76.....
+6.7.7.7.7.76....
+67.7.7.7.7.6....
+6.7.7.7.7.76....
+67.7.7.7.7.6....
+.67.7.7.7.6.....
+.6.7.7.7.76.....
+..667.7.66......
+....6666........
+................
+................
+................
+................
+; sky-window moon
+# 36 2x2
+................
+................
+................
+.....ff.........
+....f4..........
+...f44..........
+...f44..........
+...444..........
+...4444.........
+...f444.........
+...f44444...f...
+....f444444f....
+.....ff44ff.....
+................
+................
+................
+; sky-window sun
+# 38 2x2
+........7.......
+........7.......
+..7..........7..
+.....776677.....
+....76666667....
+...7666556667...
+...7665555667...
+77.6655555566...
+...6655555566.77
+...7665555667...
+...7666556667...
+....76666667....
+.....776677.....
+..7..........7..
+.......7........
+.......7........
+; legal-move hint for Dusk
+# 64
+........
+........
+...33...
+..3333..
+..3333..
+...33...
+........
+........
+; legal-move hint for Dawn
+# 65
+........
+........
+...76...
+..7667..
+..7667..
+...76...
+........
+........
+; would-flip mark on a Dawn disc (Dusk is moving)
+# 66
+........
+........
+...12...
+..1221..
+..1221..
+...12...
+........
+........
+; would-flip mark on a Dusk disc (Dawn is moving)
+# 67
+........
+........
+...56...
+..5665..
+..5665..
+...56...
+........
+........
+== instruments ==
+; 0: lead - soft 25% pulse that settles and sings, a little vibrato
+0: wave=1 attack=2 decay=10 sustain=7 release=8 vibrato=2 vibspeed=5
+; 1: bass - round triangle, short enough that repeated notes stay apart
+1: wave=3 attack=0 decay=12 sustain=5 release=4
+; 2: arpeggio - thin pulse, plucked
+2: wave=0 attack=0 decay=5 sustain=2 release=3
+; 3-11: sound effects (all with release >= 1)
+; 3: a disc set down - a triangle thump that falls
+3: wave=3 attack=0 decay=7 sustain=0 release=2 sweep=-24
+; 4: flip tick - a short pulse blip
+4: wave=1 attack=0 decay=3 sustain=0 release=1
+; 5: not here - a low falling saw
+5: wave=4 attack=0 decay=10 sustain=0 release=3 sweep=-8
+; 6: chime - a triangle bell with vibrato
+6: wave=3 attack=0 decay=14 sustain=4 release=8 vibrato=3 vibspeed=6
+; 7: sparkle - square, very short
+7: wave=2 attack=0 decay=4 sustain=0 release=2
+; 8: whoosh - noise that swells and falls
+8: wave=5 attack=2 decay=20 sustain=0 release=6 sweep=-10
+; 9: menu blip
+9: wave=1 attack=0 decay=2 sustain=0 release=1
+; 10: fanfare - a bright square that holds
+10: wave=2 attack=0 decay=8 sustain=6 release=6 vibrato=2 vibspeed=6
+; 11: undo - a thin pulse sliding up
+11: wave=0 attack=0 decay=8 sustain=0 release=2 sweep=24
+== patterns ==
+; THE SONG: "Two Skies", D minor, speed 9 (16 rows = 144 ticks a pattern).
+; Chords, two per order row:  Dm Bb | F C | Gm Dm | Bb A  (A leads home to Dm)
+; Channel 0 melody (0-3), channel 1 bass (4-7), channel 2 arpeggio (8-11).
+; Channel 3 is left to the sound effects.
+;
+; 0: melody over Dm, Bb
+# 0 speed=9
+A-4 0 a
+...
+D-5 0 b
+...
+F-5 0 b
+...
+E-5 0 9
+D-5 0 a
+F-5 0 b
+...
+...
+...
+D-5 0 a
+...
+C-5 0 9
+A#4 0 9
+; 1: melody over F, C
+# 1 speed=9
+A-4 0 a
+...
+C-5 0 a
+F-5 0 b
+...
+...
+A-5 0 a
+G-5 0 9
+G-5 0 b
+...
+E-5 0 a
+...
+C-5 0 a
+...
+D-5 0 9
+E-5 0 9
+; 2: melody over Gm, Dm
+# 2 speed=9
+D-5 0 b
+...
+A#4 0 a
+...
+G-4 0 a
+...
+A#4 0 9
+C-5 0 9
+D-5 0 b
+...
+F-5 0 a
+...
+A-5 0 b
+...
+...
+...
+; 3: melody over Bb, A
+# 3 speed=9
+F-5 0 b
+...
+D-5 0 a
+...
+A#4 0 a
+...
+C-5 0 9
+D-5 0 a
+C#5 0 b
+...
+E-5 0 a
+...
+A-4 0 a
+...
+...
+off
+; 4: bass under Dm, Bb - root, fifth below, root
+# 4 speed=9
+D-3 1 c
+...
+...
+...
+A-2 1 a
+...
+D-3 1 b
+...
+A#2 1 c
+...
+...
+...
+F-2 1 a
+...
+A#2 1 b
+...
+; 5: bass under F, C
+# 5 speed=9
+F-2 1 c
+...
+...
+...
+C-3 1 a
+...
+F-2 1 b
+...
+C-3 1 c
+...
+...
+...
+G-2 1 a
+...
+C-3 1 b
+...
+; 6: bass under Gm, Dm
+# 6 speed=9
+G-2 1 c
+...
+...
+...
+D-3 1 a
+...
+G-2 1 b
+...
+D-3 1 c
+...
+...
+...
+A-2 1 a
+...
+D-3 1 b
+...
+; 7: bass under Bb, A
+# 7 speed=9
+A#2 1 c
+...
+...
+...
+F-2 1 a
+...
+A#2 1 b
+...
+A-2 1 c
+...
+...
+...
+E-2 1 a
+...
+A-2 1 b
+...
+; 8: arpeggio Dm, Bb
+# 8 speed=9
+D-4 2 7
+F-4 2 5
+A-4 2 6
+F-4 2 5
+D-4 2 7
+F-4 2 5
+A-4 2 6
+F-4 2 5
+A#3 2 7
+D-4 2 5
+F-4 2 6
+D-4 2 5
+A#3 2 7
+D-4 2 5
+F-4 2 6
+D-4 2 5
+; 9: arpeggio F, C
+# 9 speed=9
+F-4 2 7
+A-4 2 5
+C-5 2 6
+A-4 2 5
+F-4 2 7
+A-4 2 5
+C-5 2 6
+A-4 2 5
+E-4 2 7
+G-4 2 5
+C-5 2 6
+G-4 2 5
+E-4 2 7
+G-4 2 5
+C-5 2 6
+G-4 2 5
+; 10: arpeggio Gm, Dm
+# 10 speed=9
+G-3 2 7
+A#3 2 5
+D-4 2 6
+A#3 2 5
+G-3 2 7
+A#3 2 5
+D-4 2 6
+A#3 2 5
+F-3 2 7
+A-3 2 5
+D-4 2 6
+A-3 2 5
+F-3 2 7
+A-3 2 5
+D-4 2 6
+A-3 2 5
+; 11: arpeggio Bb, A
+# 11 speed=9
+F-3 2 7
+A#3 2 5
+D-4 2 6
+A#3 2 5
+F-3 2 7
+A#3 2 5
+D-4 2 6
+A#3 2 5
+E-3 2 7
+A-3 2 5
+C#4 2 6
+A-3 2 5
+E-3 2 7
+A-3 2 5
+C#4 2 6
+A-3 2 5
+; SOUND EFFECTS, always played on channel 3
+; 20: a disc lands
+# 20 speed=8
+A-3 3 f
+; 21-24: flip ticks, climbing as a capture ripples outward
+# 21 speed=2
+E-5 4 9
+# 22 speed=2
+G-5 4 9
+# 23 speed=2
+A-5 4 a
+# 24 speed=2
+C-6 4 a
+; 25: not a legal square
+# 25 speed=4
+G-2 5 c
+D#2 5 a
+; 26: cursor / menu move
+# 26 speed=2
+C-6 9 5
+; 27: a side must pass
+# 27 speed=7
+E-5 6 a
+A-4 6 9
+; 28: a corner taken
+# 28 speed=2
+C-6 7 b
+E-6 7 b
+G-6 7 b
+C-7 7 c
+; 29: a win (or a finished friendly game)
+# 29 speed=6
+D-5 a c
+F-5 a c
+A-5 a c
+D-6 a d
+...
+...
+off
+; 30: a loss, or leaving a game
+# 30 speed=9
+A-4 6 c
+F-4 6 b
+D-4 6 b
+A-3 6 a
+; 31: confirm
+# 31 speed=3
+A-5 9 b
+D-6 9 c
+; 32: undo
+# 32 speed=8
+C-4 b b
+; 33: a big capture
+# 33 speed=20
+C-5 8 a
+== order ==
+; title: full arrangement
+00 04 08 --
+01 05 09 --
+02 06 10 --
+03 07 11 --
+; game: bass and arpeggio first, then the melody joins
+-- 04 08 --
+-- 05 09 --
+-- 06 10 --
+-- 07 11 --
+00 04 08 --
+01 05 09 --
+02 06 10 --
+03 07 11 --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=4 end=11 loop=4
