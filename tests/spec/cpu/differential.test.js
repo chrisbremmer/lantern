@@ -266,7 +266,7 @@ function firstRamDifference(a, b) {
   return null
 }
 
-function runBoth(program) {
+function runBoth(program, opts = {}) {
   const { code, labels } = assemble(program.text)
   const addr = (name) => (program.entries[name] ? labels[name] : NO_ENTRY)
   const rom = { code, entries: { init: addr('init'), update: addr('update'), draw: addr('draw') }, data: DATA }
@@ -274,6 +274,9 @@ function runBoth(program) {
   const model = new RefMachine({ seed: program.machineSeed, save: program.save })
   real.load(rom)
   model.load(rom)
+  // 07-interfaces.md §1: "breakpoints — Set<number> of code addresses; tick() stops
+  // before executing one". One that is never reached must change nothing at all.
+  if (opts.unreachedBreakpoint !== undefined) real.breakpoints.add(opts.unreachedBreakpoint)
 
   const fail = (tick, what) => {
     mkdirSync(OUT_DIR, { recursive: true })
@@ -336,6 +339,16 @@ describe('generated programs: machine versus spec model', () => {
       }
     })
   }
+
+  test('programs 1000..1099 again with a breakpoint armed at an address they never execute', () => {
+    for (let seed = 1000; seed < 1100; seed++) {
+      const program = generate(seed)
+      // 0xFFF8 is past the end of every generated ROM; the JMP 0xFFF7 hazard lands one
+      // byte before it and faults there
+      const { real } = runBoth(program, { unreachedBreakpoint: 0xfff8 })
+      assert.equal(real.paused, false, `program ${seed} must never pause`)
+    }
+  })
 
   test('the generated programs were worth running', () => {
     // a guard against a generator that quietly produces trivial programs
