@@ -3,8 +3,8 @@ title: Lamplighter
 author: Lantern Launch Team
 desc: Light every street lamp in town before night falls, while the night watch hunts the "thief" in the shadows.
 genre: Stealth
-poster: 600
-demo: 0:- 40:A 42:-
+poster: 550
+demo: 0:- 31:A 32:- 75:A 76:RIGHT 80:A 81:- 100:RIGHT 101:RIGHT+UP 106:UP 231:- 232:A 233:- 252:DOWN 279:RIGHT+DOWN 284:RIGHT 382:A 383:- 402:RIGHT 448:RIGHT+UP 453:UP 454:RIGHT+UP 459:RIGHT 468:LEFT+UP 472:UP 475:RIGHT+UP 479:RIGHT 480:RIGHT+UP 486:A 487:- 506:LEFT+DOWN 511:LEFT 548:LEFT+DOWN 553:DOWN 572:UP 573:LEFT+UP 578:LEFT 588:LEFT+DOWN 594:DOWN 606:LEFT+DOWN 607:LEFT 611:LEFT+DOWN 616:DOWN 625:LEFT+UP 629:LEFT 632:LEFT+DOWN 637:DOWN 647:RIGHT+DOWN 652:RIGHT 680:RIGHT+DOWN 685:DOWN 721:- 722:A 723:- 742:UP 759:RIGHT+UP 765:RIGHT 837:RIGHT+UP 842:UP 878:A 879:- 898:RIGHT+DOWN 903:RIGHT 931:RIGHT+UP 942:RIGHT 960:A 961:- 1062:A 1063:- 1106:A 1107:- 1108:RIGHT 1113:RIGHT+UP 1118:UP 1145:- 1146:A 1147:- 1166:DOWN 1193:RIGHT+DOWN 1198:RIGHT 1203:LEFT 1207:LEFT+UP 1213:UP 1294:RIGHT+UP 1299:RIGHT 1317:- 1318:A 1319:- 1338:RIGHT 1339:RIGHT+UP 1344:UP 1345:RIGHT+UP 1350:RIGHT 1378:RIGHT+UP 1384:UP 1412:LEFT+UP 1417:LEFT 1426:A 1427:- 1446:LEFT 1447:LEFT+UP 1452:UP 1454:LEFT+UP 1459:LEFT 1496:LEFT+UP 1502:UP 1537:- 1538:A 1539:- 1558:DOWN 1585:RIGHT+DOWN 1589:RIGHT 1653:RIGHT+DOWN 1658:DOWN 1695:RIGHT+DOWN 1701:RIGHT 1783:RIGHT+DOWN 1788:DOWN 1790:RIGHT+DOWN 1794:RIGHT 1796:RIGHT+DOWN 1802:DOWN 1818:RIGHT+UP 1820:RIGHT 1824:RIGHT+DOWN 1828:DOWN 1882:A 1883:- 1902:RIGHT+UP 1907:RIGHT 1914:LEFT 1920:LEFT+UP 1921:RIGHT 1967:RIGHT+UP 1972:UP 1973:RIGHT+UP 1978:RIGHT 1998:RIGHT+UP 2002:UP 2039:- 2040:A 2041:- 2060:RIGHT+DOWN 2065:RIGHT 2076:RIGHT+DOWN 2081:DOWN 2091:RIGHT+DOWN 2097:RIGHT 2151:- 2152:A 2153:- 2172:RIGHT 2182:RIGHT+UP 2187:UP 2249:- 2250:A 2251:- 2270:UP 2289:LEFT+UP 2294:LEFT 2323:LEFT+UP 2328:UP 2366:RIGHT+UP 2370:RIGHT 2371:- 2372:A 2373:- 2512:LEFT 2530:LEFT+DOWN 2535:DOWN 2562:LEFT+DOWN 2568:LEFT 2640:A 2641:- 2742:A 2743:- 2786:A 2787:- 2818:RIGHT 2841:RIGHT+UP 2846:UP 2855:- 2856:A 2857:- 2876:LEFT+DOWN 2881:LEFT 2891:LEFT+UP 2896:UP 2949:- 2950:A 2951:- 2970:UP 3113:- 3114:A 3115:- 3134:DOWN 3161:RIGHT+DOWN 3166:RIGHT 3238:A 3239:- 3258:RIGHT 3259:RIGHT+DOWN 3264:DOWN 3266:RIGHT+DOWN 3270:RIGHT 3325:RIGHT+DOWN 3331:DOWN 3332:RIGHT+DOWN 3337:RIGHT 3346:A 3347:- 3366:RIGHT 3367:RIGHT+UP 3372:UP 3419:RIGHT+UP 3424:RIGHT 3425:- 3426:A 3427:- 3446:LEFT+DOWN 3451:DOWN 3479:RIGHT+DOWN 3484:RIGHT 3566:RIGHT+DOWN 3571:DOWN
 
 == code ==
 // LAMPLIGHTER — dusk in a walled town.
@@ -1804,8 +1804,10 @@ fn draw_map() {
 
 fn draw_title() {
   // sky and stars
-  fill(0, 0, SCREEN_W, 40, 0)
-  fill(0, 40, SCREEN_W, 30, 1)
+  fill(0, 0, SCREEN_W, 100, 0)
+  fill(0, 64, SCREEN_W, 36, 1)
+  for k in 0..96 { plot(k * 2 + (k / 1) % 2, 63, 1) }
+  for k in 0..48 { plot(k * 4 + 1, 61, 1) }
   for i in 0..30 {
     let sx = (i * 67 + 11) % 192
     let sy = (i * i * 13 + i * 7) % 60 + 2
@@ -1816,28 +1818,33 @@ fn draw_title() {
   // rooftops of the town, with windows that glow
   for i in 0..10 {
     let hx = i * 20 - 4
-    let hh = 18 + (i * 7) % 3 * 6
+    let hh = 12 + (i * 7) % 3 * 4
     let hy = 100 - hh
-    fill(hx, hy, 18, hh, 1)
-    line(hx - 1, hy, hx + 9, hy - 6, 1)
-    line(hx + 18, hy, hx + 9, hy - 6, 1)
-    for k in 0..5 { line(hx + k + 1, hy - k + 0, hx + 17 - k, hy - k, 1) }
-    if (i * 5) % 3 != 0 { fill(hx + 4, hy + 5, 3, 4, 15) }
-    if (i * 3) % 4 != 1 { fill(hx + 11, hy + 9, 3, 4, 15) }
+    fill(hx, hy, 18, hh, 0)
+    line(hx - 1, hy, hx + 9, hy - 6, 0)
+    line(hx + 18, hy, hx + 9, hy - 6, 0)
+    for k in 0..5 { line(hx + k + 1, hy - k + 0, hx + 17 - k, hy - k, 0) }
+    if (i * 5) % 3 != 0 { fill(hx + 4, hy + 3, 3, 4, 15) }
+    if (i * 3) % 4 != 1 { fill(hx + 11, hy + 5, 3, 4, 15) }
   }
-  // the street
+  // the street, with a flat pool of light under every lit lamp
   fill(0, 100, SCREEN_W, 28, 2)
   line(0, 100, SCREEN_W, 100, 1)
-  for k in 0..12 { line(k * 16 + 4, 110, k * 16 + 10, 110, 1) }
-  for k in 0..12 { line(k * 16 - 4, 120, k * 16 + 2, 120, 1) }
+  for k in 0..6 {
+    if k < t_lit {
+      let cx = 24 + k * 30
+      for dy in 0..9 {
+        let hw = 12 - dy * dy / 7
+        fill(cx - hw, 101 + dy, hw * 2, 1, 8)
+        if dy < 4 { fill(cx - hw / 2, 101 + dy, hw, 1, 7) }
+      }
+    }
+  }
+  for k in 0..12 { line(k * 16 + 4, 113, k * 16 + 10, 113, 1) }
+  for k in 0..12 { line(k * 16 - 4, 123, k * 16 + 2, 123, 1) }
   for k in 0..6 {
     let lx = 20 + k * 30
     if k < t_lit {
-      remap(1, 11)
-      remap(2, 8)
-      remap(3, 7)
-      disc(lx + 4, 104, 10, 8)
-      remap()
       sprite(SPR_LAMP_ON + (anim / 7 + k) % 2, lx, 82, 0, 1, 2)
     } else {
       sprite(SPR_LAMP_OFF, lx, 82, 0, 1, 2)
@@ -1863,7 +1870,7 @@ fn draw_title() {
   // the name, in big lantern-lit letters
   draw_big(60, 5, 0, lit_split)
   draw_big(33, 31, lit_split, lit_n)
-  print_c("LIGHT EVERY LAMP. STAY UNSEEN.", 58, 4)
+  print_c("LIGHT EVERY LAMP. STAY UNSEEN.", 57, 4)
   // best score and furthest district, centred as one line
   let w = 5 + digits(best)
   if furthest > 0 { w += 9 }
