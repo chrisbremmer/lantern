@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { parseCart, emptyCart } from '../../../src/cart/text.js'
 import { parser, doc, expectCart, assertSameCart, blankCart, SECTION_NAMES } from './_util.js'
 
-const { parseOk, parseResult } = parser(parseCart)
+const { parseOk, parseResult, errorAt } = parser(parseCart)
 
 // The example cart printed in 06-cart.md §1, line for line.
 const GLOW_WORM = [
@@ -364,6 +364,35 @@ test('CRLF line endings: the "\\r" before each "\\n" is ignored', () => {
   assert.equal(r.codeStartLine, 7)
   assert.ok(!r.cart.code.includes('\r'), 'code must not keep carriage returns')
   assertSameCart(r.cart, parseOk(lf))
+})
+
+test('any number of "\\r" before a line feed is ignored: CR CR LF, CR CR CR LF, mixed', () => {
+  // 06-cart.md §1: "Lines end in `\n` (any `\r` characters directly before it are
+  // ignored)."
+  const want = parseOk(doc(GLOW_WORM))
+  for (const end of ['\r\r\n', '\r\r\r\n', '\r\r\r\r\r\r\r\r\n']) {
+    const r = parseResult(GLOW_WORM.map((l) => l + end).join(''))
+    expectCart(r.cart, GLOW_WORM_WANT)
+    assert.equal(r.codeStartLine, 7, 'the line numbers do not change')
+    assert.ok(!r.cart.code.includes('\r'), 'code must not keep carriage returns')
+    assert.deepEqual(r.cart, want)
+  }
+  const ends = ['\n', '\r\n', '\r\r\n', '\r\r\r\n']
+  const mixed = parseResult(GLOW_WORM.map((l, i) => l + ends[i % ends.length]).join(''))
+  assert.deepEqual(mixed.cart, want)
+  assert.equal(mixed.codeStartLine, 7)
+})
+
+test('line 1 and section lines are exact once the "\\r"s before the line feed are gone', () => {
+  const cart = parseOk('lantern cart v1\r\r\ntitle: T\r\r\n\r\r\n== code ==\r\r\nfn init() { }\r\r\n== flags ==\r\r\r\n1: 01\r\r\n')
+  expectCart(cart, { meta: { title: 'T' }, code: 'fn init() { }', flags: { 1: 1 } })
+})
+
+test('errors in a file with doubled "\\r" are reported on the same lines', () => {
+  const text = 'lantern cart v1\ntitle: T\n\n== flags ==\n1: 01\n1: zz\n'
+  const first = errorAt(text, { line: 6, section: 'flags' })
+  const doubled = errorAt(text.replaceAll('\n', '\r\r\n'), { line: 6, section: 'flags' })
+  assert.equal(doubled.message, first.message)
 })
 
 test('CRLF: header values and code lines lose only the line ending', () => {

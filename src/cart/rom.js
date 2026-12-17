@@ -25,6 +25,7 @@ export const ROM_VERSION = 1
 const HEADER_SIZE = 16
 const TABLE_ENTRY_SIZE = 9
 const CRC_AT = 12
+const CRC_COVER_FROM = 4 // the checksum covers bytes 4–11, then everything after itself
 const CODE_MAX = 0x10000
 const ENTRY_NAMES = ['init', 'update', 'draw']
 
@@ -49,14 +50,10 @@ export const ROM_SECTIONS = Object.freeze([
 let crcTable = null
 
 /**
- * CRC-32 as used by zip and PNG (IEEE 802.3: reflected polynomial 0xEDB88320, initial
- * value and final XOR 0xFFFFFFFF) of `bytes[start … end)`.
- * @param {Uint8Array} bytes
- * @param {number} [start]
- * @param {number} [end]
- * @returns {number} unsigned 32-bit
+ * Feed `bytes[start … end)` into a running CRC-32 register (reflected polynomial
+ * 0xEDB88320). Start with 0xFFFFFFFF; the checksum is the final register XOR 0xFFFFFFFF.
  */
-export function crc32(bytes, start = 0, end = bytes.length) {
+function crcFeed(register, bytes, start, end) {
   if (crcTable === null) {
     crcTable = new Uint32Array(256)
     for (let n = 0; n < 256; n++) {
@@ -65,9 +62,34 @@ export function crc32(bytes, start = 0, end = bytes.length) {
       crcTable[n] = c >>> 0
     }
   }
-  let crc = 0xffffffff
+  let crc = register
   for (let i = start; i < end; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
-  return (crc ^ 0xffffffff) >>> 0
+  return crc
+}
+
+/**
+ * CRC-32 as used by zip and PNG (IEEE 802.3: reflected polynomial 0xEDB88320, initial
+ * value and final XOR 0xFFFFFFFF) of `bytes[start … end)`.
+ * @param {Uint8Array} bytes
+ * @param {number} [start]
+ * @param {number} [end]
+ * @returns {number} unsigned 32-bit
+ */
+export function crc32(bytes, start = 0, end = bytes.length) {
+  return (crcFeed(0xffffffff, bytes, start, end) ^ 0xffffffff) >>> 0
+}
+
+/**
+ * The checksum a `.rom` file stores at offset 12 (06-cart.md §4): the CRC-32 of bytes
+ * 4–11 of the header (version, section count and the three entries) followed by every
+ * byte after the checksum field (the section table and the bodies). The magic and the
+ * checksum field itself are not part of it.
+ * @param {Uint8Array} file a whole ROM file, at least 16 bytes
+ * @returns {number} unsigned 32-bit
+ */
+export function romChecksum(file) {
+  const header = crcFeed(0xffffffff, file, CRC_COVER_FROM, CRC_AT)
+  return (crcFeed(header, file, HEADER_SIZE, file.length) ^ 0xffffffff) >>> 0
 }
 
 function isUint8Array(value) {
@@ -149,7 +171,7 @@ export function encodeRom(rom) {
     out.set(part.body, offset)
     offset += part.body.length
   })
-  view.setUint32(CRC_AT, crc32(out, HEADER_SIZE), true)
+  view.setUint32(CRC_AT, romChecksum(out), true)
   return out
 }
 
@@ -251,11 +273,16 @@ export function decodeRom(bytes) {
     )
   }
   const stored = view.getUint32(CRC_AT, true)
-  const actual = crc32(file, HEADER_SIZE)
+  const actual = romChecksum(file)
   if (stored !== actual) {
+    // Before the header was covered, the checksum was that of the bytes after it alone.
+    const why =
+      stored === crc32(file, HEADER_SIZE)
+        ? 'the file was written by an older build of Lantern, whose checksum left out the header; build the cart again'
+        : 'the file was damaged or cut short'
     fail(
       `the ROM is corrupt: its checksum does not match (the header says ${hex(stored, 8)}, ` +
-        `the contents give ${hex(actual, 8)}); the file was damaged or cut short`
+        `the contents give ${hex(actual, 8)}); ${why}`
     )
   }
 

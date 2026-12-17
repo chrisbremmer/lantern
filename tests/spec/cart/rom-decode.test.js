@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { encodeRom, decodeRom } from '../../../src/cart/rom.js'
 import {
   makeRomFile, fixCrc, sampleRom, assertBytes, utf8, rng, randomBytes, blankCart, randomCart,
-  SECTION_ID as ID, SECTION_MAX, SIZE,
+  SECTION_ID as ID, SECTION_MAX, SIZE, crc32, getU32,
 } from './_util.js'
 
 const json = (value) => utf8(JSON.stringify(value))
@@ -245,6 +245,56 @@ test('rejects a CRC mismatch', () => {
   }
   rejects(minimal({ crc: 0 }), 'a CRC of 0')
   rejects(minimal({ crc: 0xffffffff }), 'a CRC of 0xFFFFFFFF')
+})
+
+test('the CRC covers header bytes 4–11: any changed bit there is rejected', () => {
+  // 06-cart.md §4: "CRC-32 (IEEE, as in zip/PNG) of bytes 4–11 followed by every byte
+  // after this field" — version, section count and the three entries are protected.
+  const good = makeRomFile({
+    entries: { init: 0, update: 0x0123, draw: 2 },
+    sections: [{ id: ID.code, body: CODE }, { id: ID.source, body: utf8('lantern cart v1\n') }],
+  })
+  decodeRom(good)
+  for (let at = 4; at < 12; at++) {
+    for (let bit = 0; bit < 8; bit++) {
+      const file = good.slice()
+      file[at] ^= 1 << bit
+      rejects(file, `bit ${bit} of header byte ${at} changed after the CRC was computed`)
+    }
+  }
+})
+
+test('a section count that got smaller no longer drops sections silently', () => {
+  const good = makeRomFile({
+    sections: [{ id: ID.code, body: CODE }, { id: ID.source, body: utf8('lantern cart v1\n') }],
+  })
+  assert.equal(decodeRom(good).source, 'lantern cart v1\n')
+  const fewer = good.slice()
+  fewer[5] = 1 // the table's second row and the source text become bytes nothing points at
+  rejects(fewer, 'section count lowered from 2 to 1')
+  const none = good.slice()
+  none[5] = 0
+  rejects(none, 'section count lowered to 0')
+})
+
+test('a damaged entry address is rejected; the same file with its CRC redone has the new entry', () => {
+  const file = minimal()
+  file[6] ^= 0x40 // init: 0 → 0x40
+  rejects(file, 'the init entry changed')
+  assert.deepEqual({ ...decodeRom(fixCrc(file)).entries }, { init: 0x40, update: 0xffff, draw: 2 })
+  file[11] = 0x7f // draw: 2 → 0x7F02
+  rejects(file, 'the draw entry changed')
+  assert.deepEqual({ ...decodeRom(fixCrc(file)).entries }, { init: 0x40, update: 0xffff, draw: 0x7f02 })
+})
+
+test('a CRC of the bytes after the field alone (the rule before the header was covered) is rejected', () => {
+  const good = minimal()
+  const before = crc32(good.subarray(16))
+  assert.notEqual(before, getU32(good, 12))
+  rejects(minimal({ crc: before }), 'CRC that leaves out bytes 4–11')
+  // nor does the CRC cover the magic or itself: bytes 0–11 then 16… is not it either
+  rejects(minimal({ crc: crc32(Uint8Array.from([...good.subarray(0, 12), ...good.subarray(16)])) }), 'CRC that includes the magic')
+  rejects(minimal({ crc: crc32(Uint8Array.from([...good.subarray(4, 12), ...good.subarray(12)])) }), 'CRC that includes the CRC field')
 })
 
 test('rejects a file with bytes added or removed after the CRC was computed', () => {

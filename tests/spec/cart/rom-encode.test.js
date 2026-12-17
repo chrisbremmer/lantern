@@ -1,13 +1,14 @@
 // Black-box tests of encodeRom (docs/spec/06-cart.md §4): the bytes of a .rom file.
 // The files are read back here with readRomFile(), which knows nothing but the layout
-// table in the spec, and the checksum is compared with node:zlib's crc32.
+// table in the spec, and the checksum is compared with node:zlib's crc32 of the bytes
+// the spec says it covers (romCrc() in _util.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { crc32 as zlibCrc32 } from 'node:zlib'
 import { encodeRom } from '../../../src/cart/rom.js'
 import {
   readRomFile, makeRomFile, sampleRom, blankCart, assertBytes, utf8, fromUtf8, getU32,
-  SECTION_ID, SIZE, rng, randomBytes,
+  SECTION_ID, SIZE, rng, randomBytes, romCrc,
 } from './_util.js'
 
 const ids = (file) => [...readRomFile(file).sections.keys()].sort((a, b) => a - b)
@@ -54,17 +55,55 @@ test('the section table is 9 bytes per section: id, offset and length, little-en
   assert.ok(file.subarray(code.offset, code.offset + 0x1234).every((b) => b === 7))
 })
 
-test('the CRC-32 at offset 12 covers every byte after it and matches node:zlib', () => {
+test('the CRC-32 at offset 12 covers bytes 4–11 and every byte after it, and matches node:zlib', () => {
+  // 06-cart.md §4: "CRC-32 (IEEE, as in zip/PNG) of bytes 4–11 followed by every byte
+  // after this field"
   const roms = [sampleRom(), sampleRom({ code: Uint8Array.of(0xaa), meta: { title: 'Ünïcode ✦', author: '', desc: '' } })]
   const rand = rng(77)
   roms.push(sampleRom({ code: randomBytes(rand, 3000), data: randomBytes(rand, 500), sprites: randomBytes(rand, SIZE.sprites) }))
   for (const rom of roms) {
     const file = encodeRom(rom)
     const stored = getU32(file, 12)
-    assert.equal(stored, zlibCrc32(file.subarray(16)) >>> 0)
+    // spelled out once without the helper: header bytes 4–11, then the rest of the file
+    const covered = Uint8Array.from([...file.subarray(4, 12), ...file.subarray(16)])
+    assert.equal(covered.length, file.length - 8)
+    assert.equal(stored, zlibCrc32(covered) >>> 0)
+    assert.equal(stored, romCrc(file))
     assert.deepEqual([...file.subarray(12, 16)],
       [stored & 255, (stored >>> 8) & 255, (stored >>> 16) & 255, stored >>> 24], 'little-endian')
+    // neither the magic nor the checksum field itself is part of it
+    assert.notEqual(stored, zlibCrc32(file.subarray(16)) >>> 0, 'the header fields must be covered')
+    assert.notEqual(stored, zlibCrc32(Uint8Array.from([...file.subarray(0, 12), ...file.subarray(16)])) >>> 0, 'the magic is not covered')
   }
+})
+
+test('the CRC of a hand-computed file: version, count, entries, then the table and the body', () => {
+  // { code: [0xAA], entries: 0x0001, 0x0203, none } is this 26-byte file:
+  //   4C 4E 54 4E | 01 | 01 | 01 00 | 03 02 | FF FF | crc | 01 19 00 00 00 01 00 00 00 | AA
+  // so the checksum is the CRC-32 of the 18 bytes
+  //   01 01 01 00 03 02 FF FF  01 19 00 00 00 01 00 00 00  AA
+  const file = encodeRom({ code: Uint8Array.of(0xaa), entries: { init: 1, update: 0x0203, draw: 0xffff } })
+  assert.equal(file.length, 26)
+  const covered = Uint8Array.of(1, 1, 1, 0, 3, 2, 0xff, 0xff, 1, 25, 0, 0, 0, 1, 0, 0, 0, 0xaa)
+  assert.equal(getU32(file, 12), zlibCrc32(covered) >>> 0)
+  assert.equal(getU32(file, 12), bitwiseCrc(covered))
+})
+
+/** CRC-32 one bit at a time (polynomial 0xEDB88320, reflected), to cross-check node:zlib. */
+function bitwiseCrc(bytes) {
+  let crc = 0xffffffff
+  for (const b of bytes) {
+    crc ^= b
+    for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+test('two ROMs that differ only in an entry have different checksums', () => {
+  const a = encodeRom(sampleRom({ entries: { init: 0, update: 0xffff, draw: 0x0102 } }))
+  const b = encodeRom(sampleRom({ entries: { init: 0, update: 0xffff, draw: 0x0103 } }))
+  assertBytes(a.subarray(16), b.subarray(16), 'everything after the checksum is the same')
+  assert.notEqual(getU32(a, 12), getU32(b, 12))
 })
 
 test('the CRC is the IEEE one: a known check value', () => {
@@ -168,7 +207,7 @@ test('a ROM object with only code and entries can be encoded', () => {
   assert.deepEqual(r.entries, { init: 0, update: 0xffff, draw: 0xffff })
   assertBytes(r.sections.get(1), Uint8Array.of(1, 2, 3), 'code section')
   for (const id of [2, 3, 4, 5, 6, 8, 9]) assert.equal(r.sections.has(id), false, `section ${id} should be absent`)
-  assert.equal(r.crc, zlibCrc32(file.subarray(16)) >>> 0)
+  assert.equal(r.crc, romCrc(file))
 })
 
 test('an empty data image gets no section', () => {
@@ -235,7 +274,7 @@ test('random ROM objects encode to well-formed files', () => {
     assert.equal(r.magic, 'LNTN')
     assert.equal(r.version, 1)
     assert.deepEqual(r.entries, rom.entries)
-    assert.equal(r.crc, zlibCrc32(file.subarray(16)) >>> 0)
+    assert.equal(r.crc, romCrc(file))
     assertBytes(r.sections.get(1), rom.code, 'code')
     for (const [name, id] of ASSETS) {
       let end = rom[name].length

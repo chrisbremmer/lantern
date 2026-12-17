@@ -352,6 +352,33 @@ test('compile error lines are the same with CRLF line endings', () => {
   assert.equal(e.col, 8)
 })
 
+test('compile error lines are the same with any number of "\\r" before each line feed', () => {
+  // 06-cart.md §1: "any `\r` characters directly before it are ignored"
+  for (const end of ['\r\r\n', '\r\r\r\n']) {
+    const text = cartLines({ code: BROKEN, codeLast: true }).map((l) => l + end).join('')
+    const e = failed(text)[0]
+    assert.equal(e.stage, 'compile')
+    assert.equal(e.line, 4)
+    assert.equal(e.col, 8)
+  }
+})
+
+test('text with CR LF or CR CR LF line ends builds the same ROM as the text with LF', () => {
+  const want = built(TEXT)
+  for (const end of ['\r\n', '\r\r\n']) {
+    const text = TEXT.replaceAll('\n', end)
+    const b = built(text)
+    assert.deepEqual(b.cart, want.cart, JSON.stringify(end))
+    assertBytes(b.rom.code, want.rom.code, 'code')
+    assertBytes(b.rom.data, want.rom.data, 'data')
+    assert.deepEqual(b.rom.entries, want.rom.entries)
+    assert.deepEqual(b.rom.debug, want.rom.debug)
+    for (const name of ['sprites', 'flags', 'map', 'audio']) assertBytes(b.rom[name], want.rom[name], name)
+    assert.equal(b.rom.source, text, 'rom.source is the cart text that was given')
+    assert.equal(serializeCart(b.cart), serializeCart(want.cart))
+  }
+})
+
 test('a compile error on the first and on the last line of the code', () => {
   const first = failed(doc(cartLines({ code: ['var a = nope', 'fn draw() {', '  clear(1)', '}'] })))[0]
   assert.equal(first.stage, 'compile')

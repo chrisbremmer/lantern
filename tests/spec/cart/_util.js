@@ -416,6 +416,18 @@ export const SECTION_MAX = Object.freeze({
 /** IEEE CRC-32 as an unsigned number, from node:zlib. */
 export const crc32 = (bytes) => zlibCrc32(bytes) >>> 0
 
+/**
+ * The checksum of a .rom file (06-cart.md §4): the "CRC-32 (IEEE, as in zip/PNG) of
+ * bytes 4–11 followed by every byte after this field". Computed here the plain way: the
+ * covered bytes are copied into one array and that array is given to node:zlib.
+ */
+export function romCrc(file) {
+  const covered = new Uint8Array(8 + Math.max(file.length - ROM_HEADER_SIZE, 0))
+  covered.set(file.subarray(4, 12), 0)
+  covered.set(file.subarray(ROM_HEADER_SIZE), 8)
+  return crc32(covered)
+}
+
 export const utf8 = (text) => new TextEncoder().encode(text)
 export const fromUtf8 = (bytes) => new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 
@@ -466,14 +478,14 @@ export function makeRomFile(spec = {}) {
   put(0, head)
   for (const p of placed) if (p.offset <= 0x1000000) put(p.offset, p.body)
   if (file.length >= ROM_HEADER_SIZE) {
-    putU32(file, 12, spec.crc ?? crc32(file.subarray(ROM_HEADER_SIZE)))
+    putU32(file, 12, spec.crc ?? romCrc(file))
   }
   return file
 }
 
 /** Recompute and store the CRC of a hand-edited ROM file. */
 export function fixCrc(file) {
-  putU32(file, 12, crc32(file.subarray(ROM_HEADER_SIZE)))
+  putU32(file, 12, romCrc(file))
   return file
 }
 

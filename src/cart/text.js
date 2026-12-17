@@ -275,16 +275,20 @@ function describeType(value) {
 }
 
 /**
- * Lines without their terminators: `\n`, with one `\r` before it ignored.
- * 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)." A second `\r`
- * is therefore text; codeLine() below is the inverse, for the one place it survives.
+ * Lines without their terminators. 06-cart.md §1: "Lines end in `\n` (any `\r`
+ * characters directly before it are ignored)." The end of the text ends the last line
+ * in the same way, so a file whose last line has no `\n` loses its final `\r`s too.
+ * A `\r` anywhere else is text.
  */
 function splitLines(text) {
-  const lines = text.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].endsWith('\r')) lines[i] = lines[i].slice(0, -1)
-  }
-  return lines
+  return text.split('\n').map(withoutLineEndCrs)
+}
+
+/** `line` without the `\r` characters at its end. */
+function withoutLineEndCrs(line) {
+  let end = line.length
+  while (end > 0 && line.charCodeAt(end - 1) === 13) end -= 1
+  return end === line.length ? line : line.slice(0, end)
 }
 
 /** Returns false when the file is so clearly not a cart that reading on would only add noise. */
@@ -370,12 +374,12 @@ function joinCode(lines) {
 }
 
 /**
- * A line of code as it is written to a cart file, so that reading it gives the same
- * line back. Reading ignores one `\r` before the line end (splitLines), so a line that
- * itself ends in `\r` is written with one more.
+ * The lines of a cart object's code as a cart file can hold them. Reading ignores
+ * every `\r` directly before a line end (splitLines), so no line of a file ends in
+ * one; they are dropped here, which turns `\r\n` text from an editor into plain `\n`.
  */
-function codeLine(line) {
-  return line.endsWith('\r') ? `${line}\r` : line
+function codeLines(code) {
+  return code.split('\n').map(withoutLineEndCrs)
 }
 
 /**
@@ -1041,7 +1045,8 @@ export function validateCart(cart) {
   if (typeof cart.code !== 'string') {
     bad('code', `cart.code must be a string, found ${describeType(cart.code)}`)
   } else {
-    const lines = cart.code.split('\n')
+    // as written: a "\r" at the end of a line does not reach the file (codeLines)
+    const lines = codeLines(cart.code)
     for (let i = 0; i < lines.length; i++) {
       if (SECTION_LINE.test(lines[i])) {
         bad('code', `code line ${i + 1} (${quote(lines[i])}) would be read as a section line when the cart is loaded; change or remove it`)
@@ -1143,16 +1148,16 @@ function checkAudio(audio, bad) {
  * Write a cart object as text, in the canonical form of docs/spec/06-cart.md §2.
  * For every valid cart object `c`, `parseCart(serializeCart(c)).cart` deep-equals `c`.
  *
- * Everything parseCart returns is written back exactly. Two things that the text
+ * Everything parseCart returns is written back exactly. Three things that the text
  * format has no way to hold are normalised rather than refused, because editors
- * produce them all the time: trailing blank lines in `code` are removed, and in header
- * values surrounding spaces are dropped and line breaks become single spaces. A missing
- * `title`, `author` or `desc` is written as empty. Writing is stable: serialising the
- * parsed result gives the same text again.
+ * produce them all the time: `\r` characters at the end of a line of `code` are
+ * dropped (reading ignores any number of them before a line end, 06-cart.md §1, so
+ * `\r\n` code is written with plain `\n`), trailing blank lines in `code` are removed,
+ * and in header values surrounding spaces are dropped and line breaks become single
+ * spaces. A missing `title`, `author` or `desc` is written as empty. Writing is stable:
+ * serialising the parsed result gives the same text again.
  *
- * Code is otherwise verbatim, carriage returns included: a code line that ends in
- * `\r` is written as that line, one more `\r` and `\n`, because reading ignores one
- * `\r` before the line end (06-cart.md §1).
+ * Code is otherwise verbatim; a `\r` in the middle of a line is kept.
  *
  * @param {Cart} cart
  * @returns {string}
@@ -1178,8 +1183,8 @@ export function serializeCart(cart) {
   out.push('')
 
   out.push('== code ==')
-  const code = joinCode(cart.code.split('\n'))
-  if (code !== '') out.push(...code.split('\n').map(codeLine))
+  const code = joinCode(codeLines(cart.code))
+  if (code !== '') out.push(...code.split('\n'))
 
   section(out, 'sprites', spriteLines(cart.sprites))
   section(out, 'flags', flagLines(cart.flags))

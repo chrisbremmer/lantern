@@ -197,35 +197,89 @@ test('round trip: code with blank lines, indentation and lines that look like ca
 })
 
 // ---------------------------------------------------------------------------
-// Added in reconciliation (notes/issues/cart-reconcile.md, C1). Still black-box: every
-// expectation below follows from the two quoted sentences.
+// Carriage returns. Added in reconciliation (notes/issues/cart-reconcile.md, C1) for the
+// first wording of §1, "a `\r` before it is ignored", and rewritten when the spec
+// changed to the sentence quoted below (notes/issues/revisions-cart.md). Still
+// black-box: every expectation follows from the quoted sentences.
 
-test('round trip: a cart parsed from text with a doubled "\\r" comes back unchanged', () => {
-  // 06-cart.md §1: "Lines end in `\n` (a `\r` before it is ignored)." One `\r` is
-  //   ignored, so the text "x\r\r\n" holds the code line "x\r".
+test('round trip: text with any number of "\\r" before its line feeds parses to a cart without them', () => {
+  // 06-cart.md §1: "Lines end in `\n` (any `\r` characters directly before it are
+  //   ignored)." So "x\r\r\n" holds the code line "x", exactly as "x\n" does.
   // 06-cart.md §2: "for every valid cart object `c`, `parseCart(serializeCart(c)).cart`
   //   deep-equals `c`." A cart that parseCart returned for a valid file is a valid cart.
-  const first = parseOk('lantern cart v1\n== code ==\nvar t = 0\r\r\n\r\r\nfn draw() { clear(t) }\n== flags ==\n1: 01\n')
-  assert.equal(first.code, 'var t = 0\r\n\r\nfn draw() { clear(t) }')
-  roundTrip(first, 'doubled CR')
+  const plain = 'lantern cart v1\n== code ==\nvar t = 0\n\nfn draw() { clear(t) }\n== flags ==\n1: 01\n'
+  const want = parseOk(plain)
+  assert.equal(want.code, 'var t = 0\n\nfn draw() { clear(t) }')
+  for (const end of ['\r\n', '\r\r\n', '\r\r\r\r\r\n']) {
+    const cart = parseOk(plain.replaceAll('\n', end))
+    assert.deepEqual(cart, want, `line ends ${JSON.stringify(end)}`)
+    const text = roundTrip(cart, `line ends ${JSON.stringify(end)}`)
+    assert.ok(!text.includes('\r'), 'the canonical text has plain "\\n" line ends')
+    assert.equal(text, serializeCart(want))
+  }
+  // a different number on every line
+  const mixed = parseOk('lantern cart v1\r\r\n== code ==\r\nvar t = 0\r\r\r\n\r\r\nfn draw() { clear(t) }\n== flags ==\r\r\n1: 01\r\n')
+  assert.deepEqual(mixed, want)
 })
 
-test('round trip: code with "\\r\\n" line ends inside the cart object', () => {
-  // Same sentences: the text format can hold a code line that ends in "\r", so such a
-  // cart object is valid and must come back as it went in.
-  const cart = blankCart({ title: 'CRLF' })
-  cart.code = 'var t = 0\r\n\r\nfn draw() {\r\n  clear(t)\r\n}\r'
+test('round trip: text that went through a CR LF editor once or twice is written back the same', () => {
+  const rand = rng(4242)
+  for (let i = 0; i < 40; i++) {
+    const cart = randomCart(rand, 0.3)
+    const text = serializeCart(cart)
+    const once = text.replaceAll('\n', '\r\n')
+    const twice = once.replaceAll('\n', '\r\n')
+    assert.ok(twice.includes('\r\r\n'))
+    for (const [label, edited] of [['once', once], ['twice', twice]]) {
+      const back = parseOk(edited)
+      assert.deepEqual(back, cart, `cart ${i}, CR LF ${label}`)
+      assert.equal(serializeCart(back), text, `cart ${i}, CR LF ${label}: written back with plain "\\n"`)
+    }
+  }
+})
+
+test('round trip: carriage returns that are not directly before a line feed are plain text', () => {
+  // "directly before it": a `\r` followed by anything else is part of the line.
+  const cart = blankCart({ title: 'CR' })
+  cart.code = 'a\rb\r\rc\n\rd\r e\n  f\r\tg'
   cart.flags[1] = 1
-  roundTrip(cart, 'CR at line ends')
-  cart.code = 'a\rb\r\rc' // carriage returns that are not at a line end are plain text
   roundTrip(cart, 'CR inside lines')
+  cart.meta.note = 'one\rtwo'
+  roundTrip(cart, 'CR inside a header value')
+  assert.equal(parseOk('lantern cart v1\n== code ==\nx\ry\r\r\nz\r \r\n').code, 'x\ry\nz\r ')
 })
 
-test('round trip: a section line followed by "\\r" is a line of code', () => {
-  // 06-cart.md §1: "Sections start with a line of exactly `== name ==`."
-  const cart = blankCart({ title: 'Look-alike' })
-  cart.code = '/*\n== map ==\r\n== nope ==\r\n*/\nfn draw() { }'
+test('code with "\\r\\n" line ends inside a cart object is never written so that it reads back differently', () => {
+  // The text format cannot hold a code line that ends in "\r" any more (§1), so such a
+  // cart object is not one the round-trip sentence of §2 covers, and the spec does not
+  // say whether serializeCart refuses it or leaves the "\r" out. Either way the text it
+  // writes must not hold them, and must parse to the same code with plain line ends.
+  const cart = blankCart({ title: 'CRLF' })
+  cart.code = 'var t = 0\r\n\r\nfn draw() {\r\n  clear(t)\r\r\n}\r'
   cart.flags[1] = 1
-  const text = roundTrip(cart, 'CR after a section look-alike')
-  assert.deepEqual(outline(text).sections.map(([name]) => name), ['code', 'flags'])
+  let text
+  try {
+    text = serializeCart(cart)
+  } catch (e) {
+    assert.ok(e instanceof Error && e.message.length > 0)
+    return
+  }
+  assert.ok(!text.includes('\r'), 'no "\\r" directly before a line end can be in canonical text')
+  const back = parseOk(text)
+  assert.equal(back.code, 'var t = 0\n\nfn draw() {\n  clear(t)\n}')
+  assert.equal(serializeCart(back), text)
+})
+
+test('a section line followed by "\\r"s is a section line, inside code too', () => {
+  // 06-cart.md §1: "Sections start with a line of exactly `== name ==`." and "any `\r`
+  // characters directly before [the `\n`] are ignored": the line is exactly that.
+  for (const end of ['\r\n', '\r\r\n', '\r\r\r\n']) {
+    const cart = parseOk(`lantern cart v1\n== code ==${end}/* not closed\n== flags ==${end}1: 01\n`)
+    assert.equal(cart.code, '/* not closed', JSON.stringify(end))
+    assert.equal(cart.flags[1], 1, JSON.stringify(end))
+  }
+  // with something other than "\r" between the "==" and the line feed it is code
+  const cart = parseOk('lantern cart v1\n== code ==\n/*\n== flags ==\r \n== flags == \r\n*/\n')
+  assert.equal(cart.code, '/*\n== flags ==\r \n== flags == \n*/')
+  assert.equal(cart.flags[1], 0)
 })
