@@ -116,14 +116,23 @@ export function rng(seed) {
 
 const clampCoord = (v) => Math.max(-32768, Math.min(32767, v))
 
+/** The calls that set gpu.cost (07-interfaces.md §2). */
+export const COSTED = ['clear', 'line', 'rect', 'fill', 'ring', 'disc', 'sprite', 'tiles', 'print']
+
 /**
  * The slow, literal model of 02-graphics.md. Every drawn pixel goes through put(),
  * which is the three-step pipeline of §1 and nothing else. Shapes loop over their
  * whole extent, so only call it with modest sizes.
+ *
+ * It also models gpu.cost (01-machine.md §2) the slow way: put() remembers which
+ * screen pixels a call reached, and the shape's cost is worked out from how many.
  */
 export class SlowGpu {
   constructor(ram) {
     this.ram = ram
+    this.cost = 0
+    /** Screen pixels reached by the call in progress, as y * SCREEN_W + x. */
+    this.reached = new Set()
   }
 
   s16(addr) {
@@ -131,15 +140,30 @@ export class SlowGpu {
     return v >= 0x8000 ? v - 0x10000 : v
   }
 
-  /** §1: camera, clip (and screen), remap. */
-  put(x, y, c) {
+  /** Does logical (x, y) land inside the clip rectangle (and the screen)? */
+  shows(x, y) {
     const ram = this.ram
     const sx = x - this.s16(REG.CAMERA_X)
     const sy = y - this.s16(REG.CAMERA_Y)
     const clipX = ram[REG.CLIP_X]
     const clipY = ram[REG.CLIP_Y]
-    if (sx < clipX || sx >= clipX + ram[REG.CLIP_W] || sy < clipY || sy >= clipY + ram[REG.CLIP_H]) return
-    if (sx < 0 || sx >= SCREEN_W || sy < 0 || sy >= SCREEN_H) return
+    if (sx < clipX || sx >= clipX + ram[REG.CLIP_W] || sy < clipY || sy >= clipY + ram[REG.CLIP_H]) return false
+    return sx >= 0 && sx < SCREEN_W && sy >= 0 && sy < SCREEN_H
+  }
+
+  /** Is any pixel of the 8 × 8 cell at logical (x, y) inside the clip rectangle? */
+  cellShows(x, y) {
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (this.shows(x + i, y + j)) return true
+    return false
+  }
+
+  /** §1: camera, clip (and screen), remap. */
+  put(x, y, c) {
+    const ram = this.ram
+    if (!this.shows(x, y)) return
+    const sx = x - this.s16(REG.CAMERA_X)
+    const sy = y - this.s16(REG.CAMERA_Y)
+    this.reached.add(sy * SCREEN_W + sx)
     const ink = ram[REG.REMAP + (c & 15)] & 15
     const a = MEM.VRAM + sy * VRAM_STRIDE + (sx >> 1)
     ram[a] = sx & 1 ? (ram[a] & 0x0f) | (ink << 4) : (ram[a] & 0xf0) | ink
@@ -147,6 +171,11 @@ export class SlowGpu {
 
   plot(x, y, c) {
     this.put(clampCoord(x), clampCoord(y), c)
+  }
+
+  clear(c) {
+    this.ram.fill((c & 15) * 0x11, MEM.VRAM, MEM.VRAM + MEM.VRAM_SIZE)
+    this.cost = 768
   }
 
   line(x0, y0, x1, y1, c) {
@@ -159,6 +188,7 @@ export class SlowGpu {
     const dy = -Math.abs(y1 - y0)
     const sy = y0 < y1 ? 1 : -1
     let err = dx + dy
+    this.reached.clear()
     for (;;) {
       this.put(x0, y0, c)
       if (x0 === x1 && y0 === y1) break
@@ -172,6 +202,7 @@ export class SlowGpu {
         y0 += sy
       }
     }
+    this.cost = this.reached.size
   }
 
   fill(x, y, w, h, c) {
@@ -179,7 +210,9 @@ export class SlowGpu {
     y = clampCoord(y)
     w = clampCoord(w)
     h = clampCoord(h)
+    this.reached.clear()
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.put(x + i, y + j, c)
+    this.cost = Math.floor(this.reached.size / 32)
   }
 
   rect(x, y, w, h, c) {
@@ -187,11 +220,13 @@ export class SlowGpu {
     y = clampCoord(y)
     w = clampCoord(w)
     h = clampCoord(h)
+    this.reached.clear()
     for (let j = 0; j < h; j++) {
       for (let i = 0; i < w; i++) {
         if (i === 0 || j === 0 || i === w - 1 || j === h - 1) this.put(x + i, y + j, c)
       }
     }
+    this.cost = this.reached.size
   }
 
   disc(x, y, r, c) {
@@ -199,7 +234,9 @@ export class SlowGpu {
     y = clampCoord(y)
     r = clampCoord(r)
     const inside = (dx, dy) => dx * dx + dy * dy <= r * r + r
+    this.reached.clear()
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inside(dx, dy)) this.put(x + dx, y + dy, c)
+    this.cost = Math.floor(this.reached.size / 32)
   }
 
   ring(x, y, r, c) {
@@ -207,6 +244,7 @@ export class SlowGpu {
     y = clampCoord(y)
     r = clampCoord(r)
     const inside = (dx, dy) => dx * dx + dy * dy <= r * r + r
+    this.reached.clear()
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (!inside(dx, dy)) continue
@@ -215,10 +253,24 @@ export class SlowGpu {
         }
       }
     }
+    this.cost = this.reached.size
   }
 
   sprite(n, x, y, flip, w, h) {
-    this.spriteAt(n, clampCoord(x), clampCoord(y), flip, w, h)
+    x = clampCoord(x)
+    y = clampCoord(y)
+    this.spriteAt(n, x, y, flip, w, h)
+    // 32 for each cell of the block that is on the sheet and shows at all. Block cell
+    // (i, j), as drawn, comes from the sheet cell the flips map it to.
+    let cells = 0
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const column = ((n & 255) % 16) + (flip & 1 ? w - 1 - i : i)
+        const row = ((n & 255) >> 4) + (flip & 2 ? h - 1 - j : j)
+        if (column < 16 && row < 16 && this.cellShows(x + 8 * i, y + 8 * j)) cells++
+      }
+    }
+    this.cost = 32 * cells
   }
 
   /** sprite() once its position arguments have been clamped. */
@@ -242,11 +294,14 @@ export class SlowGpu {
   tiles(mx, my, x, y, w, h, mask) {
     x = clampCoord(x)
     y = clampCoord(y)
+    this.cost = 0
     for (let row = 0; row < h; row++) {
       for (let col = 0; col < w; col++) {
         const cx = mx + col
         const cy = my + row
         if (cx < 0 || cx >= MAP_W || cy < 0 || cy >= MAP_H) continue
+        // charged for every cell on the map that shows at all, drawn or not
+        if (this.cellShows(x + 8 * col, y + 8 * row)) this.cost += 32
         const t = this.ram[MEM.MAP + cy * MAP_W + cx]
         if (t === 0) continue
         if (mask !== 0 && (this.ram[MEM.FLAGS + t] & mask) === 0) continue
@@ -262,6 +317,7 @@ export class SlowGpu {
     const startX = clampCoord(x)
     let penX = startX
     let penY = clampCoord(y)
+    this.cost = 16 * text.length
     for (let k = 0; k < text.length; k++) {
       const code = text.charCodeAt(k) // one cell per UTF-16 code unit
       if (code === 10) {

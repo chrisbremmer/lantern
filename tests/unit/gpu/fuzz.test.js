@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Gpu } from '../../../src/machine/gpu.js'
 import { MEM, REG, SCREEN_W, SCREEN_H } from '../../../src/spec/memory.js'
-import { SlowGpu, assertSameRam, rng, linePoints, px, fresh } from './support.js'
+import { SlowGpu, COSTED, assertSameRam, rng, linePoints, px, fresh } from './support.js'
 
 /** RAM with random sprites, map, flags and screen, and boot registers. */
 function randomWorld(r) {
@@ -35,13 +35,17 @@ function randomRegisters(r, ram) {
   if (r.oneIn(2)) ram[REG.KEY] = r.pick([0, 1, 5, 15, 0xff, 0x10, 0x25])
 }
 
-/** Run one operation on the real Gpu and on the model and compare all of RAM. */
+/** Run one operation on the real Gpu and on the model and compare all of RAM and the cost. */
 function compare(ram, name, args) {
   const expected = ram.slice()
-  const modelResult = new SlowGpu(expected)[name](...args)
-  const realResult = new Gpu(ram)[name](...args)
-  assertSameRam(ram, expected, `${name}(${args.map((a) => JSON.stringify(a)).join(', ')})`)
+  const model = new SlowGpu(expected)
+  const real = new Gpu(ram)
+  const modelResult = model[name](...args)
+  const realResult = real[name](...args)
+  const what = `${name}(${args.map((a) => JSON.stringify(a)).join(', ')})`
+  assertSameRam(ram, expected, what)
   if (name === 'print') assert.equal(realResult, modelResult, `print result for ${JSON.stringify(args)}`)
+  if (COSTED.includes(name)) assert.equal(real.cost, model.cost, `gpu.cost after ${what}`)
 }
 
 function fuzz(seed, rounds, makeCall) {
