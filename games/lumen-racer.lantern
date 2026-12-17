@@ -1109,7 +1109,7 @@ fn new_game() {
 fn finish_run(won: bool) {
   win_bonus = 0
   if won {
-    win_bonus = time_left / 60 * 100
+    win_bonus = secs_shown() * 100
     score += win_bonus
   }
   let reached = stage + 1
@@ -1145,13 +1145,13 @@ fn update() {
 }
 
 fn update_game() {
-  state_t += 1
-  if flash > 0 { flash -= 1 }
-  if state == PLAY && pressed(BTN_START) {
+  if (state == PLAY || state == COUNT) && pressed(BTN_START) {
     paused = !paused
     if paused { music(); silence() } else { music(0) }
   }
-  if paused { return }
+  if paused { return }          // the countdown and every timer stop while paused
+  state_t += 1
+  if flash > 0 { flash -= 1 }
   update_parts()                 // sparks keep flying through a freeze frame
   if freeze > 0 {
     freeze -= 1
@@ -1334,11 +1334,11 @@ fn draw_bg() {
   // moon
   let mx = (172 - off / 8) & 255
   if mx < 200 {
-    disc(mx, 28, 7, 4)
-    disc(mx - 1, 27, 6, 5)
-    plot(mx + 2, 30, 4)
-    plot(mx - 3, 25, 4)
-    fill(mx + 1, 26, 2, 1, 4)
+    disc(mx, 31, 7, 4)
+    disc(mx - 1, 30, 6, 5)
+    plot(mx + 2, 33, 4)
+    plot(mx - 3, 28, 4)
+    fill(mx + 1, 29, 2, 1, 4)
   }
   // a glow along the horizon
   for r in 0..6 {
@@ -1424,17 +1424,25 @@ fn print_cs(s: str, y: int, c: int, sh: int) {
   print(s, x, y, c)
 }
 
+// Seconds on the clock as the player reads them (rounded up); the time bonus pays the
+// same number.
+fn secs_shown() -> int { return (time_left + 59) / 60 }
+
+const HUD_H = 21               // the HUD strip: the world never draws over it
+
 fn draw_hud() {
+  fill(0, 0, 192, HUD_H, 0)
+  fill(0, HUD_H, 192, 1, 1)
   // score, top left
   print("SCORE", 3, 2, 3)
-  print(score, 3, 10, 5)
-  // time, top centre
-  print("TIME", 84, 2, 3)
-  let secs = (time_left + 59) / 60
+  print(score, 3, 11, 5)
+  // time, top centre: label to the left of the big digits
+  print("TIME", 57, 7, 3)
+  let secs = secs_shown()
   let tc = 6
   if secs <= 10 && (time_left / 15) % 2 == 0 { tc = 8 }
   if banner_t > 70 && (banner_t / 4) % 2 == 0 { tc = 12 }
-  big_number(secs, 96, 10, 2, tc, 1)
+  big_number(secs, 98, 4, 2, tc, 1)
   // stage and progress, top right
   print("STAGE", 152, 2, 3)
   print(stage + 1, 184, 2, 5)
@@ -1627,7 +1635,7 @@ fn draw_clear() {
     print(" CLEAR", x, 34, 6)
   }
   let x2 = print("TIME LEFT ", 54, 46, 4)
-  x2 = print((time_left + 59) / 60, x2, 46, 5)
+  x2 = print(secs_shown(), x2, 46, 5)
   print(" SEC", x2, 46, 4)
   if stage < 2 {
     let w = 6 * (6 + len(stage_name(stage + 1)))
@@ -1637,7 +1645,7 @@ fn draw_clear() {
 }
 
 fn draw_over() {
-  panel(24, 76, state_t)
+  panel(0, 100, state_t)       // the whole sky, so no half moon is left above it
   if state_t < 8 { return }
   print_cs("OUT OF TIME", 30, 8, 1)
   let x = print("REACHED ", 45, 44, 3)
@@ -1650,17 +1658,24 @@ fn draw_over() {
   if state_t > 60 && (state_t / 24) % 2 == 0 { print_c("PRESS A", 89, 5) }
 }
 
-fn draw_win() {
+// Sky lanterns: all of them behind the panel, and again over it in the side margins
+// the text never reaches.
+fn draw_sky(margins: bool) {
   for q in 0..MAX_SKY {
     let l = &sky[q]
-    if l.life > 0 {
+    if l.life > 0 && (!margins || l.x < 34.0 || l.x > 158.0) {
       fill(l.x - 1, l.y, 5, 1, 9)
       fill(l.x - 1, l.y + 1, 5, 4, 7)
       fill(l.x, l.y + 2, 3, 2, 6)
       if (frame() + q * 7) % 20 < 10 { plot(l.x + 1, l.y + 3, 5) }
     }
   }
-  panel(20, 84, state_t)
+}
+
+fn draw_win() {
+  draw_sky(false)
+  panel(0, 104, state_t)
+  draw_sky(true)
   if state_t < 8 { return }
   print_cs("YOU MADE IT HOME!", 26, 6, 1)
   let x = print("TIME BONUS  ", 42, 40, 3)
