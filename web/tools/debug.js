@@ -620,7 +620,7 @@ export function mount(el, ctx) {
       text = session.entryFinished() ? `Between entries (${why}): the next step starts the next entry` : `${where} · ${why}`
     } else if (state === 'fault') {
       const f = machine.fault
-      text = `Fault ${f?.name ?? ''} at ${program ? describeWhere(f?.pc ?? 0) : hex4(f?.pc ?? 0)}`
+      text = `Fault ${f?.name ?? ''} at ${program ? describeWhere(f?.pc ?? 0).replace(/^Line /, 'line ') : hex4(f?.pc ?? 0)}`
     } else if (state === 'halted') text = 'Halted: the program ran HALT.'
     statusText.textContent = text
     lamp.dataset.kind = kind

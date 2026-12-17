@@ -14,7 +14,7 @@ export function watchPanel(session) {
     label: 'Watch a global',
     hideLabel: true,
     icon: 'eye',
-    placeholder: 'Global to watch, e.g. score or ships[2].x',
+    placeholder: 'Global, e.g. score or ships[2].x',
     mono: true,
     onEnter: (text) => {
       const error = session.addWatch(text)
@@ -65,11 +65,14 @@ export function watchPanel(session) {
       return
     }
     const ram = session.machine.ram
+    // With the console off, RAM holds zeros, not the program's values: say so instead.
+    const off = session.machine.rom === null || session.runtime.state === 'off'
     tree.setRoots(
       names.map((name) => {
         if (!values) return { key: name, node: null, label: name, error: 'no program', removable: true }
         const at = values.resolve(ram, name)
         if (!at.ok) return { key: name, node: null, label: name, error: at.error, removable: true }
+        if (off) return { key: name, node: null, label: name, error: 'run the cart to see its value', hint: true, removable: true }
         return { key: name, removable: true, node: values.node(ram, { path: at.path, label: name, type: at.type, typeText: at.typeText, addr: at.addr }) }
       })
     )

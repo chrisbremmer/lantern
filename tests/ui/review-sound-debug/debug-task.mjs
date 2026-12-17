@@ -72,7 +72,7 @@ export default async (page) => {
   log.push(['step line 2', await dbg(page)])
 
   // Watch: type a global
-  await page.eval(() => [...document.querySelectorAll('.debug .lt-tab')].find((t) => t.textContent.trim() === 'Watch').click()); console.log(await page.eval(() => [...document.querySelectorAll('.debug input')].map((i) => i.type + ':' + i.disabled + ':' + (i.offsetParent ? 'vis' : 'hid') + ':' + i.placeholder).join(' | ')))
+  await page.eval(() => [...document.querySelectorAll('.debug .lt-tab')].find((t) => t.textContent.trim() === 'Watch').click())
   await page.type('.debug-panel--watch input, .debug-watch input', 'sparks\n')
   await page.frames(3)
   await page.type('.debug-panel--watch input, .debug-watch input', 'speed\n')

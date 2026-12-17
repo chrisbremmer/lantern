@@ -11,6 +11,7 @@ import { h, icon, iconButton } from '../../lib/ui.js'
  * @property {string} key        unique among the roots
  * @property {Node | null} node  null: the root names nothing (error shows instead)
  * @property {string} [error]
+ * @property {boolean} [hint]  the error is only a hint (no value to show yet), not a fault
  * @property {string} [label]    shown when node is null
  * @property {boolean} [removable]
  * @property {(raw: number) => void} [write]   how to store an edited value (default: RAM)
@@ -106,12 +107,14 @@ export function valueTree(o) {
     row.style.setProperty('--depth', String(depth))
     row.setAttribute('aria-level', String(depth + 1))
     if (!node) {
-      row.dataset.path = `!${root.key}`
+      // A hint row stands for a value not readable yet: it keeps the value's path, so
+      // focus stays on it when the value appears.
+      row.dataset.path = rootPath(root)
       row.removeAttribute('aria-expanded')
       toggle.textContent = ''
       name.textContent = root.label ?? root.key
       value.textContent = root.error ?? ''
-      value.className = 'debug-tree__value debug-tree__value--error'
+      value.className = `debug-tree__value debug-tree__value--${root.hint ? 'hint' : 'error'}`
       type.textContent = ''
       setRemove(row, root, depth)
       return
@@ -158,7 +161,7 @@ export function valueTree(o) {
   }
 
   function itemOf(row) {
-    return flatten().find((x) => (x.node ? x.node.path : `!${x.root.key}`) === row.dataset.path)
+    return flatten().find((x) => (x.node ? x.node.path : rootPath(x.root)) === row.dataset.path)
   }
 
   function flip(row) {
@@ -270,4 +273,9 @@ export function valueTree(o) {
       return editing !== null
     },
   }
+}
+
+/** The path a row without a node carries. */
+function rootPath(root) {
+  return root.hint ? root.key : `!${root.key}`
 }

@@ -134,9 +134,10 @@
 
 .debug-cpu__readout {
   position: absolute;
-  top: 1px;
-  left: var(--sp-1);
-  padding: 0 2px;
+  top: 50%;
+  left: var(--sp-2);
+  transform: translateY(-50%);
+  padding: 0 var(--sp-1);
   background: var(--bg-well);
   color: var(--text-dim);
   font-size: var(--fs-xs);
@@ -621,6 +622,13 @@
   white-space: normal;
 }
 
+.debug-tree__value--hint {
+  color: var(--text-faint);
+  font-family: var(--font-ui);
+  font-style: italic;
+  white-space: normal;
+}
+
 .debug-tree__type {
   color: var(--text-dim);
   font-size: var(--fs-xs);
@@ -1027,4 +1035,10 @@
 /* In a narrow tool area the inspector gives up width so the code stays readable. */
 .debug-main > .lt-split--row.lt-split--fixed-second {
   grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--split-size), 50%));
+}
+
+/* The watch field suggests globals from a datalist; Chrome's drop-down arrow would sit
+   on top of the placeholder in so narrow a field, and the list opens as you type anyway. */
+.debug-panel--watch input::-webkit-calendar-picker-indicator {
+  display: none !important;
 }

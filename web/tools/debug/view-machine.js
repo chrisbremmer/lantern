@@ -30,12 +30,13 @@ export function memoryPanel(session) {
     },
     onInput: () => jump.setError(null),
   })
+  // The region menu names the region at the top of the view (where it starts: VRAM).
   const region = select({
     label: 'Region',
     hideLabel: true,
-    value: 'program',
+    value: regionAt(0).id,
     options: REGIONS.map((r) => ({ value: r.id, label: `${r.name}  ${hex4(r.start)}` })),
-    onChange: (id) => goTo(REGIONS.find((r) => r.id === id).start),
+    onChange: (id) => goTo(REGIONS.find((r) => r.id === id).start, 'top'),
   })
   const list = virtualList({
     rowHeight: MEM_ROW,
@@ -53,6 +54,20 @@ export function memoryPanel(session) {
   const sizer = new ResizeObserver(() => fitColumns())
   sizer.observe(el)
 
+  // Scrolling by hand keeps the region menu in step with what is on show.
+  let shownRegion = regionAt(0).id
+  let ownScroll = -1 // the scroll position goTo left, whose scroll event changes nothing
+  list.viewport.addEventListener('scroll', () => {
+    if (list.viewport.scrollTop === ownScroll) return
+    ownScroll = -1
+    const top = Math.min(0xffff, Math.floor(list.viewport.scrollTop / MEM_ROW) * perRow)
+    const id = regionAt(top).id
+    if (id !== shownRegion) {
+      shownRegion = id
+      region.set(id)
+    }
+  }, { passive: true })
+
   function fitColumns() {
     const width = el.clientWidth
     if (width === 0) return
@@ -64,11 +79,14 @@ export function memoryPanel(session) {
     list.scrollTo(Math.floor(top / perRow), 'top')
   }
 
-  function goTo(addr) {
+  /** Select a byte and scroll to it (centred, or at the top for a region's start). */
+  function goTo(addr, how = 'center') {
     pick(addr)
     const i = Math.floor(addr / perRow)
-    list.scrollTo(i, 'center')
-    region.set(regionAt(addr).id)
+    list.measure()
+    list.scrollTo(i, how)
+    ownScroll = list.viewport.scrollTop
+    region.set((shownRegion = regionAt(addr).id))
   }
 
   function pick(addr) {
@@ -255,6 +273,9 @@ export function videoPanel(session) {
   }
 }
 
+/** Wave names short enough for the narrow column (the full name is the cell's title). */
+const SHORT_WAVES = { 'pulse 12.5%': '12.5%', 'pulse 25%': '25%', triangle: 'tri' } // as the Sound tool's buttons say
+
 /**
  * The four channels from the status mirror, and the song.
  * @param {any} session
@@ -280,7 +301,8 @@ export function soundPanel(session) {
       const s = channelStatus(ram, c)
       const { row, cells, bar } = rows[c]
       row.classList.toggle('is-active', s.active)
-      const texts = [String(c), s.active ? (s.sfx ? 'sfx' : 'music') : 'silent', s.note, s.active ? String(s.freq) : '–', s.waveName, String(s.instrument), null, s.pattern === null ? '–' : `${s.pattern}:${s.row}`]
+      const texts = [String(c), s.active ? (s.sfx ? 'sfx' : 'music') : 'silent', s.note, s.active ? String(s.freq) : '–', SHORT_WAVES[s.waveName] ?? s.waveName, String(s.instrument), null, s.pattern === null ? '–' : `${s.pattern}:${s.row}`]
+      cells[4].title = s.waveName
       for (let k = 0; k < 8; k++) if (texts[k] !== null && cells[k].textContent !== texts[k]) cells[k].textContent = texts[k]
       bar.style.width = `${Math.round((s.level / 255) * 100)}%`
       cells[6].title = `level ${s.level} of 255`

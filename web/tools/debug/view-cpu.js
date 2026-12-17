@@ -94,11 +94,10 @@ export function cpuStrip(session) {
       ctx.fillStyle = ring.flagAt(i) ? colors.danger : f > 0.9 ? colors.danger : f > 0.75 ? colors.warn : colors.ok
       ctx.fillRect(W - (n - k) * step, H - hgt, bar, hgt)
     }
-    const last = ring.last()
-    const text = ring.length ? `${Math.round((last / CYCLES_PER_TICK) * 100)}% · ${Math.round(last).toLocaleString('en-US')}` : 'no frames yet'
+    const text = cpuReadout(ring.length ? ring.last() : null)
     if (readout.textContent !== text) {
       readout.textContent = text
-      canvas.setAttribute('aria-label', `CPU use per frame; last frame ${text} cycles of 500,000`)
+      canvas.setAttribute('aria-label', `CPU use per frame: ${text}`)
     }
   }
 
@@ -109,4 +108,16 @@ export function cpuStrip(session) {
       observer.disconnect()
     },
   }
+}
+
+/**
+ * The graph's caption: the last frame's cycles out of the budget, with the share.
+ * @param {number | null} cycles  null before the first frame
+ */
+export function cpuReadout(cycles) {
+  if (cycles === null) return 'CPU per frame: no frames yet'
+  const used = Math.max(0, Math.round(cycles))
+  const pct = (used / CYCLES_PER_TICK) * 100
+  const share = used > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`
+  return `${used.toLocaleString('en-US')} of ${CYCLES_PER_TICK.toLocaleString('en-US')} cycles · ${share}`
 }
