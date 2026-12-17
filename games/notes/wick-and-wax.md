@@ -71,6 +71,27 @@ hand-drawn walls with a solver and keeping the ones whose solutions needed the m
 pushes and the tightest wax; walls and vents were then adjusted by hand (room 16's top
 vent was moved so that it matters, room 11's bottom vent turned to blow into the room). Every room was solved by a bot through real input.
 
+## Art and sound
+
+Colour families rather than a single small set, each kept to its job: cold stone
+0-1-2-3-4 (floor dark, walls light), wax 5-4 (the candle and puddles, nothing else),
+fire 6-7-8 with bronze 9 (flames, braziers, the open exit), wood 11-10 (crates and
+rafts), water 13-14, and 15 only for moving air. The room is drawn dark away from
+light: cells near the candle (a radius that shrinks with the wax), lit braziers and
+the open exit are drawn at full brightness, others are remapped one or two steps
+darker. Objects are never darkened. Music: "Taper", D minor, 8 order rows (17 s),
+channels 0-2; channel 3 is left to 17 sound effects.
+
+## What is weak
+
+- Rooms 7, 9 and 11-16 came out of a placement search, so some look less composed
+  than the hand-made ones; their solutions are verified, but a human may find
+  easier routes to the idea than the search intended.
+- Room 9 (Side by Side) and room 13 (Ferry) are long sokoban pushes (par 36 and 56);
+  they are the rooms most likely to feel like work rather than an idea.
+- Restart (hold A) cannot be undone, and the undo ring keeps the last 1,000 actions.
+- There is no game-over screen: failure is per room (burnt or blown out) with undo.
+
 ## Memory map (globals worth watching)
 
 | Global | Meaning |

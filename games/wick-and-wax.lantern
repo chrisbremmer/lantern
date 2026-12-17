@@ -1129,10 +1129,13 @@ fn draw_player() {
   draw_candle(x + 8, y + 12 - hop, h, flame, int(lean))
   // restart ring while A is held
   if hold_a > 6 && pstate == P_PLAY {
-    let k = (hold_a - 6) * 16 / (RESTART_HOLD - 6)
+    let k = (hold_a - 6) * 40 / (RESTART_HOLD - 6)
     for a in 0..k {
-      let t = fix(a) / 16
-      plot(x + 8 + int(cos(t) * 11.0), y + 6 + int(sin(t) * 11.0), 6)
+      let t = 0.75 - fix(a) / 40
+      let cx = x + 8
+      let cy = y + 5
+      plot(cx + int(cos(t) * 12.0), cy + int(sin(t) * 12.0), 6)
+      plot(cx + int(cos(t) * 13.0), cy + int(sin(t) * 13.0), 7)
     }
   }
 }
