@@ -360,4 +360,10 @@
       'links';
     align-items: start;
   }
+
+  /* Two buttons of one width, one above the other, rather than two ragged ones. */
+  .library-hero__links {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
