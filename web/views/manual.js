@@ -17,6 +17,7 @@ import { buildIndex, search } from './manual/search.js'
 import { renderBlocks, anchorId } from './manual/render.js'
 import { createPictures } from './manual/pictures.js'
 import { exampleCartText } from './manual/examples.js'
+import { readPlace, restoreTop } from './manual/place.js'
 
 const MANUAL_URL = new URL('../manual/', import.meta.url)
 
@@ -25,6 +26,11 @@ const FILLER = new Set(['the', 'and', 'for', 'not', 'such', 'page', 'manual', 'w
 
 /** The manual is parsed once per page load and shared by every mount. */
 let manualPromise = null
+
+/** Where the reader was (web/views/manual/place.js); also kept in storage for reloads. */
+const PLACE_KEY = 'lantern.manual.place'
+/** @type {import('./manual/place.js').Place | null} */
+let readingPlace = null
 
 function fetchManual() {
   manualPromise ??= loadManual(async (file) => {
@@ -56,6 +62,10 @@ export function mount(el, ctx) {
   let query = ''
   let pictures = null
   const cleanups = []
+  const placeStore = ui.storage(PLACE_KEY)
+  /** The first page shown since this mount, or "Continue reading", returns to the reader's place. */
+  let returning = true
+  let placeTimer = 0
 
   // ── the frame ───────────────────────────────────────────────────────────────
   const searchField = ui.textField({
@@ -136,6 +146,7 @@ export function mount(el, ctx) {
     spyFrame = requestAnimationFrame(() => {
       spyFrame = 0
       markCurrentSection()
+      notePlace()
     })
   }
   main.addEventListener('scroll', onScroll, { passive: true })
@@ -158,6 +169,7 @@ export function mount(el, ctx) {
     (loaded) => {
       if (!alive) return
       book = loaded
+      readingPlace = readPlace(readingPlace ?? placeStore.get(), (id) => book.manual.byId.has(id))
       root.dataset.state = 'ready'
       pictures = createPictures(book.manual.assetsText, main)
       renderNav()
@@ -205,14 +217,32 @@ export function mount(el, ctx) {
     }
     if (query !== '') return
     const anchor = found?.anchor ? article.querySelector(`#${CSS.escape(anchorId(found.anchor))}`) : null
+    const back = restoreTop({ place: readingPlace, pageId, hasAnchor: Boolean(anchor), returning })
+    returning = false
     if (anchor) {
       anchor.scrollIntoView({ block: 'start' })
       flash(/** @type {HTMLElement} */ (anchor))
     } else {
-      main.scrollTop = 0
+      main.scrollTop = back ?? 0
     }
     if (moveFocus) main.focus({ preventScroll: true })
     markCurrentSection()
+    notePlace()
+  }
+
+  /** Remember where the reader is on a page (not the contents, not a search). */
+  function notePlace() {
+    if (!book || !shownPage || query !== '') return
+    const current = /** @type {HTMLElement | null} */ (outline.querySelector('a.manual-outline__link.is-current'))
+    const atTop = main.scrollTop < 40
+    readingPlace = {
+      page: shownPage,
+      top: Math.round(main.scrollTop),
+      section: current && !atTop ? (current.getAttribute('href') ?? '') : '',
+      title: current && !atTop ? (current.textContent ?? '') : '',
+    }
+    clearTimeout(placeTimer)
+    placeTimer = setTimeout(() => placeStore.set(readingPlace), 400)
   }
 
   let flashTimer = 0
@@ -313,6 +343,7 @@ export function mount(el, ctx) {
         ui.button({ label: 'Start here: your first program', icon: 'play', kind: 'primary', size: 'lg', href: href('start') }),
         ui.button({ label: 'Build a game step by step', icon: 'gamepad', size: 'lg', href: href('tutorial') })
       ),
+      resumeLink(),
       ...manual.nav.map((group) =>
         h(
           'section.manual-group',
@@ -329,6 +360,29 @@ export function mount(el, ctx) {
     )
     outline.replaceChildren()
     app.setTitle('Manual')
+  }
+
+  /** "Continue reading": back to the page and the place the reader left. */
+  function resumeLink() {
+    const page = readingPlace ? book.manual.byId.get(readingPlace.page) : null
+    if (!page) return null
+    const where = readingPlace.title ? `${page.label} · ${readingPlace.title}` : page.label
+    return h(
+      'p.manual-resume',
+      null,
+      h('span.manual-resume__label', null, 'Continue reading'),
+      h(
+        'a.manual-resume__link',
+        {
+          href: href(page.id),
+          onClick: () => {
+            returning = true
+          },
+        },
+        ui.icon('arrow-right', { scale: 1 }),
+        h('span', null, where)
+      )
+    )
   }
 
   function renderMissing() {
@@ -350,7 +404,7 @@ export function mount(el, ctx) {
         text: `The manual has no page at ${route.hash}. It may have been renamed.`,
         actions: ui.button({ label: 'Open the contents', icon: 'book', kind: 'primary', href: '#manual' }),
       }),
-      near.length > 0 ? h('div.manual-near', null, h('h2.manual-group__title', null, 'Perhaps one of these'), resultList(near)) : null
+      ...(near.length > 0 ? [h('div.manual-near', null, h('h2.manual-group__title', null, 'Perhaps one of these'), resultList(near))] : [])
     )
     outline.replaceChildren()
     app.setTitle('Manual')
@@ -458,6 +512,8 @@ export function mount(el, ctx) {
         if (alive) button.focus()
         return
       }
+      // The reader went elsewhere while the question was open: do not pull them back.
+      if (!alive) return
     }
     try {
       workspace.load(text)
@@ -488,6 +544,8 @@ export function mount(el, ctx) {
       clearTimeout(resizeTimer)
       clearTimeout(flashTimer)
       cancelAnimationFrame(spyFrame)
+      clearTimeout(placeTimer)
+      if (readingPlace) placeStore.set(readingPlace)
       pictures?.clear()
       root.remove()
     },

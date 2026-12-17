@@ -16,7 +16,14 @@ compare.
 :::
 
 To follow along, start a new cart (the **New cart** card in the [library](#library))
-and delete the code that is in it.
+and delete the code that is in it. When you type a step, let the editor do the
+indenting: after a line that ends in `{` it indents the next line for you, and a `}`
+moves back by itself, so type each line without its leading spaces.
+
+:::note
+The studio needs a wide screen. On a phone you can read along, and **Try it** plays
+each step in the player.
+:::
 
 ## 1. A dark meadow
 
@@ -37,9 +44,12 @@ Run it with [[mod+enter]].
 ## 2. The jar
 
 A game draws its characters with **sprites**: 8 × 8 pixel pictures kept on the cart's
-sprite sheet. Open the **Sprites** tab, select sprite 1 (sprite 0 is best left empty)
-and draw a jar. This is ours; a dot is a transparent pixel and each digit is a colour
-number:
+sprite sheet. Open the **Sprites** tab and select sprite 1 (sprite 0 is best left
+empty). The new cart keeps a lantern there: press the bin button in the toolbar
+(**Clear the selection or the block**) to empty it, then draw a jar with the pencil.
+This is ours; a dot is a transparent pixel and each digit is a colour number. The
+palette beside the editor is in number order, two colours to a row: 0 and 1 at the
+top, 14 and 15 at the bottom.
 
 ```lantern
 == sprites ==
@@ -90,7 +100,8 @@ later.
 
 ## 4. A firefly
 
-Draw a firefly as sprite 2:
+Draw a firefly as sprite 2 (select it on the sheet, and clear the brick the new cart
+keeps there with the bin button first):
 
 ```lantern
 == sprites ==
@@ -162,8 +173,20 @@ to work on. Change `FLIES` to 30 and run it again.
 ## 7. Sound
 
 A sound in Lantern is a **pattern**: a short list of notes played by an
-**instrument**. Open the **Sound** tab and make two instruments and three patterns, or
-paste these sections into the cart text (**Export**, edit, **Import**):
+**instrument**. Open the **Sound** tab and make two instruments and three patterns
+like the ones below. Or write them as text. The new cart already has a tune and a
+chime of its own, and a cart may have each section only once, so these sections
+**replace** the cart's own:
+
+1. Press **Export**, then **Copy to clipboard**, and close it.
+2. Press **Import** and paste: the box now holds your whole cart.
+3. In the box, select everything from the line `== instruments ==` to the end and type
+   the listing below in its place.
+4. Press **Load cart**. If it asks whether to replace your cart, choose **Replace it**:
+   what you load is your own cart with the new sounds.
+
+If that is too much typing, **Try it** on this step opens the same cart, sounds and
+all.
 
 ```lantern
 == instruments ==

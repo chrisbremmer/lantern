@@ -160,6 +160,8 @@
   max-width: var(--manual-wide);
   margin: 0 auto;
   padding: var(--sp-5) var(--sp-6) var(--sp-8);
+  /* A query is the reader's own text: one long word must wrap, not push the page sideways. */
+  overflow-wrap: anywhere;
 }
 
 .manual-article > p,
@@ -181,14 +183,15 @@
   font-size: var(--fs-sm);
 }
 
+/* Links in the text; a link drawn as a button (.lt-btn) keeps the button's own colours. */
 .manual-crumb a,
-.manual-article a {
+.manual-article a:not(.lt-btn) {
   color: var(--text);
   text-decoration-color: var(--accent-edge);
 }
 
 .manual-crumb a:hover,
-.manual-article a:hover {
+.manual-article a:not(.lt-btn):hover {
   color: var(--accent);
   text-decoration-color: var(--accent);
 }
@@ -806,6 +809,41 @@
   flex-wrap: wrap;
   gap: var(--sp-3);
   margin-top: var(--sp-5);
+}
+
+/* "Continue reading": where the reader left off. */
+.manual-article > .manual-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin-top: var(--sp-4);
+  margin-bottom: 0;
+}
+
+.manual-resume__label {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-article a.manual-resume__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.manual-resume__link > svg,
+.manual-resume__link > canvas,
+.manual-resume__link > .lt-icon {
+  flex: none;
+  color: var(--accent);
 }
 
 .manual-article > .manual-group {
