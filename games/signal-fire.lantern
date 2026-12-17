@@ -716,6 +716,7 @@ fn reach_village(kind: int) {
   if kind == S_GLOOM { loss = 2 }
   hearths = max(hearths - loss, 0)
   shake = 14
+  freeze = max(freeze, 5)
   flash_red = 18
   play(SFX_LOST, 2)
   burst(172.0, 100.0, 12, 2)
@@ -1465,12 +1466,13 @@ fn draw_banner() {
   line(x, 50, x + SCREEN_W, 50, 7)
   line(x, 63, x + SCREEN_W, 63, 7)
   if banner_kind == 0 {
+    let boss = wave_has(banner_v, S_GLOOM)
     let w = 30 + 6 * digits(banner_v)
-    if banner_v % 5 == 0 { w += 36 }
+    if boss { w += 42 }
     let px = x + (SCREEN_W - w) / 2
     px = shadow_text("WAVE", px, 53, 6)
     px = shadow_num(banner_v, px + 6, 53, 5)
-    if banner_v % 5 == 0 { shadow_text(" GLOOM!", px, 53, 8) }
+    if boss { shadow_text(" GLOOM!", px, 53, 8) }
   } else {
     let w = 66 + 6 * digits(banner_v)
     let px = x + (SCREEN_W - w) / 2
@@ -1479,6 +1481,14 @@ fn draw_banner() {
     px = shadow_text("+", px + 16, 53, 5)
     shadow_num(banner_v, px, 53, 5)
   }
+}
+
+fn wave_has(w: int, kind: int) -> bool {
+  for g in 0..3 {
+    let gidx = (w - 1) * 3 + g
+    if wg_count[gidx] > 0 && wg_kind[gidx] == kind { return true }
+  }
+  return false
 }
 
 fn draw_paused() {
