@@ -27,3 +27,20 @@ line an outline so it reads over anything, and checked it by eye.
 `for x in 0..192 step gap * 2` is `E_CONST` (spec 04-wick §4: a `step` that is not a
 constant `int` is an error). The message is clear. I used a `while` loop instead.
 Noted only because a variable step comes up naturally in dithering code.
+
+## 3. `lantern profile` cannot start from a save file (observation, after the playtest)
+
+**What:** `profile` accepts `--input` but not `--save`, so a run that depends on save memory cannot
+be profiled as itself. In Moth Patrol that is the new-moon night: without save slot 1 set, the title
+ignores RIGHT. Without it, the recorded new-moon script plays a full-moon game.
+
+**Reproduce:**
+
+```bash
+node src/cli/lantern.js profile games/moth-patrol.lantern --input newmoon.txt --save moon.sav --ticks 9600
+#   lantern: "profile" has no option "--save". ... Its options are: --ticks --keys --input --seed --demo --top --json.
+```
+
+**Workaround:** `lantern run … --save moon.sav` reports average and peak CPU in its summary (18.4%
+peak for the new-moon win), which was enough here. Not a bug against the spec; noted in case
+other carts with unlockable modes want a full profile.
