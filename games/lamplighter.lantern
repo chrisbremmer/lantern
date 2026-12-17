@@ -1,0 +1,3321 @@
+lantern cart v1
+title: Lamplighter
+author: Lantern Launch Team
+desc: Light every street lamp in town before night falls, while the night watch hunts the "thief" in the shadows.
+genre: Stealth
+poster: 600
+demo: 0:- 40:A 42:-
+
+== code ==
+// LAMPLIGHTER — dusk in a walled town.
+//
+// Light every street lamp in the district before night falls. The night watch walks
+// fixed rounds with lanterns; their light is their sight. If a guard sees you, a "?"
+// fills; when it is full he shouts and gives chase. Break his line of sight, slip into
+// a doorway, and he will search where he last saw you, then walk back to his round.
+// Lit lamps calm the watch: a guard who passes one stops to warm himself beneath it.
+// Running (B) is fast but loud: every guard who hears it comes to look.
+//
+// Four districts, each larger than the screen, live side by side in the tile map
+// (see the ASCII plans in the map section). As the clock runs the palette slides
+// from dusk to night; window glass is a palette switch that lights up as it gets dark.
+//
+// Coordinates in play are district pixels: (0, 0) is the top-left of the district.
+// An actor's (x, y) is the middle of its feet; its collision box is x-3..x+2, y-2..y+1.
+
+// ---- tile flags ----
+const SOLID = 1
+const OPAQUE = 2
+const HIDE = 4
+const WATER = 8
+const LAMPF = 16
+const GROUND = 32
+
+// ---- game states ----
+const ST_TITLE = 0
+const ST_INTRO = 1
+const ST_PLAY = 2
+const ST_CAUGHT = 3
+const ST_CLEAR = 4
+const ST_OVER = 5
+const ST_WIN = 6
+
+// ---- what a guard is doing ----
+const G_PATROL = 0
+const G_CALM = 1
+const G_INVEST = 2
+const G_CHASE = 3
+const G_SEARCH = 4
+const G_RETURN = 5
+
+const MAX_GUARDS = 8
+const MAX_LAMPS = 16
+const MAX_CRUMBS = 40
+const MAX_PARTS = 72
+const MAX_POPS = 6
+const MAX_LIT = 360
+const MAX_DRAW = 32
+
+const HUD_H = 10
+const VIEW_H = 118
+
+// ---- feel ----
+const P_WALK = 0.9
+const P_RUN = 1.45
+const G_WALK = 0.5
+const G_INV_SPEED = 0.72
+const G_CHASE_SPEED = 1.1
+const VIEW_RANGE = 44
+const VIEW_HALF = 0.095
+const CHASE_RANGE = 60
+const CHASE_HALF = 0.13
+const CALM_RANGE = 14
+const SUS_MAX = 60
+const SUS_INVEST = 16
+const CATCH_X = 6
+const CATCH_Y = 5
+const LIGHT_TIME = 18
+const LAMP_REACH = 13
+const NOISE_R = 40
+const CALM_TIME = 170
+const CALM_COOL = 480
+
+// ---- score ----
+const LAMP_PTS = 100
+const TIME_PTS = 10
+const UNSEEN_PTS = 500
+const LIFE_PTS = 1000
+const SLOT_BEST = 0
+const SLOT_FAR = 1
+
+// ---- sprites ----
+const SPR_I_LAMP = 32
+const SPR_I_LIFE = 34
+const SPR_B_ALERT = 35
+const SPR_B_SUS = 36
+const SPR_B_CALM = 37
+const SPR_ARROW_R = 40
+const SPR_ARROW_D = 41
+const SPR_EYES = 42
+const SPR_A = 44
+const SPR_MOON = 45
+const SPR_P_DOWN = 64
+const SPR_P_UP = 66
+const SPR_P_SIDE = 68
+const SPR_P_LIGHT = 70
+const SPR_P_CAUGHT = 71
+const SPR_G_DOWN = 72
+const SPR_G_UP = 74
+const SPR_G_SIDE = 76
+const SPR_G_ALERT = 78
+const SPR_G_CALM = 79
+const SPR_LAMP_OFF = 96
+const SPR_LAMP_ON = 97
+
+// ---- sound: patterns used as effects, and songs ----
+const SFX_LIGHT = 16
+const SFX_IGNITE = 17
+const SFX_SPOT = 18
+const SFX_SUS = 19
+const SFX_CAUGHT = 20
+const SFX_CLEAR = 21
+const SFX_STEP = 22
+const SFX_TICK = 23
+const SFX_BLIP = 24
+const SFX_CALM = 25
+const SFX_LOST = 26
+const SFX_HIDE = 27
+const SFX_START = 28
+const SFX_OVER = 29
+const SFX_WIN = 30
+const SONG_SNEAK = 0
+const SONG_CHASE = 1
+const SONG_TITLE = 2
+
+// ---- district tables: generated from the ASCII maps in the map section ----
+const NUM_DIST = 4
+const NUM_ROUTES = 19
+var d_ox: int[4] = [0, 64, 0, 64]
+var d_oy: int[4] = [0, 0, 32, 32]
+var d_w: int[4] = [40, 48, 56, 64]
+var d_h: int[4] = [24, 28, 30, 32]
+var d_time: int[4] = [100, 130, 150, 180]             // seconds from dusk to night
+var d_sx: int[4] = [2, 2, 2, 2]                 // start cell
+var d_sy: int[4] = [19, 25, 28, 29]
+var d_g0: int[4] = [0, 2, 7, 12]                 // first route of the district
+var d_gn: int[4] = [2, 5, 5, 7]                 // number of guards
+var d_name: str[4] = ["MARKET ROW", "CANAL WARD", "OLD QUARTER", "CASTLE HILL"]
+var gr_mode: byte[19] = [1, 0, 1, 1, 1, 2, 1, 1, 0, 1, 1, 2, 1, 0, 1, 1, 1, 1, 2]   // 0 loop, 1 there and back, 2 sentry
+var gr_first: byte[19] = [0, 2, 6, 8, 10, 12, 13, 15, 17, 21, 23, 25, 26, 28, 32, 34, 36, 38, 40]
+var gr_n: byte[19] = [2, 4, 2, 2, 2, 1, 2, 2, 4, 2, 2, 1, 2, 4, 2, 2, 2, 2, 1]
+var gr_look0: byte[19] = [0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1]   // sentry looks: 0 right 1 down 2 left 3 up
+var gr_look1: byte[19] = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2]
+var wp_x: byte[41] = [12, 33, 11, 28, 28, 11, 18, 35, 3, 44, 3, 44, 28, 9, 31, 8, 46, 19, 34, 34, 19, 9, 53, 3, 52, 39, 8, 56, 23, 40, 40, 23, 3, 60, 23, 42, 3, 60, 8, 56, 32]
+var wp_y: byte[41] = [3, 3, 14, 14, 10, 10, 3, 3, 9, 9, 14, 14, 12, 20, 20, 4, 4, 8, 8, 19, 19, 13, 13, 24, 24, 8, 4, 4, 7, 7, 10, 10, 12, 12, 19, 19, 24, 24, 29, 29, 23]
+// ---- end of generated tables ----
+
+// ---- the dusk palette (night is derived from it every frame) ----
+var pal: byte[48] = [
+  12, 10, 22,      // 0 ink
+  40, 33, 64,      // 1 shadow, mortar, outlines
+  76, 64, 104,     // 2 cobbles
+  112, 98, 146,    // 3 cobble light
+  166, 158, 192,   // 4 stone, plaster
+  252, 242, 222,   // 5 paper
+  255, 216, 102,   // 6 flame (a light: never darkened)
+  240, 150, 62,    // 7 glow (a light)
+  150, 96, 58,     // 8 lamplit cobbles (a light)
+  156, 70, 64,     // 9 brick red
+  96, 44, 62,      // 10 red roof
+  112, 76, 50,     // 11 wood
+  226, 76, 58,     // 12 the watch's red coats
+  34, 98, 96,      // 13 teal copper, deep water
+  92, 190, 142,    // 14 the lamplighter's green coat
+  58, 66, 104      // 15 window glass (a switch: lights up at night)
+]
+
+// ---- state ----
+var state = ST_TITLE
+var state_t = 0
+var next_state = -1
+var fade = 0.0
+var paused = false
+var flash = 0
+var flash_red = 0
+var shake = 0
+var freeze = 0
+var anim = 0
+var night = 0.0
+var respawn = false
+
+var dist = 0
+var ox = 0
+var oy = 0
+var dw = 40
+var dh = 24
+var time_left = 0
+var time_total = 1
+var lives = 3
+var score = 0
+var best = 0
+var furthest = 0
+var new_best = false
+var spotted = false
+var over_reason = 0
+var bonus_time = 0
+var bonus_unseen = 0
+var tally = 0
+var lamps_total = 0
+
+// ---- the lamplighter ----
+var px = 0.0
+var py = 0.0
+var pface = 0              // 0 down, 1 up, 2 side
+var pflip = 0
+var pmoving = false
+var prun = false
+var pwalk = 0
+var hidden = false
+var was_hidden = false
+var lighting = 0
+var light_lamp = -1
+var near_lamp = -1
+var noise_t = 0
+var dust_t = 0
+var catcher = -1
+
+var cam_x = 0.0
+var cam_y = 0.0
+
+// ---- lamps ----
+var lamp_n = 0
+var lamps_lit = 0
+var lamp_x: int[MAX_LAMPS]
+var lamp_y: int[MAX_LAMPS]
+var lamp_on: bool[MAX_LAMPS]
+var lamp_t: int[MAX_LAMPS]
+
+// ---- the night watch ----
+struct Guard {
+  x: fix
+  y: fix
+  ang: fix
+  want: fix
+  st: int
+  t: int
+  route: int
+  wp: int
+  dir: int
+  hold: int
+  sus: int
+  tx: fix
+  ty: fix
+  home_x: fix
+  home_y: fix
+  lamp: int
+  calm_cd: int
+  stuck: int
+  look: int
+  moving: bool
+  strides: int
+  bubble: int
+  ccx: int
+  ccy: int
+  crumb_n: int
+  crumb_x: byte[MAX_CRUMBS]
+  crumb_y: byte[MAX_CRUMBS]
+}
+var guards: Guard[MAX_GUARDS]
+var guard_n = 0
+var chasing = 0
+var calm_music = 0
+var music_now = -1
+
+// ---- effects ----
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, max: int, col: int, kind: int }
+var parts: Part[MAX_PARTS]
+struct Pop { x: fix, y: fix, val: int, life: int }
+var pops: Pop[MAX_POPS]
+
+// ---- drawing order ----
+var ord_y: int[MAX_DRAW]
+var ord_id: int[MAX_DRAW]
+var ord_n = 0
+
+// ---- the title ----
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var lit_split = 0
+var ramp: int[8] = [5, 6, 6, 6, 7, 7, 8, 8]
+var t_walk = 0.0           // the title's lamplighter, walking along the street
+var t_lit = 0              // how many title lamps are lit
+var t_pause = 0
+
+var mv_x = 0.0
+var mv_y = 0.0
+var mv_blocked = false
+
+// =====================================================================
+// start-up
+// =====================================================================
+
+fn init() {
+  best = load(SLOT_BEST)
+  furthest = load(SLOT_FAR)
+  capture("LAMP", 0)
+  lit_split = lit_n
+  capture("LIGHTER", 0)
+  go_now(ST_TITLE)
+}
+
+// Print a word, read its pixels back and keep the lit ones for big lettering.
+fn capture(word: str, y0: int) {
+  clear(0)
+  print(word, 0, y0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y0 + y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+// =====================================================================
+// states and transitions
+// =====================================================================
+
+// Fade out, then enter state s.
+fn go(s: int) {
+  if next_state < 0 { next_state = s }
+}
+
+fn go_now(s: int) {
+  state = s
+  state_t = 0
+  paused = false
+  if s == ST_TITLE {
+    music(SONG_TITLE)
+    music_now = SONG_TITLE
+    t_walk = -10.0
+    t_lit = 0
+    t_pause = 0
+  } else if s == ST_INTRO {
+    reset_actors()
+    music()
+    music_now = -1
+  } else if s == ST_PLAY {
+    if respawn {
+      respawn = false
+      reset_actors()
+    }
+    set_music(SONG_SNEAK)
+  } else if s == ST_CLEAR {
+    bonus_time = (time_left / 60) * TIME_PTS
+    bonus_unseen = 0
+    if !spotted { bonus_unseen = UNSEEN_PTS }
+    score += bonus_time + bonus_unseen
+    tally = 0
+    if dist + 1 > furthest {
+      furthest = dist + 1
+      save(SLOT_FAR, furthest)
+    }
+    music()
+    music_now = -1
+    play(SFX_CLEAR)
+  } else if s == ST_OVER || s == ST_WIN {
+    if s == ST_WIN { score += lives * LIFE_PTS }
+    new_best = false
+    if score > best {
+      best = score
+      new_best = true
+      save(SLOT_BEST, best)
+    }
+    music()
+    music_now = -1
+    if s == ST_WIN { play(SFX_WIN) } else { play(SFX_OVER) }
+  }
+}
+
+fn set_music(song: int) {
+  if music_now != song {
+    music(song)
+    music_now = song
+  }
+}
+
+fn new_game() {
+  lives = 3
+  score = 0
+  lamps_total = 0
+  load_district(0)
+}
+
+fn load_district(d: int) {
+  dist = d
+  ox = d_ox[d]
+  oy = d_oy[d]
+  dw = d_w[d]
+  dh = d_h[d]
+  time_total = d_time[d] * 60
+  time_left = time_total
+  spotted = false
+  lamp_n = 0
+  lamps_lit = 0
+  for y in 0..dh {
+    for x in 0..dw {
+      if flag(tile(ox + x, oy + y)) & LAMPF != 0 && lamp_n < MAX_LAMPS {
+        lamp_x[lamp_n] = x
+        lamp_y[lamp_n] = y
+        lamp_on[lamp_n] = false
+        lamp_t[lamp_n] = 0
+        lamp_n += 1
+      }
+    }
+  }
+  reset_actors()
+}
+
+// Put the lamplighter at the gate and the watch on their rounds.
+fn reset_actors() {
+  px = fix(d_sx[dist] * 8 + 4)
+  py = fix(d_sy[dist] * 8 + 4)
+  pface = 1
+  pflip = 0
+  pmoving = false
+  prun = false
+  hidden = false
+  was_hidden = false
+  lighting = 0
+  catcher = -1
+  noise_t = 0
+  for i in 0..MAX_PARTS { parts[i].life = 0 }
+  for i in 0..MAX_POPS { pops[i].life = 0 }
+  guard_n = d_gn[dist]
+  for i in 0..guard_n { spawn_guard(i, d_g0[dist] + i) }
+  chasing = 0
+  snap_camera()
+}
+
+fn spawn_guard(i: int, r: int) {
+  let g = &guards[i]
+  let k = gr_first[r]
+  g.route = r
+  g.x = fix(wp_x[k] * 8 + 4)
+  g.y = fix(wp_y[k] * 8 + 4)
+  g.st = G_PATROL
+  g.t = 0
+  g.dir = 1
+  g.wp = 0
+  g.hold = 20
+  g.sus = 0
+  g.calm_cd = 60
+  g.stuck = 0
+  g.look = 0
+  g.moving = false
+  g.bubble = 0
+  g.crumb_n = 0
+  g.lamp = -1
+  if gr_mode[r] == 2 {
+    g.ang = fix(gr_look0[r]) * 0.25
+  } else {
+    g.wp = 1
+    let k2 = k + 1
+    g.ang = atan2(fix(wp_y[k2] - wp_y[k]), fix(wp_x[k2] - wp_x[k]))
+  }
+  g.want = g.ang
+}
+
+// =====================================================================
+// update
+// =====================================================================
+
+fn update() {
+  anim += 1
+  if flash > 0 { flash -= 1 }
+  if flash_red > 0 { flash_red -= 1 }
+  // transitions: fade out, switch, fade in
+  if next_state >= 0 {
+    fade -= 0.09
+    if fade <= 0.0 {
+      fade = 0.0
+      go_now(next_state)
+      next_state = -1
+    }
+    return
+  }
+  if fade < 1.0 { fade = min(fade + 0.09, 1.0) }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  state_t += 1
+  if state == ST_TITLE {
+    update_title()
+  } else if state == ST_INTRO {
+    update_world_fx()
+    if state_t > 150 || (state_t > 20 && (pressed(BTN_A) || pressed(BTN_START))) { go_now(ST_PLAY) }
+  } else if state == ST_PLAY {
+    update_play()
+  } else if state == ST_CAUGHT {
+    update_world_fx()
+    if state_t == 70 {
+      lives -= 1
+      if lives <= 0 {
+        over_reason = 1
+        go(ST_OVER)
+      } else {
+        respawn = true
+        go(ST_PLAY)
+      }
+    }
+  } else if state == ST_CLEAR {
+    update_world_fx()
+    let total = bonus_time + bonus_unseen
+    if tally < total {
+      tally = min(tally + max(total / 50, 5), total)
+      if anim % 4 == 0 { play(SFX_BLIP) }
+    }
+    if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
+      play(SFX_BLIP)
+      if dist + 1 >= NUM_DIST {
+        go(ST_WIN)
+      } else {
+        load_district(dist + 1)
+        go(ST_INTRO)
+      }
+    }
+  } else if state == ST_OVER || state == ST_WIN {
+    update_world_fx()
+    if state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) {
+      play(SFX_BLIP)
+      go(ST_TITLE)
+    }
+  }
+}
+
+fn update_title() {
+  // the little lamplighter walks the street and lights the lamps one by one
+  let target = fix(20 + t_lit * 30 - 9)
+  if t_lit >= 6 {
+    t_walk += 0.6
+    if t_walk > 210.0 {
+      t_walk = -10.0
+      t_lit = 0
+    }
+  } else if t_pause > 0 {
+    t_pause -= 1
+    if t_pause == 6 {
+      t_lit += 1
+      burst(fix(20 + (t_lit - 1) * 30 + 4), 96.0, 8, 6)
+    }
+  } else if t_walk < target {
+    t_walk += 0.6
+  } else {
+    t_pause = 30
+  }
+  update_parts()
+  if pressed(BTN_A) || pressed(BTN_START) {
+    srand(frame())
+    play(SFX_START)
+    new_game()
+    go(ST_INTRO)
+  }
+}
+
+fn update_play() {
+  if pressed(BTN_START) {
+    paused = !paused
+    play(SFX_BLIP)
+  }
+  if paused { return }
+  update_player()
+  update_guards()
+  update_lamps()
+  update_world_fx()
+  // the clock
+  if state == ST_PLAY {
+    time_left -= 1
+    if time_left <= 15 * 60 && time_left > 0 && time_left % 60 == 0 { play(SFX_TICK) }
+    if time_left <= 0 {
+      time_left = 0
+      over_reason = 0
+      go(ST_OVER)
+    }
+  }
+  // music follows the chase, with a little patience before calming down
+  if chasing > 0 {
+    calm_music = 150
+    set_music(SONG_CHASE)
+  } else if calm_music > 0 {
+    calm_music -= 1
+    if calm_music == 0 { set_music(SONG_SNEAK) }
+  }
+}
+
+fn update_world_fx() {
+  update_parts()
+  update_camera(0.14)
+  for j in 0..lamp_n {
+    if lamp_on[j] { lamp_t[j] += 1 }
+  }
+}
+
+fn update_lamps() {
+  // nothing but animation: kept separate so lamps keep flickering in every state
+}
+
+// ---- the lamplighter ----
+
+fn update_player() {
+  if lighting > 0 {
+    lighting -= 1
+    // a flame climbs the pole to the lamp
+    let j = light_lamp
+    let k = fix(LIGHT_TIME - lighting) / LIGHT_TIME
+    let hx = lerp(px, fix(lamp_x[j] * 8 + 4), k)
+    let hy = lerp(py - 14, fix(lamp_y[j] * 8 - 4), k)
+    spark(hx, hy, 0.0, -0.3, 10, 7, 1)
+    if lighting == 0 { light_it(j) }
+    return
+  }
+  let dx = 0.0
+  let dy = 0.0
+  prun = held(BTN_B)
+  let sp = P_WALK
+  if prun { sp = P_RUN }
+  if held(BTN_LEFT) { dx -= sp }
+  if held(BTN_RIGHT) { dx += sp }
+  if held(BTN_UP) { dy -= sp }
+  if held(BTN_DOWN) { dy += sp }
+  if dx != 0.0 && dy != 0.0 {
+    dx = dx * 0.72
+    dy = dy * 0.72
+  }
+  pmoving = dx != 0.0 || dy != 0.0
+  if !pmoving { prun = false }
+  if dx < 0.0 {
+    pface = 2
+    pflip = 1
+  } else if dx > 0.0 {
+    pface = 2
+    pflip = 0
+  } else if dy < 0.0 {
+    pface = 1
+  } else if dy > 0.0 {
+    pface = 0
+  }
+  if pmoving {
+    move_box(px, py, dx, dy)
+    px = mv_x
+    py = mv_y
+    pwalk += 1
+    if prun { pwalk += 1 }
+  } else {
+    pwalk = 0
+  }
+  hidden = fl(int(px), int(py)) & HIDE != 0
+  if hidden && !was_hidden { play(SFX_HIDE) }
+  was_hidden = hidden
+
+  // running is loud: dust and a ring of sound that brings the watch
+  if prun && pmoving {
+    dust_t -= 1
+    if dust_t <= 0 {
+      dust_t = 5
+      spark(px + rnd(5) - 2, py + 1, 0.0, -0.15, 14, 3, 0)
+    }
+    noise_t -= 1
+    if noise_t <= 0 {
+      noise_t = 16
+      make_noise(px, py)
+    }
+  } else {
+    noise_t = 0
+  }
+
+  near_lamp = find_near_lamp()
+  if pressed(BTN_A) && near_lamp >= 0 {
+    lighting = LIGHT_TIME
+    light_lamp = near_lamp
+    pmoving = false
+    let lx = fix(lamp_x[near_lamp] * 8 + 4)
+    if abs(lx - px) > 2.0 {
+      pface = 2
+      if lx < px { pflip = 1 } else { pflip = 0 }
+    } else {
+      pface = 1
+    }
+    play(SFX_IGNITE)
+  }
+}
+
+fn find_near_lamp() -> int {
+  let found = -1
+  let bestd = 99.0
+  for j in 0..lamp_n {
+    if !lamp_on[j] {
+      let dx = abs(fix(lamp_x[j] * 8 + 4) - px)
+      let dy = abs(fix(lamp_y[j] * 8 + 4) - py)
+      if dx <= LAMP_REACH && dy <= LAMP_REACH && dx + dy < bestd {
+        bestd = dx + dy
+        found = j
+      }
+    }
+  }
+  return found
+}
+
+fn light_it(j: int) {
+  lamp_on[j] = true
+  lamp_t[j] = 0
+  lamps_lit += 1
+  lamps_total += 1
+  score += LAMP_PTS
+  let x = fix(lamp_x[j] * 8 + 4)
+  let y = fix(lamp_y[j] * 8 - 4)
+  burst(x, y, 16, 6)
+  popup(x, y - 6, LAMP_PTS)
+  play(SFX_LIGHT)
+  flash = 6
+  if lamps_lit >= lamp_n {
+    freeze = 12
+    go_now(ST_CLEAR)
+  }
+}
+
+fn make_noise(x: fix, y: fix) {
+  play(SFX_STEP)
+  let p = new_part()
+  if p != nil {
+    p.x = x
+    p.y = y - 2
+    p.vx = 0.0
+    p.vy = 0.0
+    p.life = 16
+    p.max = 16
+    p.col = 4
+    p.kind = 2
+  }
+  for i in 0..guard_n {
+    let g = &guards[i]
+    if g.st != G_CHASE && abs(g.x - x) < NOISE_R && abs(g.y - y) < NOISE_R {
+      if los(g.x, g.y - 3, x, y - 3) || (abs(g.x - x) < 20 && abs(g.y - y) < 20) {
+        if g.st != G_INVEST { play(SFX_SUS) }
+        start_invest(g, x, y)
+        g.sus = max(g.sus, SUS_INVEST + 4)
+      }
+    }
+  }
+}
+
+// ---- movement and the map ----
+
+// The flag byte under district pixel (x, y); outside the district everything is wall.
+fn fl(x: int, y: int) -> int {
+  if x < 0 || y < 0 { return SOLID | OPAQUE }
+  let cx = x >> 3
+  let cy = y >> 3
+  if cx >= dw || cy >= dh { return SOLID | OPAQUE }
+  return flag(tile(ox + cx, oy + cy))
+}
+
+fn box_hits(x: fix, y: fix) -> bool {
+  let l = int(x) - 3
+  let r = int(x) + 2
+  let t = int(y) - 2
+  let b = int(y) + 1
+  return (fl(l, t) | fl(r, t) | fl(l, b) | fl(r, b)) & SOLID != 0
+}
+
+// Move a box one axis at a time, sliding along walls; when only a corner is in the
+// way, slip round it (doorways and alleys are one or two cells wide).
+fn move_box(x: fix, y: fix, dx: fix, dy: fix) {
+  mv_blocked = false
+  if dx != 0.0 {
+    if !box_hits(x + dx, y) {
+      x += dx
+    } else {
+      mv_blocked = true
+      if dy == 0.0 {
+        let s = min(abs(dx), 1.0)
+        for k in 1..5 {
+          if !box_hits(x + dx, y - k) && !box_hits(x, y - s) {
+            y -= s
+            break
+          }
+          if !box_hits(x + dx, y + k) && !box_hits(x, y + s) {
+            y += s
+            break
+          }
+        }
+      }
+    }
+  }
+  if dy != 0.0 {
+    if !box_hits(x, y + dy) {
+      y += dy
+    } else {
+      mv_blocked = true
+      if dx == 0.0 {
+        let s = min(abs(dy), 1.0)
+        for k in 1..5 {
+          if !box_hits(x - k, y + dy) && !box_hits(x - s, y) {
+            x -= s
+            break
+          }
+          if !box_hits(x + k, y + dy) && !box_hits(x + s, y) {
+            x += s
+            break
+          }
+        }
+      }
+    }
+  }
+  mv_x = x
+  mv_y = y
+}
+
+// Can a straight line from (x0, y0) to (x1, y1) pass without meeting a wall?
+fn los(x0: fix, y0: fix, x1: fix, y1: fix) -> bool {
+  let dx = x1 - x0
+  let dy = y1 - y0
+  let n = int(max(abs(dx), abs(dy))) / 4 + 1
+  let sx = dx / n
+  let sy = dy / n
+  let x = x0
+  let y = y0
+  for k in 0..n {
+    x += sx
+    y += sy
+    if fl(int(x), int(y)) & OPAQUE != 0 { return false }
+  }
+  return true
+}
+
+// =====================================================================
+// the night watch
+// =====================================================================
+
+fn update_guards() {
+  chasing = 0
+  for i in 0..guard_n {
+    let g = &guards[i]
+    update_guard(g, i)
+    if state != ST_PLAY { return }
+    if g.st == G_CHASE { chasing += 1 }
+  }
+}
+
+fn view_range(g: ref Guard) -> fix {
+  if g.st == G_CHASE { return fix(CHASE_RANGE) }
+  if g.st == G_CALM { return fix(CALM_RANGE) }
+  return fix(VIEW_RANGE)
+}
+
+fn view_half(g: ref Guard) -> fix {
+  if g.st == G_CHASE { return CHASE_HALF }
+  if g.st == G_CALM { return 0.2 }
+  return VIEW_HALF
+}
+
+// Is the lamplighter in this guard's lantern light, with nothing in the way?
+fn can_see(g: ref Guard) -> bool {
+  if hidden { return false }
+  let dx = px - g.x
+  let dy = py - g.y
+  let adx = abs(dx)
+  let ady = abs(dy)
+  if adx < 9 && ady < 7 { return true }          // right beside him: he hears you
+  let range = view_range(g)
+  if adx > range || ady > range { return false }
+  if dx * dx + dy * dy > range * range { return false }
+  let d = atan2(dy, dx) - g.ang
+  d = d - floor(d + 0.5)
+  if abs(d) > view_half(g) { return false }
+  return los(g.x, g.y - 3, px, py - 3)
+}
+
+fn turn(g: ref Guard, rate: fix) {
+  let d = g.want - g.ang
+  d = d - floor(d + 0.5)
+  if abs(d) <= rate {
+    g.ang = g.want
+  } else if d > 0.0 {
+    g.ang += rate
+  } else {
+    g.ang -= rate
+  }
+  g.ang = g.ang - floor(g.ang)
+}
+
+fn update_guard(g: ref Guard, i: int) {
+  g.moving = false
+  if g.calm_cd > 0 { g.calm_cd -= 1 }
+  if g.bubble > 0 { g.bubble -= 1 }
+  let sees = can_see(g)
+
+  if g.st == G_CHASE {
+    if sees {
+      g.tx = px
+      g.ty = py
+    }
+    let arrived = guard_go(g, g.tx, g.ty, G_CHASE_SPEED)
+    turn(g, 0.08)
+    if abs(px - g.x) < CATCH_X && abs(py - g.y) < CATCH_Y {
+      catch_player(i)
+      return
+    }
+    if (!sees && arrived) || g.stuck > 30 || g.crumb_n >= MAX_CRUMBS {
+      start_search(g)
+    }
+    return
+  }
+
+  if sees {
+    let adx = abs(px - g.x)
+    let ady = abs(py - g.y)
+    let d = max(adx, ady) + min(adx, ady) / 2
+    let rate = max(2, 2 + int((VIEW_RANGE - d) / 6))
+    if g.st == G_INVEST || g.st == G_SEARCH || g.st == G_RETURN { rate += 2 }
+    if g.sus == 0 { play(SFX_SUS) }
+    g.sus += rate
+    g.tx = px
+    g.ty = py
+    if g.sus >= SUS_MAX {
+      start_chase(g)
+      return
+    }
+    // he stops and stares
+    g.want = atan2(py - g.y, px - g.x)
+    turn(g, 0.05)
+    return
+  }
+  if g.sus > 0 {
+    g.sus -= 1
+    if g.sus >= SUS_INVEST && g.st != G_INVEST && g.st != G_SEARCH {
+      start_invest(g, g.tx, g.ty)
+    }
+  }
+
+  if g.st == G_PATROL {
+    patrol(g)
+  } else if g.st == G_CALM {
+    g.t -= 1
+    g.want = atan2(fix(lamp_y[g.lamp] * 8) - g.y, fix(lamp_x[g.lamp] * 8 + 4) - g.x)
+    if g.t <= 0 {
+      g.st = G_PATROL
+      g.calm_cd = CALM_COOL
+    }
+  } else if g.st == G_INVEST {
+    if guard_go(g, g.tx, g.ty, G_INV_SPEED) || g.stuck > 25 { start_search(g) }
+  } else if g.st == G_SEARCH {
+    g.t -= 1
+    g.want = g.want + 0.0
+    if g.t % 50 == 0 { g.want = g.ang + 0.3 - fix(rnd(3)) * 0.2 }
+    if g.t <= 0 {
+      g.st = G_RETURN
+      g.stuck = 0
+      play_near(SFX_LOST, g)
+    }
+  } else if g.st == G_RETURN {
+    if g.crumb_n > 0 {
+      let k = g.crumb_n - 1
+      if guard_go(g, fix(g.crumb_x[k] * 8 + 4), fix(g.crumb_y[k] * 8 + 4), G_WALK) || g.stuck > 40 {
+        g.crumb_n -= 1
+        g.stuck = 0
+      }
+    } else if guard_go(g, g.home_x, g.home_y, G_WALK) || g.stuck > 40 {
+      g.x = g.home_x
+      g.y = g.home_y
+      g.st = G_PATROL
+      g.hold = 30
+    }
+  }
+  turn(g, 0.035)
+}
+
+fn play_near(sfx: int, g: ref Guard) {
+  if abs(g.x - px) < 110 && abs(g.y - py) < 80 { play(sfx) }
+}
+
+fn patrol(g: ref Guard) {
+  let r = g.route
+  if gr_mode[r] == 2 {
+    // a sentry: stands and turns between two directions
+    g.t += 1
+    if g.t >= 200 {
+      g.t = 0
+      g.look = 1 - g.look
+    }
+    let d = gr_look0[r]
+    if g.look == 1 { d = gr_look1[r] }
+    g.want = fix(d) * 0.25 + sin(fix(g.t) / 200) * 0.04
+    check_calm(g)
+    return
+  }
+  if g.hold > 0 {
+    g.hold -= 1
+    return
+  }
+  let k = gr_first[r] + g.wp
+  if guard_go(g, fix(wp_x[k] * 8 + 4), fix(wp_y[k] * 8 + 4), G_WALK) {
+    let n = gr_n[r]
+    if gr_mode[r] == 0 {
+      g.wp = (g.wp + 1) % n
+    } else {
+      if g.wp + g.dir < 0 || g.wp + g.dir >= n { g.dir = -g.dir }
+      g.wp += g.dir
+    }
+    g.hold = 36
+    let k2 = gr_first[r] + g.wp
+    g.want = atan2(fix(wp_y[k2] * 8 + 4) - g.y, fix(wp_x[k2] * 8 + 4) - g.x)
+  }
+  check_calm(g)
+}
+
+// Lit lamps calm the watch: a guard passing one stops beneath it for a while.
+fn check_calm(g: ref Guard) {
+  if g.calm_cd > 0 { return }
+  for j in 0..lamp_n {
+    if lamp_on[j] {
+      let dx = abs(fix(lamp_x[j] * 8 + 4) - g.x)
+      let dy = abs(fix(lamp_y[j] * 8 + 4) - g.y)
+      if dx < 20 && dy < 20 {
+        g.st = G_CALM
+        g.t = CALM_TIME
+        g.lamp = j
+        g.bubble = 30
+        play_near(SFX_CALM, g)
+        return
+      }
+    }
+  }
+}
+
+fn set_home(g: ref Guard) {
+  g.home_x = g.x
+  g.home_y = g.y
+  g.ccx = int(g.x) >> 3
+  g.ccy = int(g.y) >> 3
+  g.crumb_x[0] = g.ccx
+  g.crumb_y[0] = g.ccy
+  g.crumb_n = 1
+}
+
+fn start_invest(g: ref Guard, x: fix, y: fix) {
+  if g.st == G_PATROL || g.st == G_CALM { set_home(g) }
+  g.st = G_INVEST
+  g.tx = x
+  g.ty = y
+  g.stuck = 0
+  g.bubble = 40
+}
+
+fn start_chase(g: ref Guard) {
+  if g.st == G_PATROL || g.st == G_CALM { set_home(g) }
+  g.st = G_CHASE
+  g.sus = SUS_MAX
+  g.stuck = 0
+  g.bubble = 50
+  spotted = true
+  freeze = 8
+  shake = 6
+  play(SFX_SPOT)
+}
+
+fn start_search(g: ref Guard) {
+  g.st = G_SEARCH
+  g.t = 150
+  g.sus = min(g.sus, SUS_INVEST - 1)
+  g.stuck = 0
+}
+
+// Walk toward (tx, ty); true on arrival. Leaves crumbs while off the round.
+fn guard_go(g: ref Guard, tx: fix, ty: fix, sp: fix) -> bool {
+  let dx = tx - g.x
+  let dy = ty - g.y
+  let adx = abs(dx)
+  let ady = abs(dy)
+  if adx <= sp && ady <= sp {
+    if !box_hits(tx, ty) {
+      g.x = tx
+      g.y = ty
+    }
+    g.stuck = 0
+    return true
+  }
+  let m = max(adx, ady) + min(adx, ady) * 0.41
+  let vx = dx * sp / m
+  let vy = dy * sp / m
+  move_box(g.x, g.y, vx, vy)
+  if abs(mv_x - g.x) + abs(mv_y - g.y) < sp * 0.3 { g.stuck += 1 } else { g.stuck = 0 }
+  g.x = mv_x
+  g.y = mv_y
+  g.want = atan2(vy, vx)
+  g.moving = true
+  g.strides += 1
+  if g.st == G_CHASE || g.st == G_INVEST { track(g) }
+  return false
+}
+
+fn track(g: ref Guard) {
+  let cx = int(g.x) >> 3
+  let cy = int(g.y) >> 3
+  if cx == g.ccx && cy == g.ccy { return }
+  g.ccx = cx
+  g.ccy = cy
+  let n = g.crumb_n
+  if n >= 2 && g.crumb_x[n - 2] == cx && g.crumb_y[n - 2] == cy {
+    g.crumb_n = n - 1
+    return
+  }
+  if n < MAX_CRUMBS {
+    g.crumb_x[n] = cx
+    g.crumb_y[n] = cy
+    g.crumb_n = n + 1
+  }
+}
+
+fn catch_player(i: int) {
+  catcher = i
+  lighting = 0
+  state = ST_CAUGHT
+  state_t = 0
+  freeze = 14
+  shake = 16
+  flash_red = 10
+  music()
+  music_now = -1
+  play(SFX_CAUGHT)
+  burst(px, py - 8, 12, 12)
+}
+
+// =====================================================================
+// effects
+// =====================================================================
+
+fn new_part() -> ref Part {
+  for i in 0..MAX_PARTS {
+    if parts[i].life <= 0 { return &parts[i] }
+  }
+  return nil
+}
+
+// kind 0 dust, 1 spark (floats up), 2 sound ring
+fn spark(x: fix, y: fix, vx: fix, vy: fix, life: int, col: int, kind: int) {
+  let p = new_part()
+  if p == nil { return }
+  p.x = x
+  p.y = y
+  p.vx = vx
+  p.vy = vy
+  p.life = life
+  p.max = life
+  p.col = col
+  p.kind = kind
+}
+
+fn burst(x: fix, y: fix, n: int, col: int) {
+  for k in 0..n {
+    let a = rndf()
+    let v = 0.4 + rndf() * 1.2
+    spark(x, y, cos(a) * v, sin(a) * v - 0.4, 18 + rnd(16), col, 1)
+  }
+}
+
+fn popup(x: fix, y: fix, val: int) {
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life <= 0 {
+      p.x = x
+      p.y = y
+      p.val = val
+      p.life = 50
+      return
+    }
+  }
+}
+
+fn update_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      if p.kind == 1 {
+        p.vx = p.vx * 0.94
+        p.vy = p.vy * 0.94 - 0.01
+      }
+    }
+  }
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.y -= 0.35
+    }
+  }
+}
+
+fn snap_camera() {
+  cam_x = px - 96
+  cam_y = py - VIEW_H / 2
+  clamp_camera()
+}
+
+fn update_camera(k: fix) {
+  // look a little ahead of where the lamplighter faces
+  let ax = 0.0
+  let ay = 0.0
+  if pface == 2 {
+    if pflip == 1 { ax = -14.0 } else { ax = 14.0 }
+  } else if pface == 1 {
+    ay = -10.0
+  } else {
+    ay = 10.0
+  }
+  cam_x = lerp(cam_x, px + ax - 96, k)
+  cam_y = lerp(cam_y, py + ay - VIEW_H / 2, k)
+  clamp_camera()
+}
+
+fn clamp_camera() {
+  cam_x = clamp(cam_x, 0.0, fix(dw * 8 - SCREEN_W))
+  cam_y = clamp(cam_y, 0.0, fix(dh * 8 - VIEW_H))
+}
+
+// =====================================================================
+// palette: dusk to night, flashes and fades
+// =====================================================================
+
+fn apply_palette() {
+  let n = night
+  let white = fix(flash) / 14
+  let red = fix(flash_red) / 12
+  for i in 0..16 {
+    let r = fix(pal[i * 3])
+    let g = fix(pal[i * 3 + 1])
+    let b = fix(pal[i * 3 + 2])
+    if i == 15 {
+      // window glass: dull slate at dusk, warm lamplight by night
+      let w = clamp((n - 0.15) * 2, 0.0, 1.0)
+      r = lerp(r * (1.0 - n * 0.5), 255.0, w)
+      g = lerp(g * (1.0 - n * 0.5), 190.0, w)
+      b = lerp(b * (1.0 - n * 0.3), 92.0, w)
+    } else if i < 6 || i > 8 {
+      // everything but the lights grows dark and blue
+      let k = n
+      if i == 5 { k = n * 0.3 }
+      if i == 12 || i == 14 { k = n * 0.55 }
+      r = r * (1.0 - k * 0.64)
+      g = g * (1.0 - k * 0.56)
+      b = b * (1.0 - k * 0.3) + k * 10
+    }
+    r = lerp(r, 255.0, white)
+    g = lerp(g, 236.0, white)
+    b = lerp(b, 190.0, white)
+    r = lerp(r, 255.0, red)
+    g = lerp(g, g * 0.3, red)
+    b = lerp(b, b * 0.3, red)
+    palette(i, int(r * fade), int(g * fade), int(b * fade))
+  }
+}
+
+// =====================================================================
+// draw
+// =====================================================================
+
+fn draw() {
+  if state == ST_TITLE {
+    night = 0.75
+  } else if state == ST_PLAY || state == ST_CAUGHT || state == ST_INTRO {
+    night = 1.0 - fix(time_left) / time_total
+  }
+  apply_palette()
+  clear(0)
+  if state == ST_TITLE {
+    draw_title()
+    return
+  }
+  draw_world()
+  draw_hud()
+  if state == ST_INTRO {
+    draw_intro()
+  } else if state == ST_PLAY && paused {
+    draw_map()
+  } else if state == ST_CAUGHT {
+    draw_caught()
+  } else if state == ST_CLEAR {
+    draw_clear()
+  } else if state == ST_OVER {
+    draw_over()
+  } else if state == ST_WIN {
+    draw_win()
+  }
+}
+
+fn draw_world() {
+  let cx = int(cam_x)
+  let cy = int(cam_y)
+  if shake > 0 {
+    shake -= 1
+    let a = shake / 4 + 1
+    cx += rnd(a * 2 + 1) - a
+    cy += rnd(a * 2 + 1) - a
+  }
+  camera(cx, cy - HUD_H)
+  clip(0, HUD_H, SCREEN_W, VIEW_H)
+  let c0 = max(cx >> 3, 0)
+  let r0 = max(cy >> 3, 0)
+  let w = min(26, dw - c0)
+  let h = min(17, dh - r0)
+  tiles(ox + c0, oy + r0, c0 * 8, r0 * 8, w, h)
+
+  // pools of lamplight: the same tiles again, recoloured warm, in a rough ellipse
+  remap(1, 11)
+  remap(2, 8)
+  remap(3, 7)
+  for j in 0..lamp_n {
+    if lamp_on[j] { draw_pool(j, cx, cy) }
+  }
+  remap()
+  clip(0, HUD_H, SCREEN_W, VIEW_H)
+
+  // the watch's lantern light
+  for i in 0..guard_n {
+    let g = &guards[i]
+    if g.x > cx - 70 && g.x < cx + 262 && g.y > cy - 70 && g.y < cy + 190 { draw_cone(g) }
+  }
+
+  // lamps, guards and the lamplighter, back to front
+  ord_n = 0
+  for j in 0..lamp_n {
+    let lx = lamp_x[j] * 8
+    if lx > cx - 16 && lx < cx + 200 { add_draw(lamp_y[j] * 8 + 7, j) }
+  }
+  for i in 0..guard_n { add_draw(int(guards[i].y) + 1, 100 + i) }
+  add_draw(int(py) + 1, 200)
+  for k in 0..ord_n {
+    let id = ord_id[k]
+    if id < 100 {
+      draw_lamp(id)
+    } else if id < 200 {
+      draw_guard(id - 100)
+    } else {
+      draw_player()
+    }
+  }
+  draw_parts()
+  for i in 0..guard_n { draw_bubble(&guards[i]) }
+  // the lamp you can light now
+  if state == ST_PLAY && near_lamp >= 0 && lighting == 0 {
+    let bob = int(sin(fix(anim) / 30) * 1.5)
+    sprite(SPR_A, lamp_x[near_lamp] * 8, lamp_y[near_lamp] * 8 - 18 + bob)
+  }
+  camera()
+  clip()
+  if state == ST_PLAY { draw_pointer(cx, cy) }
+}
+
+fn draw_pool(j: int, cx: int, cy: int) {
+  let x = lamp_x[j] * 8 + 4
+  let y = lamp_y[j] * 8 + 5
+  if x < cx - 30 || x > cx + 222 || y < cy - 24 || y > cy + 142 { return }
+  let g = min(fix(lamp_t[j]) / 24, 1.0)
+  g = 1.0 - (1.0 - g) * (1.0 - g)
+  let rx = int(24 * g)
+  let ry = int(15 * g)
+  if rx < 2 { return }
+  pool_rect(x - rx, y - ry * 2 / 5, rx * 2 + 1, ry * 4 / 5 + 1, cx, cy)
+  pool_rect(x - rx * 4 / 5, y - ry * 3 / 4, rx * 8 / 5 + 1, ry * 3 / 2 + 1, cx, cy)
+  pool_rect(x - rx / 2, y - ry, rx + 1, ry * 2 + 1, cx, cy)
+}
+
+// Redraw the tiles under a world rectangle, clipped to it (the remap does the colour).
+fn pool_rect(x: int, y: int, w: int, h: int, cx: int, cy: int) {
+  let sx = x - cx
+  let sy = y - cy + HUD_H
+  let top = max(sy, HUD_H)
+  clip(sx, top, w, sy + h - top)
+  let c0 = max(x >> 3, 0)
+  let r0 = max(y >> 3, 0)
+  let c1 = min((x + w) >> 3, dw - 1)
+  let r1 = min((y + h) >> 3, dh - 1)
+  tiles(ox + c0, oy + r0, c0 * 8, r0 * 8, c1 - c0 + 1, r1 - r0 + 1, GROUND)
+}
+
+fn draw_cone(g: ref Guard) {
+  let range = view_range(g)
+  let half = view_half(g)
+  let col = 6
+  if g.st == G_CHASE {
+    col = 12
+  } else if g.sus > 0 && (anim / 4) % 2 == 0 {
+    col = 12
+  }
+  let ex = g.x
+  let ey = g.y - 3
+  let nr = 9
+  for k in 0..nr {
+    let a = g.ang - half + half * 2 * k / (nr - 1)
+    let c = cos(a)
+    let s = sin(a)
+    let gap = 3.0
+    let r = 6.0 + fix(k % 2) * 1.5
+    if k == 0 || k == nr - 1 {
+      gap = 2.0
+      r = 5.0
+    }
+    while r < range {
+      let x = ex + c * r
+      let y = ey + s * r
+      if fl(int(x), int(y)) & OPAQUE != 0 { break }
+      plot(x, y, col)
+      r += gap
+    }
+  }
+}
+
+fn add_draw(y: int, id: int) {
+  if ord_n >= MAX_DRAW { return }
+  let k = ord_n
+  while k > 0 && ord_y[k - 1] > y {
+    ord_y[k] = ord_y[k - 1]
+    ord_id[k] = ord_id[k - 1]
+    k -= 1
+  }
+  ord_y[k] = y
+  ord_id[k] = id
+  ord_n += 1
+}
+
+fn draw_lamp(j: int) {
+  let x = lamp_x[j] * 8
+  let y = lamp_y[j] * 8 - 8
+  if lamp_on[j] {
+    let f = (anim / 7 + j * 3) % 3
+    if f == 2 { f = 0 }
+    sprite(SPR_LAMP_ON + f, x, y, 0, 1, 2)
+    // a soft halo round the glass
+    if (anim / 5 + j) % 4 != 0 {
+      plot(x - 1, y + 4, 7)
+      plot(x + 8, y + 4, 7)
+    }
+    plot(x + 3, y - 1, 7)
+    plot(x + 4, y - 2, 6)
+  } else {
+    sprite(SPR_LAMP_OFF, x, y, 0, 1, 2)
+  }
+}
+
+fn draw_player() {
+  let x = int(px) - 4
+  let y = int(py) - 13
+  let spr = SPR_P_DOWN
+  if pface == 1 { spr = SPR_P_UP } else if pface == 2 { spr = SPR_P_SIDE }
+  if pmoving && (pwalk / 8) % 2 == 1 { spr += 1 }
+  if lighting > 0 { spr = SPR_P_LIGHT }
+  if state == ST_CAUGHT { spr = SPR_P_CAUGHT }
+  if hidden {
+    // in the doorway's shadow only the eyes show
+    for c in 1..16 { remap(c, 0) }
+    sprite(spr, x, y, pflip, 1, 2)
+    remap()
+    if (anim / 40) % 6 != 0 { sprite(SPR_EYES, x, y + 4, pflip) }
+    return
+  }
+  // the pole with its taper, held over the shoulder
+  let dir = 1
+  if pflip == 1 { dir = -1 }
+  let hx = int(px) + dir * 2
+  let hy = int(py) - 6
+  let tx = hx + dir * 4
+  let ty = hy - 11
+  if lighting > 0 && light_lamp >= 0 {
+    tx = lamp_x[light_lamp] * 8 + 4
+    ty = lamp_y[light_lamp] * 8 - 4
+    let k = fix(LIGHT_TIME - lighting) / LIGHT_TIME
+    tx = int(lerp(fix(hx + dir * 4), fix(tx), min(k * 3, 1.0)))
+    ty = int(lerp(fix(hy - 11), fix(ty), min(k * 3, 1.0)))
+  } else if pface == 1 {
+    hx = int(px) + 3
+    tx = hx + 1
+  } else if pface == 0 {
+    hx = int(px) + 3
+    tx = hx + 2
+  }
+  if pface == 1 && lighting == 0 { line(hx, hy, tx, ty, 11) }
+  sprite(spr, x, y, pflip, 1, 2)
+  if pface != 1 || lighting > 0 { line(hx, hy, tx, ty, 11) }
+  // the taper's flame
+  let f = 6
+  if (anim / 4) % 3 == 0 { f = 7 }
+  plot(tx, ty - 1, f)
+  plot(tx, ty, 7)
+}
+
+fn draw_guard(i: int) {
+  let g = &guards[i]
+  let x = int(g.x) - 4
+  let y = int(g.y) - 13
+  let a = g.ang
+  let spr = SPR_G_SIDE
+  let flip = 0
+  if a >= 0.125 && a < 0.375 {
+    spr = SPR_G_DOWN
+  } else if a >= 0.375 && a < 0.625 {
+    flip = 1
+  } else if a >= 0.625 && a < 0.875 {
+    spr = SPR_G_UP
+  }
+  if g.moving && (g.strides / 9) % 2 == 1 { spr += 1 }
+  if g.st == G_CHASE && g.bubble > 30 { spr = SPR_G_ALERT }
+  if g.st == G_CALM { spr = SPR_G_CALM }
+  sprite(spr, x, y, flip, 1, 2)
+  // his lantern
+  let lx = int(g.x) + 3
+  if flip == 1 { lx = int(g.x) - 4 }
+  if spr == SPR_G_UP || spr == SPR_G_UP + 1 { lx = int(g.x) - 4 }
+  plot(lx, int(g.y) - 5, 6)
+  if (anim / 6 + i) % 3 != 0 { plot(lx, int(g.y) - 6, 7) }
+}
+
+fn draw_bubble(g: ref Guard) {
+  let x = int(g.x) - 4
+  let y = int(g.y) - 23
+  if g.st == G_CHASE {
+    let lift = 0
+    if g.bubble > 40 { lift = (g.bubble - 40) / 2 }
+    sprite(SPR_B_ALERT, x, y - lift)
+  } else if g.sus > 0 || g.st == G_INVEST || g.st == G_SEARCH {
+    sprite(SPR_B_SUS, x, y)
+    // the "?" fills as suspicion grows
+    let h = g.sus * 6 / SUS_MAX
+    if h > 0 { fill(x + 7, y + 7 - h, 1, h, 12) }
+  } else if g.st == G_CALM && (g.t > CALM_TIME - 60 || (anim / 30) % 2 == 0) {
+    sprite(SPR_B_CALM, x, y + 1 + int(sin(fix(anim) / 40)))
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PARTS {
+    let p = &parts[i]
+    if p.life > 0 {
+      if p.kind == 2 {
+        let r = NOISE_R * (p.max - p.life) / p.max
+        if p.life > 3 || anim % 2 == 0 { ring(p.x, p.y, r, p.col) }
+      } else {
+        let c = p.col
+        if p.kind == 1 && p.life < p.max / 3 { c = 7 }
+        if p.kind == 1 && p.life < p.max / 6 { c = 8 }
+        plot(p.x, p.y, c)
+      }
+    }
+  }
+  for i in 0..MAX_POPS {
+    let p = &pops[i]
+    if p.life > 0 && (p.life > 12 || anim % 2 == 0) {
+      let x = int(p.x) - 9
+      print("+", x + 1, int(p.y) + 1, 1)
+      print(p.val, x + 7, int(p.y) + 1, 1)
+      print("+", x, int(p.y), 6)
+      print(p.val, x + 6, int(p.y), 6)
+    }
+  }
+}
+
+// An arrow at the edge of the screen toward the nearest unlit lamp, when none is in view.
+fn draw_pointer(cx: int, cy: int) {
+  let found = -1
+  let bestd = 30000
+  for j in 0..lamp_n {
+    if !lamp_on[j] {
+      let sx = lamp_x[j] * 8 + 4 - cx
+      let sy = lamp_y[j] * 8 - cy + HUD_H
+      if sx >= 0 && sx < SCREEN_W && sy >= HUD_H && sy < SCREEN_H { return }
+      let d = abs(lamp_x[j] * 8 - int(px)) + abs(lamp_y[j] * 8 - int(py))
+      if d < bestd {
+        bestd = d
+        found = j
+      }
+    }
+  }
+  if found < 0 || (anim / 12) % 3 == 0 { return }
+  let sx = lamp_x[found] * 8 + 4 - cx
+  let sy = lamp_y[found] * 8 - cy + HUD_H
+  let x = clamp(sx - 4, 1, SCREEN_W - 9)
+  let y = clamp(sy - 4, HUD_H + 1, SCREEN_H - 9)
+  let ax = abs(sx - 96)
+  let ay = abs(sy - 64) * 3 / 2
+  if ax >= ay {
+    if sx < 96 { sprite(SPR_ARROW_R, x, y, 1) } else { sprite(SPR_ARROW_R, x, y, 0) }
+  } else {
+    if sy < 64 { sprite(SPR_ARROW_D, x, y, 2) } else { sprite(SPR_ARROW_D, x, y, 0) }
+  }
+}
+
+// ---- the status bar ----
+
+fn draw_hud() {
+  fill(0, 0, SCREEN_W, HUD_H, 0)
+  line(0, HUD_H - 1, SCREEN_W - 1, HUD_H - 1, 1)
+  sprite(SPR_I_LAMP, 2, 1)
+  let x = print(lamps_lit, 12, 2, 6)
+  x = print("/", x, 2, 3)
+  print(lamp_n, x, 2, 4)
+  // the clock: a moon that rises as night comes, and the time left
+  let tc = 4
+  if time_left <= 15 * 60 && (anim / 15) % 2 == 0 { tc = 12 }
+  sprite(SPR_MOON, 66, 1)
+  print_time(time_left, 76, 2, tc)
+  // night bar
+  let bw = int(fix(time_total - time_left) / time_total * 24)
+  fill(106, 4, 24, 2, 1)
+  fill(106, 4, bw, 2, 3)
+  print_right(score, 156, 2, 5)
+  for i in 0..3 {
+    if i < lives { sprite(SPR_I_LIFE, 183 - i * 8, 1) } else { sprite(SPR_I_LIFE + 16, 183 - i * 8, 1) }
+  }
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_right(n: int, xr: int, y: int, c: int) {
+  print(n, xr - 6 * digits(n), y, c)
+}
+
+fn print_time(frames: int, x: int, y: int, c: int) {
+  let s = (frames + 59) / 60
+  x = print(s / 60, x, y, c)
+  x = print(":", x, y, c)
+  if s % 60 < 10 { x = print("0", x, y, c) }
+  print(s % 60, x, y, c)
+}
+
+fn print_c(s: str, y: int, c: int) {
+  let x = (SCREEN_W - 6 * len(s)) / 2
+  print(s, x + 1, y + 1, 0)
+  print(s, x, y, c)
+}
+
+fn panel(x: int, y: int, w: int, h: int) {
+  fill(x, y, w, h, 0)
+  rect(x, y, w, h, 1)
+  rect(x + 1, y + 1, w - 2, h - 2, 2)
+}
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+
+// ---- overlays ----
+
+fn draw_intro() {
+  // a banner slides in, waits, slides out
+  let t = state_t
+  let k = 0.0
+  if t < 24 { k = ease_out(fix(t) / 24) } else if t < 126 { k = 1.0 } else { k = 1.0 - ease_out(fix(t - 126) / 24) }
+  let x = int(lerp(-200.0, 0.0, k))
+  let y = 34
+  fill(x, y, SCREEN_W, 52, 0)
+  line(x, y, x + SCREEN_W, y, 7)
+  line(x, y + 51, x + SCREEN_W, y + 51, 7)
+  camera(-x, 0)
+  print("DISTRICT", 60, y + 6, 3)
+  print(dist + 1, 114, y + 6, 6)
+  print("OF 4", 126, y + 6, 3)
+  print_c(d_name[dist], y + 18, 6)
+  let lx = (SCREEN_W - lamp_n * 9) / 2
+  for j in 0..lamp_n { sprite(SPR_I_LAMP, lx + j * 9, y + 29) }
+  if dist == 0 {
+    print_c("A LIGHT   B RUN   START MAP", y + 41, 4)
+  } else {
+    print_c("BEFORE NIGHT FALLS", y + 41, 4)
+  }
+  camera()
+}
+
+fn draw_caught() {
+  if state_t > 16 {
+    fill(0, 50, SCREEN_W, 20, 0)
+    print_c("CAUGHT BY THE WATCH!", 56, 12)
+  }
+}
+
+fn draw_clear() {
+  let t = state_t
+  let k = ease_out(min(fix(t) / 20, 1.0))
+  let y = int(lerp(128.0, 26.0, k))
+  panel(28, y, 136, 80)
+  print_c("THE DISTRICT IS LIT", y + 6, 6)
+  print("LAMPS", 40, y + 20, 4)
+  print_right(lamp_n * LAMP_PTS, 152, y + 20, 5)
+  print("TIME LEFT", 40, y + 30, 4)
+  print_right(min(tally, bonus_time), 152, y + 30, 5)
+  print("UNSEEN", 40, y + 40, 4)
+  if spotted { print("-", 146, y + 40, 3) } else { print_right(max(tally - bonus_time, 0), 152, y + 40, 5) }
+  line(40, y + 51, 152, y + 51, 2)
+  print("SCORE", 40, y + 55, 4)
+  print_right(score - (bonus_time + bonus_unseen - tally), 152, y + 55, 6)
+  if t > 60 && (anim / 20) % 2 == 0 { print_c("PRESS A", y + 68, 5) }
+}
+
+fn draw_over() {
+  panel(24, 26, 144, 78)
+  if over_reason == 0 {
+    print_c("NIGHT HAS FALLEN", 34, 15)
+  } else {
+    print_c("THE WATCH HAS YOU", 34, 12)
+  }
+  print("LAMPS LIT", 36, 52, 4)
+  print_right(lamps_total, 156, 52, 6)
+  print("SCORE", 36, 62, 4)
+  print_right(score, 156, 62, 5)
+  print("BEST", 36, 72, 4)
+  print_right(best, 156, 72, 5)
+  if new_best && (anim / 10) % 2 == 0 { print("NEW!", 84, 72, 6) }
+  if state_t > 50 && (anim / 20) % 2 == 0 { print_c("PRESS A", 90, 5) }
+}
+
+fn draw_win() {
+  panel(20, 20, 152, 88)
+  print_c("THE TOWN IS LIT", 28, 6)
+  print_c("NOT ONE STREET LEFT DARK", 40, 4)
+  print("SPARE LIVES", 32, 56, 4)
+  print_right(lives * LIFE_PTS, 160, 56, 5)
+  print("SCORE", 32, 66, 4)
+  print_right(score, 160, 66, 6)
+  print("BEST", 32, 76, 4)
+  print_right(best, 160, 76, 5)
+  if new_best && (anim / 10) % 2 == 0 { print("NEW!", 84, 76, 6) }
+  if state_t > 50 && (anim / 20) % 2 == 0 { print_c("PRESS A", 94, 5) }
+  // fireworks of sparks over the town
+  if anim % 9 == 0 { burst(fix(cam_x) + 20 + rnd(152), fix(cam_y) + 10 + rnd(40), 10, 6 + rnd(2)) }
+}
+
+// The pause screen: a map of the district.
+fn draw_map() {
+  let s = 2
+  let mw = dw * s
+  let mh = dh * s
+  let x0 = (SCREEN_W - mw) / 2
+  let y0 = 22 + (96 - mh) / 2
+  fill(x0 - 6, y0 - 14, mw + 12, mh + 20, 0)
+  rect(x0 - 6, y0 - 14, mw + 12, mh + 20, 2)
+  print_c(d_name[dist], y0 - 11, 6)
+  fill(x0, y0, mw, mh, 2)
+  for my in 0..dh {
+    for mx in 0..dw {
+      let f = flag(tile(ox + mx, oy + my))
+      if f & WATER != 0 {
+        fill(x0 + mx * s, y0 + my * s, s, s, 13)
+      } else if f & OPAQUE != 0 {
+        fill(x0 + mx * s, y0 + my * s, s, s, 1)
+      }
+    }
+  }
+  for j in 0..lamp_n {
+    let c = 3
+    if lamp_on[j] { c = 6 } else if (anim / 10) % 2 == 0 { c = 5 }
+    fill(x0 + lamp_x[j] * s - 1, y0 + lamp_y[j] * s - 1, 3, 3, c)
+  }
+  for i in 0..guard_n {
+    let g = &guards[i]
+    fill(x0 + (int(g.x) >> 3) * s, y0 + (int(g.y) >> 3) * s, 2, 2, 12)
+  }
+  if (anim / 8) % 2 == 0 { fill(x0 + (int(px) >> 3) * s - 1, y0 + (int(py) >> 3) * s - 1, 3, 3, 14) }
+  print_c("PAUSED", y0 + mh + 2, 4)
+}
+
+// =====================================================================
+// the title screen
+// =====================================================================
+
+fn draw_title() {
+  // sky and stars
+  fill(0, 0, SCREEN_W, 40, 0)
+  fill(0, 40, SCREEN_W, 30, 1)
+  for i in 0..30 {
+    let sx = (i * 67 + 11) % 192
+    let sy = (i * i * 13 + i * 7) % 60 + 2
+    if (anim / 20 + i) % 9 != 0 { plot(sx, sy, 3) }
+  }
+  disc(160, 16, 6, 4)
+  disc(162, 14, 5, 0)
+  // rooftops of the town, with windows that glow
+  for i in 0..10 {
+    let hx = i * 20 - 4
+    let hh = 18 + (i * 7) % 3 * 6
+    let hy = 100 - hh
+    fill(hx, hy, 18, hh, 1)
+    line(hx - 1, hy, hx + 9, hy - 6, 1)
+    line(hx + 18, hy, hx + 9, hy - 6, 1)
+    for k in 0..5 { line(hx + k + 1, hy - k + 0, hx + 17 - k, hy - k, 1) }
+    if (i * 5) % 3 != 0 { fill(hx + 4, hy + 5, 3, 4, 15) }
+    if (i * 3) % 4 != 1 { fill(hx + 11, hy + 9, 3, 4, 15) }
+  }
+  // the street
+  fill(0, 100, SCREEN_W, 28, 2)
+  line(0, 100, SCREEN_W, 100, 1)
+  for k in 0..12 { line(k * 16 + 4, 110, k * 16 + 10, 110, 1) }
+  for k in 0..12 { line(k * 16 - 4, 120, k * 16 + 2, 120, 1) }
+  for k in 0..6 {
+    let lx = 20 + k * 30
+    if k < t_lit {
+      remap(1, 11)
+      remap(2, 8)
+      remap(3, 7)
+      disc(lx + 4, 104, 10, 8)
+      remap()
+      sprite(SPR_LAMP_ON + (anim / 7 + k) % 2, lx, 82, 0, 1, 2)
+    } else {
+      sprite(SPR_LAMP_OFF, lx, 82, 0, 1, 2)
+    }
+  }
+  // the little lamplighter
+  let wx = int(t_walk)
+  let spr = SPR_P_SIDE
+  if t_pause > 0 {
+    spr = SPR_P_LIGHT
+  } else if (int(t_walk * 2.0) / 8) % 2 == 1 {
+    spr += 1
+  }
+  sprite(spr, wx, 89, 0, 1, 2)
+  if t_pause > 0 {
+    line(wx + 6, 96, wx + 9, 86, 11)
+    plot(wx + 9, 85, 6)
+  } else {
+    line(wx + 6, 96, wx + 10, 85, 11)
+    plot(wx + 10, 84, 6)
+  }
+  draw_parts()
+  // the name, in big lantern-lit letters
+  draw_big(60, 5, 0, lit_split)
+  draw_big(33, 31, lit_split, lit_n)
+  print_c("LIGHT EVERY LAMP. STAY UNSEEN.", 58, 4)
+  // best score and furthest district, centred as one line
+  let w = 5 + digits(best)
+  if furthest > 0 { w += 9 }
+  let x = (SCREEN_W - w * 6) / 2
+  x = print("BEST ", x, 68, 3)
+  x = print(best, x, 68, 6)
+  if furthest > 0 {
+    x = print("   LIT ", x, 68, 3)
+    x = print(furthest, x, 68, 6)
+    print("/4", x, 68, 3)
+  }
+  if (anim / 20) % 2 == 0 { print_c("PRESS A", 116, 5) }
+}
+
+fn draw_big(left: int, top: int, a: int, b: int) {
+  for i in a..b {
+    let x = left + (lit_x[i] - 0) * 3
+    let y = top + lit_y[i] * 3
+    fill(x + 1, y + 2, 3, 3, 0)
+  }
+  for i in a..b {
+    let x = left + lit_x[i] * 3
+    let y = top + lit_y[i] * 3
+    fill(x, y, 3, 3, ramp[lit_y[i]])
+  }
+}
+== sprites ==
+; Lamplighter's own 16 colours (set in code; these names are what the numbers mean):
+; 0 ink  1 shadow  2 cobble  3 cobble light  4 stone  5 paper  6 flame  7 glow
+; 8 lamplit cobble  9 brick red  a red roof  b wood  c watch red  d teal  e coat green
+; f window glass (dark at dusk, lit at night)
+;
+; ---- street tiles ----
+; 1: cobbles
+# 1
+23322332
+32222322
+22221222
+11211121
+33223322
+22232222
+22212221
+21121112
+; 2: cobbles, one stone sunk
+# 2
+23222332
+32221322
+22211222
+11211121
+32223322
+22232222
+21212221
+11121112
+; 3: cobbles with a drain
+# 3
+23322332
+32222322
+21111112
+21010102
+21010102
+21111112
+22212221
+21121112
+; 4: plaza flagstone
+# 4
+33333332
+32222221
+32222221
+32222221
+32222221
+32222221
+32222221
+21111111
+; 5: bridge planks
+# 5
+b3bbbb3b
+bbbbbbbb
+aaaaaaaa
+11111111
+b3bbbb3b
+bbbbbbbb
+aaaaaaaa
+11111111
+; 6: doorway in a red house (you can hide in it)
+# 6
+aaaaaaaa
+9aa11aa9
+9a1001a9
+a100001a
+a100001a
+a100001a
+a100001a
+a100001a
+; 7: lamp base on cobbles (the post is a sprite)
+# 7
+23322332
+32222322
+22221222
+11211121
+33223322
+22232222
+22212221
+21121112
+; 8, 9: red roof, ridge and body
+# 8
+11111111
+99999999
+aaaaaaaa
+11a111a1
+aaaaaaaa
+aaaaaaaa
+aaaaaaaa
+a111a111
+# 9
+aaaaaaaa
+aaaa9aaa
+aaaaaaaa
+11a111a1
+aaaaaaaa
+a9aaaaaa
+aaaaaaaa
+a111a111
+; 10, 11: copper roof, ridge and body
+# 10
+11111111
+33333333
+dddddddd
+11d111d1
+dddddddd
+dddddddd
+dddddddd
+d111d111
+# 11
+dddddddd
+dddd3ddd
+dddddddd
+11d111d1
+dddddddd
+d3dddddd
+dddddddd
+d111d111
+; 12, 13: red house front, plain and with a window
+# 12
+aaaaaaaa
+99999a99
+99999999
+9a999999
+99999999
+99999a99
+99999999
+11111111
+# 13
+aaaaaaaa
+91111119
+91ffff19
+91ffff19
+91111119
+91ffff19
+94444449
+11111111
+; 14, 15: plaster house front, plain and with a window
+# 14
+33333333
+44444444
+44443444
+44444444
+43444444
+44444444
+44444344
+11111111
+# 15
+33333333
+41111114
+41ffff14
+41ffff14
+41111114
+41ffff14
+4bbbbbb4
+11111111
+; 16: doorway in a plaster house
+# 16
+33333333
+43311334
+43100134
+31000013
+31000013
+31000013
+31000013
+31000013
+; 17, 18: canal, with its stone lip, and open water
+# 17
+44444444
+33333333
+11111111
+11111111
+1dd11111
+11111111
+11111dd1
+11111111
+# 18
+11111111
+1dd11111
+11111111
+11111111
+11111dd1
+11111111
+11111111
+111d1111
+; 19: tree
+# 19
+21111112
+1eeedd11
+1eedddd1
+1eddddd1
+1dddd1d1
+11ddd111
+211bb112
+22111122
+; 20: hedge (low: the watch sees over it)
+# 20
+edeedded
+ddeddedd
+deddddde
+dddedddd
+eddddedd
+ddddddde
+d1ddd1dd
+11111111
+; 21: crates (low)
+# 21
+11111111
+1bbbbba1
+1b1bb1a1
+1bb11ba1
+1bb11ba1
+1b1bb1a1
+1aaaaaa1
+11111111
+; 22, 23, 38, 39: fountain
+# 22 2x2
+2222111111112222
+2211444444441122
+2144333333334412
+21431dddddd13412
+1431dd5dd5dd1341
+141dddd55dddd141
+141dd555555dd141
+141ddd5555ddd141
+141dddd55dddd141
+141d5dddddd5d141
+141dddddddddd141
+1431dddddddd1341
+2143333333333412
+2211444444441122
+2221111111111222
+2222222222222221
+; 24: lamp base on the plaza
+# 24
+33333332
+32222221
+32222221
+32222221
+32222221
+32222221
+32222221
+21111111
+; 25: red house front, shutters closed
+# 25
+aaaaaaaa
+91111119
+91bbbb19
+91aaaa19
+91bbbb19
+91aaaa19
+94444449
+11111111
+; 26: plaster house front, shutters closed
+# 26
+33333333
+41111114
+41dddd14
+41d11d14
+41dddd14
+41dddd14
+44444444
+11111111
+; 27: plaza flagstone, cracked
+# 27
+33333332
+32222221
+32212221
+32221221
+32222121
+32222221
+32222221
+21111111
+; 28: cobbles with moss
+# 28
+23322332
+32222322
+22221222
+11d11121
+33223322
+22232222
+22212dd1
+21121112
+; 29, 30, 31: the town wall: its battlements, its face, its top
+# 29
+33033033
+32032032
+21121121
+00000000
+02222022
+02111021
+02111021
+00000000
+# 30
+22220222
+21110211
+00000000
+33313333
+22212222
+11111111
+22232222
+11111111
+# 31
+22220222
+21110211
+21110211
+00000000
+02222022
+02111021
+02111021
+00000000
+;
+; ---- icons ----
+; 32: lamp (status bar)
+# 32
+...11...
+..1441..
+.165561.
+.165561.
+.166661.
+..1441..
+...13...
+..1331..
+; 33: lamp, unlit
+# 33
+...11...
+..1441..
+.121121.
+.121121.
+.122221.
+..1441..
+...13...
+..1331..
+; 34: a life (the lamplighter's cap); 50: a life lost
+# 34
+........
+..1111..
+.1bbbb1.
+1bbbbbb1
+.155551.
+.151151.
+.155551.
+..1111..
+# 50
+........
+..1111..
+.122221.
+12222221
+.133331.
+.131131.
+.133331.
+..1111..
+; 35: "!"  36: "?"  37: calm
+# 35
+.111111.
+1555c551
+1555c551
+1555c551
+15555551
+1555c551
+.111111.
+..11....
+# 36
+.111111.
+155cc551
+15c55c51
+1555c551
+1555c551
+15555551
+1555c551
+.111111.
+# 37
+.111111.
+17757751
+17777751
+15777551
+15575551
+.111111.
+..11....
+........
+; 40, 41: pointers to the nearest dark lamp
+# 40
+...11...
+...161..
+1111661.
+16666661
+16666661
+1111661.
+...161..
+...11...
+# 41
+..1111..
+..1661..
+..1661..
+11166111
+16666661
+.166661.
+..1661..
+...11...
+; 42: eyes in a dark doorway
+# 42
+........
+........
+........
+..5..5..
+........
+........
+........
+........
+; 44: press A
+# 44
+..1111..
+.166661.
+16611661
+16166161
+16111161
+16166161
+.166661.
+..1111..
+; 45: moon
+# 45
+..1111..
+.155551.
+15545551
+15555541
+15455551
+15555451
+.155551.
+..1111..
+;
+; ---- the lamplighter (8 x 16) ----
+; 64, 65: walking toward you
+# 64 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+1bbbbbb1
+.155551.
+.151151.
+.155551.
+.1eeee1.
+1eeeeed1
+1eee6ed1
+1eeeeed1
+.1dddd1.
+.11..11.
+.11..11.
+# 65 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+1bbbbbb1
+.155551.
+.151151.
+.155551.
+.1eeee1.
+1eeeeed1
+1eee6ed1
+1eeeeed1
+.1dddd1.
+.11..1..
+.11.....
+; 66, 67: walking away
+# 66 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+1bbbbbb1
+.1aaaa1.
+.1aaaa1.
+..1111..
+.1eeee1.
+1eeeeee1
+1edeede1
+1eeeeee1
+.1dddd1.
+.11..11.
+.11..11.
+# 67 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+1bbbbbb1
+.1aaaa1.
+.1aaaa1.
+..1111..
+.1eeee1.
+1eeeeee1
+1edeede1
+1eeeeee1
+.1dddd1.
+..1..11.
+.....11.
+; 68, 69: walking right (mirrored for left)
+# 68 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+.1bbbbb1
+.1a5551.
+.1a5515.
+.1a5551.
+..1ee1..
+.1eeed1.
+.1ee5d1.
+.1eeed1.
+.1dddd1.
+.11..11.
+.1....1.
+# 69 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+.1bbbbb1
+.1a5551.
+.1a5515.
+.1a5551.
+..1ee1..
+.1eeed1.
+.1ee5d1.
+.1eeed1.
+.1dddd1.
+..1111..
+...11...
+; 70: reaching up with the pole
+# 70 1x2
+........
+........
+........
+..1111..
+.1bbbb1.
+.1bbbbb1
+.1a5551.
+.1a5515.
+.1a5551.
+..1ee151
+.1eee1..
+.1eeed1.
+.1eeed1.
+.1dddd1.
+.11..11.
+.1....1.
+; 71: caught
+# 71 1x2
+..1111..
+.1bbbb1.
+1bbbbbb1
+........
+5......5
+51555515
+.151151.
+.155551.
+.115511.
+1eeeeee1
+.1eeed1.
+.1eeed1.
+.1eeed1.
+.1dddd1.
+.11..11.
+.11..11.
+;
+; ---- the night watch (8 x 16) ----
+; 72, 73: walking toward you
+# 72 1x2
+........
+........
+..1111..
+.145441.
+.144441.
+11111111
+.155551.
+.151151.
+.155551.
+1cccccc1
+1ccccc91
+11161111
+1ccccc91
+.199991.
+.11..11.
+.11..11.
+# 73 1x2
+........
+........
+..1111..
+.145441.
+.144441.
+11111111
+.155551.
+.151151.
+.155551.
+1cccccc1
+1ccccc91
+11161111
+1ccccc91
+.199991.
+.11..1..
+.11.....
+; 74, 75: walking away
+# 74 1x2
+........
+........
+..1111..
+.144541.
+.144441.
+11111111
+.111111.
+.111111.
+..1111..
+1cccccc1
+1c9cc9c1
+11111111
+1cccccc1
+.199991.
+.11..11.
+.11..11.
+# 75 1x2
+........
+........
+..1111..
+.144541.
+.144441.
+11111111
+.111111.
+.111111.
+..1111..
+1cccccc1
+1c9cc9c1
+11111111
+1cccccc1
+.199991.
+..1..11.
+.....11.
+; 76, 77: walking right (mirrored for left)
+# 76 1x2
+........
+........
+..1111..
+.145441.
+.144441.
+.1111111
+.115551.
+.115515.
+.115551.
+.1cccc1.
+1ccccc91
+1111111.
+1cc5cc91
+.199991.
+.11..11.
+.1....1.
+# 77 1x2
+........
+........
+..1111..
+.145441.
+.144441.
+.1111111
+.115551.
+.115515.
+.115551.
+.1cccc1.
+1ccccc91
+1111111.
+1cc5cc91
+.199991.
+..1111..
+...11...
+; 78: "Stop, thief!"
+# 78 1x2
+..1111..
+.145441.
+.144441.
+11111111
+.155551.
+.151151.
+.155151.
+51555515
+1cccccc1
+1ccccc91
+.ccccc9.
+11161111
+1ccccc91
+.199991.
+.11..11.
+.11..11.
+; 79: warming his hands under a lamp
+# 79 1x2
+........
+........
+..1111..
+.145441.
+.144441.
+11111111
+.155551.
+.111111.
+.155551.
+1cccccc1
+1c5cc5c1
+11161111
+1ccccc91
+.199991.
+.11..11.
+.11..11.
+;
+; ---- street lamps (8 x 16; the bottom half stands on the lamp's cell) ----
+# 96 1x2
+...11...
+..1441..
+.144441.
+.121121.
+.121121.
+.122221.
+..1441..
+...11...
+...13...
+...13...
+...13...
+...13...
+...13...
+..1331..
+.133331.
+.111111.
+# 97 1x2
+...11...
+..1441..
+.144441.
+.165561.
+.165561.
+.166661.
+..1441..
+...11...
+...13...
+...13...
+...13...
+...13...
+...13...
+..1331..
+.133331.
+.111111.
+# 98 1x2
+...11...
+..1441..
+.144441.
+.176671.
+.165561.
+.177771.
+..1441..
+...11...
+...13...
+...13...
+...13...
+...13...
+...13...
+..1331..
+.133331.
+.111111.
+== flags ==
+; bit 0 solid, 1 blocks sight, 2 hiding place, 3 water, 4 lamp, 5 ground (lamplight falls on it)
+1: 20
+2: 20
+3: 20
+4: 20
+5: 20
+6: 04
+7: 31
+8: 03
+9: 03
+10: 03
+11: 03
+12: 03
+13: 03
+14: 03
+15: 03
+16: 04
+17: 09
+18: 09
+19: 03
+20: 01
+21: 01
+22: 01
+23: 01
+24: 31
+25: 03
+26: 03
+27: 20
+28: 20
+29: 03
+30: 03
+31: 03
+38: 01
+39: 01
+== map ==
+; Generated from these ASCII plans (see games/notes/lamplighter.md for the legend).
+; 1. MARKET ROW (40 x 24) at map cell 0,0
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+;   WWWW%%%%%%%%WWWW%%%%%%%%%%%%%%WWWW%%%%WW
+;   WWWW%%%D%%%%WWWW%%%%D%%%%%%D%%WWWW%D%%WW
+;   WW.L........a....................b....WW
+;   WW....................................WW
+;   WW..#######...,,,,,,,,,,,,,,...#####..WW
+;   WW..#######...,,,,,,,,,,,,,,...#####..WW
+;   WW..###D###...,,L,,,,,,,,,L,...##D##..WW
+;   WW............,,,,,,,OO,,,,,..........WW
+;   WW..X.........,,,,,,,OO,,,,,......L...WW
+;   WW.........f..,,,,,,,,,,,,,,e.........WW
+;   WW..%%%%%%%...,,,,,,,,,,,,,,...%%%%%..WW
+;   WW..%%%%%%%...,,,,,,,,,,,,,,...%%%%%..WW
+;   WW..%%D%%%%...,,,,,,,,,,,,,,...%%%D%..WW
+;   WW.........c................d.........WW
+;   WW....................................WW
+;   WW..##########....##########....####..WW
+;   WW..##########....##########....####..WW
+;   WW..####D#####....###D######....##D#..WW
+;   WWP.L.............L...................WW
+;   WW....................................WW
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+@ 0 0
+1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f
+1f1f1f1f0a0a0a0a0a0a0a0a1f1f1f1f0a0a0a0a0a0a0a0a0a0a0a0a0a0a1f1f1f1f0a0a0a0a1f1f
+1f1f1e1f0e1a0f100e0e0f0f1e1e1e1e0e0e0f0e100e0f0f0e0f0e100f1a1e1e1e1e0f100e0e1f1f
+1f1f0107021c021c02010102010102011c01020201010102020103010301010101011c0103021f1f
+1f1f0103020203020101010101010202010201010102020201020101021c01010201011c02031f1f
+1f1f0202080808080808080102011b040404041b0404040404040404010103080808080801011f1f
+1f1f02010909090909090901020204040404040404040404041b0404010201090909090901011f1f
+1f1f02020d0d0c060c190c0201010404180404040404041b040418040302010d0d06190d01021f1f
+1f1f01010101010201030201030104040404041b1b16170404040404010101011c02020201011f1f
+1f1f03011502030101010101010104040404040404262704040404040101011c01010701021c1f1f
+1f1f020101010101010101020102041b04041b04040404040404040402011c1c0101030101011f1f
+1f1f02010a0a0a0a0a0a0a01010104040404041b040404041b041b040202030a0a0a0a0a1c021f1f
+1f1f01010b0b0b0b0b0b0b010103040404040404041b04040404040401021c0b0b0b0b0b02031f1f
+1f1f01010f0e100e0e0e0f02010204041b0404041b0404040404041b0101010f0f0e100f01021f1f
+1f1f0201010301020103010203010202010101021c0102030102020102020201021c010101011f1f
+1f1f01010201020201010101010101010301010101020201020103011c0101010101010101011f1f
+1f1f01020808080808080808080803031c0108080808080808080808020102010808080802011f1f
+1f1f0202090909090909090909090102011c09090909090909090909010101010909090901011f1f
+1f1f1c020c0d0c0c0619190d190c010103010c0d0d060c190c0d0d19020101010c19060c011c1f1f
+1f1f0101071c0103021c010102020102010107021c01011c010102030101031c0102010102021f1f
+1f1f1c01010101010201010201010102010101010202011c01020103010101010201010101031f1f
+1f1f1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1f1f
+1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f
+1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f
+; 2. CANAL WARD (48 x 28) at map cell 64,0
+;   WWWW%%%%%%%%%%%%WW############WW%%%%%%%%%%%%WWWW
+;   WWWW%%%%%%%%%%%%WW############WW%%%%%%%%%%%%WWWW
+;   WWWW%%%D%%%%D%%%WW####D####D##WW%%%%D%%%%D%%WWWW
+;   WW..L...................................L.....WW
+;   WW............................................WW
+;   WW..########...%%%%%%..T...T..######...%%%%%%.WW
+;   WW..########...%%%%%%.........######...%%%%%%.WW
+;   WW..###D####...%%%D%%..T...T..##D###...%%%D%%.WW
+;   WW........................L...................WW
+;   WW............................................WW
+;   WW.....L........X.....................X..L....WW
+;   WW~~~~~~~~==~~~~~~~~~~~~~~~==~~~~~~~~~~~~~==~~WW
+;   WW~~~~~~~~==~~~~~~~~~~~~~~~==~~~~~~~~~~~~~==~~WW
+;   WW............................................WW
+;   WW............................................WW
+;   WW.....L........................L.............WW
+;   WW..%%%%%%%...#######...%%%%%%%%...######...X.WW
+;   WW..%%%%%%%...#######...%%%%%%%%...######.....WW
+;   WW..%%D%%%%...##D####...%%%%D%%%...###D##.....WW
+;   WW...............................+............WW
+;   WW..L.....................................L...WW
+;   WW............................................WW
+;   WW..######..######..,,,,,,,,..%%%%%%%...####..WW
+;   WW..######..######..,,,,,,,,..%%%%%%%...####..WW
+;   WW..##D###..#D####..,,,L,,,,..%%%D%%%...#D##..WW
+;   WWP...........................................WW
+;   WW............................................WW
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+@ 64 0
+1f1f1f1f0b0b0b0b0b0b0b0b0b0b0b0b1f1f0909090909090909090909091f1f0b0b0b0b0b0b0b0b0b0b0b0b1f1f1f1f
+1f1f1f1f0b0b0b0b0b0b0b0b0b0b0b0b1f1f0909090909090909090909091f1f0b0b0b0b0b0b0b0b0b0b0b0b1f1f1f1f
+1f1f1e1e0f0e0f100f1a0e0e101a0f0f1e1e0c0d0d0c060c0c0c0d060d0d1e1e0f0f0e0f100e0f1a0f100e0e1e1e1f1f
+1f1f020107031c02020103010102020102031c010101011c010201010103020201011c01010101010701010102021f1f
+1f1f01010101010102010103011c030101010101021c0101030202011c02010101010201020201020101010101011f1f
+1f1f01010808080808080808011c010a0a0a0a0a0a0101130102031302010808080808080201020a0a0a0a0a0a011f1f
+1f1f010109090909090909090202020b0b0b0b0b0b02011c0201010201010909090909090203010b0b0b0b0b0b011f1f
+1f1f01010c0d0d060d0c0c0c1c03011a0f0e100f0e0302130101011301020d0d06190d190102010e0f0e100f1a011f1f
+1f1f0102010201021c01010101010103010101010102010102010702030101011c010203010103020201010101011f1f
+1f1f01010301021c01010101010102010202010101010303010202010101010103010101020101010201020101011f1f
+1f1f0101010201070202010101011c0115010101020102020201010101010301010101010102151c0107010101031f1f
+1f1f11111111111111110505111111111111111111111111111111050511111111111111111111111111050511111f1f
+1f1f12121212121212120505121212121212121212121212121212050512121212121212121212121212050512121f1f
+1f1f020101021c0101010101020101010202011c031c0202020101020101010301010301010101010101010101021f1f
+1f1f010101030101010302011c01011c0102030201021c03020202011c02010102020202030301020201020201011f1f
+1f1f010201010107010201010101011c0201011c1c01010301010201010301020701010101010101010102011c021f1f
+1f1f1c010a0a0a0a0a0a0a010101080808080808080101030a0a0a0a0a0a0a0a01010108080808080801010115011f1f
+1f1f02010b0b0b0b0b0b0b010101090909090909090101010b0b0b0b0b0b0b0b01010209090909090901020202021f1f
+1f1f02010e0e100f0e0e0e0201020d0d060d0d0d0d0101010f0e0e1a101a1a0f0102010d0d0d060d0c01020201011f1f
+1f1f01010201020101010201020101010201011c0101010201020302010102020114021c010102010202021c01011f1f
+1f1f0101071c010101020101010203010102030101010101020202021c010301010201010101010201020701011c1f1f
+1f1f0102010101011c02020102020101030301011c010102020101010101020101010102010301010101010102021f1f
+1f1f010108080808080801020808080808080103041b041b1b04040401010a0a0a0a0a0a0a0301020808080801011f1f
+1f1f010109090909090902030909090909090303040404040404041b1c020b0b0b0b0b0b0b0202020909090901011f1f
+1f1f0103190c060c0c0c1c010c060c190d0c0102040404180404040401011a0f0f100e1a0e0101010d060c0d01011f1f
+1f1f01030202010201011c020203020201010201010201010101011c011c0201010201010202021c0101010102011f1f
+1f1f01010202020301020201010202010201020102030101011c010102010201020101010102010101031c0201011f1f
+1f1f1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1f1f
+; 3. OLD QUARTER (56 x 30) at map cell 0,32
+;   WWW%%%%%%%%%WW##########WW%%%%%%%%%%%%WW#############WWW
+;   WWW%%%%%%%%%WW##########WW%%%%%%%%%%%%WW#############WWW
+;   WWW%%%D%%%%%WW###D###D##WW%%%%D%%%%%%%WW###D#####D###WWW
+;   WW.L...................L..........................L...WW
+;   WW....................................................WW
+;   WW..##########..%%%%..##########..%%%%..##########..%%WW
+;   WW..##########..%%%%..##########..%%%%..##########..%%WW
+;   WW..##D####D##..%%D%..###D######..%%D%..#######D##..%%WW
+;   WW...........L...............................L........WW
+;   WW..................T,,,,,,,,,,,,T....................WW
+;   WW..%%%%..########..,,,,,,,,,,,,,,..######..%%%%%%%%..WW
+;   WW..%%%%..########..,,L,,,OO,,,,,,..######..%%%%%%%%..WW
+;   WW..%D%%..######D#..,,,,,,OO,,,,,,..##D###..%%D%%%%%..WW
+;   WW..................,,,,,,,,,,,,,,....................WW
+;   WW..................,,,,,,,,,,,,,,....................WW
+;   WW..####..%%%%..##..,,,,,,,,,,,,,,..%%%%..##########..WW
+;   WW..####..%%%%..##..,,,,,,,,,,,L,,..%%%%..##########..WW
+;   WW..##D#..%%D%..##..,,,,,,,,,,,X,,..%D%%..###D######..WW
+;   WW..................T,,,,,,,,,,,,T....................WW
+;   WW..L....X...............................L............WW
+;   WW....................................................WW
+;   WW..%%%%%%..####..%%%%..####..########..%%%%..#######.WW
+;   WW..%%%%%%..####..%%%%..####..########..%%%%..#######.WW
+;   WW..%%%D%%..#D##..%%D%..#D##..####D###..%%D%..###D###.WW
+;   WW....................................................WW
+;   WW...L......................L......................L..WW
+;   WW....##########....%%%%%%%%%%%%......############....WW
+;   WW....##########....%%%%%%%%%%%%...X..############....WW
+;   WWP...##########....%%%%%%%%%%%%......############....WW
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+@ 0 32
+1f1f1f0b0b0b0b0b0b0b0b0b1f1f090909090909090909091f1f0b0b0b0b0b0b0b0b0b0b0b0b1f1f090909090909090909090909091f1f1f
+1f1f1f0b0b0b0b0b0b0b0b0b1f1f090909090909090909091f1f0b0b0b0b0b0b0b0b0b0b0b0b1f1f090909090909090909090909091f1f1f
+1f1f1e0e1a0e100f1a1a0f0f1e1e190c0c060d1919060d0d1e1e0e0e0f0e100f0e1a0e0e0f1a1e1e0d0c0c060c0d0c0d0d060c0c191e1f1f
+1f1f010701030101011c0101020101010103020202020107011c01010101010101010101010302011c011c02010101020201070101011f1f
+1f1f01011c011c010201010201011c0101020301010101010101010101010102020101010102010101020102010202020101020301011f1f
+1f1f1c020808080808080808080802020a0a0a0a01020808080808080808080801010a0a0a0a0101080808080808080808081c010a0a1f1f
+1f1f0102090909090909090909091c010b0b0b0b0201090909090909090909091c010b0b0b0b02010909090909090909090901010b0b1f1f
+1f1f01020c0d060d0c0d0c06190d01010f0e100e02010c190c060d190d0d0c0d01010e0e101a01010d0d0c19190c0d060c0d01020f0f1f1f
+1f1f021c020101010101011c03071c01010101010103020102020101010101010201020201020202020103010107020102020301011c1f1f
+1f1f0101030102010102021c02030202020101021304041b04040404040404041b13010101020102010101011c0101030102030102011f1f
+1f1f011c0a0a0a0a0102080808080808080801020404041b0404040404041b040404010108080808080802010a0a0a0a0a0a0a0a01021f1f
+1f1f01020b0b0b0b01010909090909090909020204041804040416171b040404041b010309090909090902020b0b0b0b0b0b0b0b02011f1f
+1f1f02010e100f0f02010d0c0c0c0c0d060d010204040404040426271b04041b040401020d0d06190d0c01020e0e100f0e0f0f0f01011f1f
+1f1f0101010101021c0101010102020101030103040404041b04041b041b1b041b040101011c010102010201010202020201010101011f1f
+1f1f03011c0101010302010301010202011c01011b04041b0404040404041b04040401010101020101010101010102011c0101011c011f1f
+1f1f020108080808011c0a0a0a0a010208081c010404041b041b04041b0404041b0401010a0a0a0a02020808080808080808080801021f1f
+1f1f010109090909011c0b0b0b0b0101090901021b041b04040404041b1b0418040401030b0b0b0b03010909090909090909090901021f1f
+1f1f0102190c060c01010e0e100e011c0d0c01010404041b1b1b1b0404040415040401010e100e0f011c0c0d0d060d0c0c0d0d0c021c1f1f
+1f1f02010101010102010101010101020102010213040404041b1b1b040404040413010101020101010101010202020201020201011c1f1f
+1f1f02010701010201150101020101030201011c010201020302020101020101010102010101010102070201010102020102020202011f1f
+1f1f020102020101011c0102010101011c0101011c0101030101010302010103020102020201021c01030203020201010201010301021f1f
+1f1f01010a0a0a0a0a0a01010808080801010a0a0a0a0101080808080201080808080808080801010a0a0a0a010108080808080808011f1f
+1f1f03020b0b0b0b0b0b0302090909091c010b0b0b0b010109090909011c090909090909090903020b0b0b0b010109090909090909011f1f
+1f1f02010e0e0f100f0f01030d060d0d02010f0f100f02020d060d0d01010d0d0c0c060c0c0c02010f0f100f02020c0d0c060c0d0d011f1f
+1f1f021c011c01011c02020101020201011c02010202010101010202020201010103010102010101011c0101010201020101010101011f1f
+1f1f01010107010101010101020102020101010102010102020201020701021c0101011c0101010101020101010102010103010701011f1f
+1f1f0102020208080808080808080808010101010a0a0a0a0a0a0a0a0a0a0a0a020101010201080808080808080808080808030201011f1f
+1f1f0101020109090909090909090909030102010b0b0b0b0b0b0b0b0b0b0b0b020201150301090909090909090909090909020101011f1f
+1f1f01010101090909090909090909091c0101020b0b0b0b0b0b0b0b0b0b0b0b010102010201090909090909090909090909010101021f1f
+1f1f1d1d1d1d1f1f1f1f1f1f1f1f1f1f1d1d1d1d1f1f1f1f1f1f1f1f1f1f1f1f1d1d1d1d1d1d1f1f1f1f1f1f1f1f1f1f1f1f1d1d1d1d1f1f
+; 4. CASTLE HILL (64 x 32) at map cell 64,32
+;   WW%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%WW
+;   WW%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%WW
+;   WW%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%WW
+;   WW%%%%%%%%D%%%%%%%%%%%%%%%%D%%%%%%%%D%%%%%%%%%%%%%%%%D%%%%%%%%WW
+;   WW.L........................................................L.WW
+;   WW....................,,,L,,,,,,,,,,,,L,,,....................WW
+;   WW..++++++++++++++....,,,,,,,,,,,,,,,,,,,,....++++++++++++++..WW
+;   WW..+............+....,,,,,,,,,,,,,,,,,,,,....+............+..WW
+;   WW..+..TT....L...+....,,,,,,,,,OO,,,,,,,,,....+...L....TT..+..WW
+;   WW..+............+....,,,,,,,,,OO,,,,,,,,,....+............+..WW
+;   WW..++++++..++++++....,,,,,,,,,,,,,,,,,,,,....++++++..++++++..WW
+;   WW....................,,,,,,,,,,,,,,,,,,,,....................WW
+;   WW............................................................WW
+;   WW..######..%%%%%%..~~~~~~~~~~~==~~~~~~~~~~~~~..%%%%%%..#####.WW
+;   WW..######..%%%%%%..~~~~~~~~~~~==~~~~~~~~~~~~~..%%%%%%..#####.WW
+;   WW..##D###..%%D%%%..~~......................~~..%%D%%%..##D##.WW
+;   WW.........L........~~..######.....######...~~......L.........WW
+;   WW..................==..######.....######...==................WW
+;   WW..%%%%%%..######..==..##D###..L..###D##...==..######..%%%%%.WW
+;   WW..%%%%%%..######..~~......................~~..######..%%%%%.WW
+;   WW..%%%D%%..###D##..~~......................~~..###D##..%D%%%.WW
+;   WW..................~~~~~~~~~~~==~~~~~~~~~~~~~................WW
+;   WW..................~~~~~~~~~~~==~~~~~~~~~~~~~................WW
+;   WW.L......X.........................................X.......L.WW
+;   WW............................................................WW
+;   WW..#######..%%%%%%%..########....%%%%%%%..#######..%%%%%%%%%.WW
+;   WW..#######..%%%%%%%..########....%%%%%%%..#######..%%%%%%%%%.WW
+;   WW..##D####..%%%D%%%..##D#####....%%%D%%%..###D###..%%%D%%%%%.WW
+;   WW..............................L.............................WW
+;   WWP...........................................................WW
+;   WW..........................X.................................WW
+;   WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
+@ 64 32
+1f1f0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b1f1f
+1f1f0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b1f1f
+1f1f0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b1f1f
+1f1f0e0f0e0e0f0f0f0f100e0f0e0e0e0f0e0e1a0f0f1a0e0e0e0e100e0e0f0e1a1a0f0e100e0e0e0f1a0f1a0e1a1a0e0e0f0e0e0e100f0e0f0e0f1a0e0f1f1f
+1f1f020702011c02010101020101020201010101010303010101010201011c010101020101020202030101010102020101020201010301010201010107011f1f
+1f1f010201011c010101010202010103020102030201040404180404041b040404040404040418041b04011c0101010101020101010102010302010101011f1f
+1f1f010114141414141414141414141414140202011c04041b041b04040404041b04041b04040404040402020201141414141414141414141414141401011f1f
+1f1f010114020102010101010201010102140201020104040404040404040404040404041b040404040403010102140101010101010102020101021401021f1f
+1f1f021c14010113130201020107010201141c010101041b1b1b0404041b041617040404041b1b04040401010201140102010703010101131302021402031f1f
+1f1f010314020102011c02030101020103141c020102041b04040404041b0426270404041b040404040403020103140101010201030202010103011401011f1f
+1f1f02021414141414140101141414141414010202011b041b0404041b040404040404041b040404041b020101011414141414141c0114141414141402011f1f
+1f1f0101010101030101010101010101011c010202021b0404041b0404041b1b040404041b1b0404040401020201020101020301010101010202020303011f1f
+1f1f0202010202010201010102020101010101010101010201010102020102021c02010101010201010201020103020201010102010301030101020101011f1f
+1f1f010108080808080802010a0a0a0a0a0a01011111111111111111111111050511111111111111111111111111021c0a0a0a0a0a0a01010808080808021f1f
+1f1f1c0109090909090901020b0b0b0b0b0b0101121212121212121212121205051212121212121212121212121201010b0b0b0b0b0b01010909090909011f1f
+1f1f011c0c19060d190c01010f0e100f0f1a0201121201030202010101010201010201011c01010302020201121201010e0e100e0f0e01010d19060c0c011f1f
+1f1f011c030202031c01020701020101011c01011212010108080808080801010201010808080808080101011212010202010102070102010101010202011f1f
+1f1f01010101020101010102021c01010102010105050202090909090909011c0101010909090909090201030505010101010201030101020101010102011f1f
+1f1f01010a0a0a0a0a0a01020808080808080101050502010c0d06190d0c020107011c0c0d0d060d0d011c010505010108080808080801020a0a0a0a0a011f1f
+1f1f02030b0b0b0b0b0b01030909090909090101121202010201020101011c01010202011c0101010202010112121c0109090909090901010b0b0b0b0b011f1f
+1f1f02010f0e0e100e1a02030d0c0c060c0c0201121201010101010101010101010202010102020301010103121201010c0d0c06190c01010e100e1a0f021f1f
+1f1f0101010201010102010101010102020101021212111111111111111111050511111111111111111111111212010103020302010101010201010201011f1f
+1f1f02011c02031c020101011c020101010101031212121212121212121212050512121212121212121212121212010101010101020102010101020301011f1f
+1f1f0307010101021c011501020202010101010103010101010101020201021c0201020201020202010101011c011c1c0101011c15020201021c010307011f1f
+1f1f1c010201031c010103010202010103010101010102020101010101010101020301020101010101010102010102020101010101010302010101011c011f1f
+1f1f021c0808080808080801020a0a0a0a0a0a0a02010808080808080808020202030a0a0a0a0a0a0a01010808080808080801010a0a0a0a0a0a0a0a0a011f1f
+1f1f01020909090909090901010b0b0b0b0b0b0b011c09090909090909091c0301010b0b0b0b0b0b0b01010909090909090901030b0b0b0b0b0b0b0b0b011f1f
+1f1f0202190d060d0d0d0d03010e1a0e100f0f0f011c0c0d060d0d0d0c0c010202010e0e0e100e0e0f01010c0d0c060d0c0c01010f0f0e100f0f0f0f0f021f1f
+1f1f010201010101010101010101030201020101020101010101010101010101070102020102030101010102011c0101011c020101021c010101010101031f1f
+1f1f01031c02010101020102010101010101010302010101011c01010201020102011c0101010102010101010101020202010102010101020202020101011f1f
+1f1f01010201010202010101020101010101010103020101010101011501010102010203010101010101020101010101030102021c0202020101020101011f1f
+1f1f1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1f1f
+== instruments ==
+; N: wave attack decay sustain release vibrato vibspeed sweep
+0: wave=1 attack=1 decay=12 sustain=5 release=8 vibrato=2 vibspeed=6
+1: wave=3 decay=10 sustain=2 release=3
+2: wave=5 decay=2 release=1
+3: wave=5 decay=7 release=2
+4: wave=5 decay=5 release=1 sweep=-48
+5: wave=2 decay=12 sustain=3 release=6
+6: wave=2 decay=4 sustain=10 release=3 sweep=8
+7: wave=4 decay=24 release=6 sweep=-14
+8: wave=1 decay=3 release=1
+9: wave=5 attack=8 decay=4 release=3 sweep=30
+10: wave=3 attack=3 decay=12 sustain=5 release=10 vibrato=3 vibspeed=6
+11: wave=0 decay=5 sustain=6 release=2
+12: wave=5 decay=1 release=1 sweep=-20
+== patterns ==
+; ---- "Evening Round", D minor: Dm | Bb | C | A, 16 rows at speed 8 ----
+; 0-3 lead (pulse), 4-7 bass (triangle), 8 drums (noise)
+# 0 speed=8
+D-5 0 a
+...
+off
+...
+A-4 0 9
+...
+F-4 0 9
+...
+E-4 0 9
+F-4 0 9
+A-4 0 a
+...
+...
+...
+off
+...
+# 1 speed=8
+D-5 0 a
+...
+off
+...
+A#4 0 9
+...
+F-4 0 9
+...
+G-4 0 9
+A-4 0 9
+A#4 0 a
+...
+...
+...
+off
+...
+# 2 speed=8
+E-5 0 a
+...
+off
+...
+C-5 0 9
+...
+G-4 0 9
+...
+A-4 0 9
+A#4 0 9
+G-4 0 a
+...
+...
+...
+off
+...
+# 3 speed=8
+C#5 0 a
+...
+off
+...
+A-4 0 9
+...
+E-4 0 9
+...
+G-4 0 9
+F-4 0 9
+E-4 0 a
+...
+...
+...
+off
+...
+# 4 speed=8
+D-3 1 c
+...
+A-2 1 a
+...
+D-3 1 c
+...
+A-2 1 a
+...
+D-3 1 c
+...
+A-2 1 a
+...
+F-2 1 b
+...
+A-2 1 a
+...
+# 5 speed=8
+A#2 1 c
+...
+F-2 1 a
+...
+A#2 1 c
+...
+F-2 1 a
+...
+A#2 1 c
+...
+F-2 1 a
+...
+D-3 1 b
+...
+F-2 1 a
+...
+# 6 speed=8
+C-3 1 c
+...
+G-2 1 a
+...
+C-3 1 c
+...
+G-2 1 a
+...
+C-3 1 c
+...
+G-2 1 a
+...
+E-2 1 b
+...
+G-2 1 a
+...
+# 7 speed=8
+A-2 1 c
+...
+E-2 1 a
+...
+A-2 1 c
+...
+E-2 1 a
+...
+A-2 1 c
+...
+C#3 1 a
+...
+E-3 1 b
+...
+G-2 1 a
+...
+# 8 speed=8
+C-3 4 7
+...
+C-7 2 3
+...
+C-6 3 5
+...
+C-7 2 3
+...
+C-3 4 7
+...
+C-7 2 3
+...
+C-6 3 5
+...
+C-7 2 4
+...
+; ---- "The Watch!", the same chords at a run: speed 5 ----
+# 9 speed=5
+A-4 b b
+...
+A-4 b 9
+...
+A#4 b b
+...
+A-4 b 9
+...
+F-4 b b
+...
+D-4 b 9
+...
+F-4 b b
+...
+A-4 b 9
+...
+# 10 speed=5
+G-4 b b
+...
+G-4 b 9
+...
+A-4 b b
+...
+G-4 b 9
+...
+E-4 b b
+...
+C#4 b 9
+...
+E-4 b b
+...
+G-4 b 9
+...
+# 11 speed=5
+D-2 1 d
+D-3 1 9
+D-2 1 c
+D-3 1 9
+D-2 1 d
+D-3 1 9
+D-2 1 c
+D-3 1 9
+D-2 1 d
+D-3 1 9
+D-2 1 c
+D-3 1 9
+D-2 1 d
+D-3 1 9
+C-3 1 c
+A-2 1 9
+# 12 speed=5
+A#1 1 d
+A#2 1 9
+A#1 1 c
+A#2 1 9
+A#1 1 d
+A#2 1 9
+A#1 1 c
+A#2 1 9
+A#1 1 d
+A#2 1 9
+A#1 1 c
+A#2 1 9
+A#1 1 d
+A#2 1 9
+C-3 1 c
+A#2 1 9
+# 13 speed=5
+C-2 1 d
+C-3 1 9
+C-2 1 c
+C-3 1 9
+C-2 1 d
+C-3 1 9
+C-2 1 c
+C-3 1 9
+C-2 1 d
+C-3 1 9
+C-2 1 c
+C-3 1 9
+C-2 1 d
+C-3 1 9
+D-3 1 c
+E-3 1 9
+# 14 speed=5
+A-1 1 d
+A-2 1 9
+A-1 1 c
+A-2 1 9
+A-1 1 d
+A-2 1 9
+A-1 1 c
+A-2 1 9
+A-1 1 d
+A-2 1 9
+A-1 1 c
+A-2 1 9
+C#3 1 c
+A-2 1 9
+E-3 1 c
+C#3 1 9
+# 15 speed=5
+C-3 4 a
+...
+C-7 2 4
+...
+C-6 3 8
+...
+C-7 2 4
+...
+C-3 4 a
+...
+C-3 4 7
+...
+C-6 3 8
+...
+C-7 2 5
+C-7 2 3
+; ---- sound effects (patterns 16-30) ----
+; 16 a lamp catches: a rising chime
+# 16 speed=3
+G-5 5 c
+C-6 5 c
+E-6 5 c
+G-6 5 d
+...
+...
+...
+...
+; 17 the taper meets the wick
+# 17 speed=6
+C-4 9 8
+...
+...
+; 18 spotted!
+# 18 speed=4
+G-5 6 f
+D-6 6 f
+...
+...
+; 19 "hm?"
+# 19 speed=3
+E-5 8 7
+A-5 8 8
+; 20 caught
+# 20 speed=6
+C-4 7 f
+G-3 7 f
+C-3 7 f
+...
+...
+...
+; 21 the district is lit
+# 21 speed=5
+C-5 5 c
+E-5 5 c
+G-5 5 c
+C-6 5 d
+...
+G-5 5 c
+C-6 5 e
+...
+...
+...
+; 22 a running footstep
+# 22 speed=2
+C-5 c 6
+; 23 the clock is running out
+# 23 speed=2
+C-6 8 6
+...
+; 24 menu blip
+# 24 speed=2
+A-5 8 8
+; 25 a guard is calmed by a lamp
+# 25 speed=6
+F-5 a 6
+A-5 a 6
+C-6 a 5
+...
+; 26 a guard gives up the search
+# 26 speed=6
+C-5 a 6
+G-4 a 5
+...
+; 27 into a doorway
+# 27 speed=3
+G-3 4 8
+; 28 start
+# 28 speed=4
+D-5 5 c
+F-5 5 c
+A-5 5 c
+D-6 5 d
+...
+...
+; 29 game over
+# 29 speed=8
+A-4 0 c
+F-4 0 c
+D-4 0 c
+C#4 0 c
+D-4 0 b
+...
+...
+off
+; 30 the town is lit
+# 30 speed=5
+D-5 5 c
+F#5 5 c
+A-5 5 c
+D-6 5 d
+...
+A-5 5 c
+D-6 5 e
+...
+...
+...
+...
+off
+== order ==
+; rows 0-3 "Evening Round"; 4-7 the same without drums (title); 8-11 "The Watch!"
+00 04 08 --
+01 05 08 --
+02 06 08 --
+03 07 08 --
+00 04 -- --
+01 05 -- --
+02 06 -- --
+03 07 -- --
+09 11 15 --
+09 12 15 --
+10 13 15 --
+10 14 15 --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=8 end=11 loop=8
+2: start=4 end=7 loop=4
