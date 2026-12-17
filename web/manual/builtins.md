@@ -1025,7 +1025,8 @@ fn draw() {
 group: memory
 summary: Write a 32-bit number to memory.
 
-Stores `v` as four bytes starting at `addr` (lowest byte first).
+Stores `v` as four bytes starting at `addr` (lowest byte first): the counterpart of
+`peek32()`. To store a `fix` this way, pass its raw value, `bits(x)`.
 
 ```wick try title="poke32"
 var a = 1

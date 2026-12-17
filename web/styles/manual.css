@@ -1,1 +1,1055 @@
-/* Styles for the manual view (web/views/manual.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* The manual: a contents column, a reading column and, on wide windows, an outline of
+   the page. Below 900 px it is one column with the search on top. */
+
+.manual {
+  --manual-side: 232px;
+  --manual-outline: 208px;
+  --manual-wide: 800px; /* code and tables may be wider than a paragraph */
+  --tok-keyword: color-mix(in srgb, var(--c-flame) 62%, var(--c-paper));
+  --tok-type: color-mix(in srgb, var(--c-sky) 62%, var(--c-paper));
+  --tok-number: color-mix(in srgb, var(--c-clay) 45%, var(--c-paper));
+  --tok-string: color-mix(in srgb, var(--c-moss) 55%, var(--c-paper));
+  --tok-builtin: var(--c-ice);
+
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--manual-side) minmax(0, 1fr) var(--manual-outline);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* ── The contents column ───────────────────────────────────────────────── */
+
+.manual-side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-right: var(--border) solid var(--line);
+  background: var(--bg-bench);
+}
+
+.manual-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-bottom: var(--hair) solid var(--line-soft);
+}
+
+.manual-search__field {
+  flex: 1 1 0;
+}
+
+.manual-search__field .lt-text {
+  width: 100%;
+}
+
+.manual-search__field .lt-text__input {
+  width: 100%;
+  min-width: 0;
+}
+
+.manual-search__hint {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--sp-3) + var(--sp-2));
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.manual-search:focus-within .manual-search__hint,
+.manual[data-search] .manual-search__hint {
+  display: none;
+}
+
+.manual-contents-link {
+  display: none;
+}
+
+.manual-nav {
+  min-height: 0;
+  padding: var(--sp-3) 0 var(--sp-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.manual-nav__group + .manual-nav__group {
+  margin-top: var(--sp-4);
+}
+
+.manual-nav__title,
+.manual-outline__title {
+  padding: 0 var(--sp-3) var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-nav__link,
+.manual-outline__link {
+  display: block;
+  padding: 5px var(--sp-3) 5px calc(var(--sp-3) - 3px);
+  border-left: 3px solid transparent;
+  color: var(--text-body);
+  font-size: var(--fs-md);
+  line-height: var(--lh-tight);
+  text-decoration: none;
+}
+
+.manual-nav__link:hover,
+.manual-outline__link:hover {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+.manual-nav__link:focus-visible,
+.manual-outline__link:focus-visible {
+  outline-offset: -2px;
+}
+
+.manual-nav__link[aria-current],
+.manual-outline__link.is-current {
+  border-left-color: var(--accent);
+  color: var(--text);
+}
+
+.manual-nav__link[aria-current] {
+  background: var(--bg-selected);
+  font-weight: 600;
+}
+
+/* ── The outline of the page ───────────────────────────────────────────── */
+
+.manual-outline {
+  min-height: 0;
+  padding: var(--sp-6) 0 var(--sp-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.manual-outline__link {
+  font-size: var(--fs-sm);
+}
+
+.manual-outline__link--sub {
+  padding-left: calc(var(--sp-5) - 3px);
+  font-family: var(--font-mono);
+}
+
+/* ── The reading column ────────────────────────────────────────────────── */
+
+.manual-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.manual-article.lt-prose,
+.manual-results {
+  box-sizing: content-box;
+  max-width: var(--manual-wide);
+  margin: 0 auto;
+  padding: var(--sp-5) var(--sp-6) var(--sp-8);
+}
+
+.manual-article > p,
+.manual-article > ul,
+.manual-article > ol,
+.manual-article > .manual-callout,
+.manual-article > .manual-sig {
+  max-width: var(--read-max);
+}
+
+.manual-wait {
+  display: grid;
+  place-items: center;
+  min-height: 40vh;
+}
+
+.manual-crumb {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.manual-crumb a,
+.manual-article a {
+  color: var(--text);
+  text-decoration-color: var(--accent-edge);
+}
+
+.manual-crumb a:hover,
+.manual-article a:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+/* A built-in named in running text links to its entry without shouting about it. */
+.manual-article a.manual-reflink {
+  text-decoration: none;
+}
+
+.manual-article a.manual-reflink code {
+  border-bottom: var(--hair) dotted var(--text-dim);
+}
+
+.manual-article a.manual-reflink:hover code {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.manual-h,
+.manual-code,
+.manual-group {
+  scroll-margin-top: var(--sp-4);
+}
+
+.manual-article > .manual-h1 {
+  margin-top: var(--sp-2);
+  margin-bottom: var(--sp-5);
+}
+
+.manual-article > .manual-h2 {
+  margin-top: var(--sp-7);
+  padding-top: var(--sp-5);
+  border-top: var(--hair) solid var(--line);
+}
+
+.manual-article > .manual-h3 {
+  margin-top: var(--sp-6);
+  color: var(--text);
+  font-size: var(--fs-xl);
+}
+
+.manual-article > .manual-h4 {
+  margin-top: var(--sp-5);
+  font-size: var(--fs-lg);
+}
+
+.manual-article > .manual-entry {
+  margin-top: var(--sp-7);
+  padding-top: var(--sp-4);
+  border-top: var(--border) solid var(--line);
+  font-family: var(--font-mono);
+}
+
+/* The heading an address pointed at gets a lantern-coloured bar for a moment. */
+.manual-h {
+  position: relative;
+}
+
+.manual-h.is-target {
+  overflow: visible;
+}
+
+.manual-h.is-target::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--sp-3) * -1);
+  width: 4px;
+  height: 22px;
+  background: var(--accent);
+}
+
+.manual-lead {
+  color: var(--text);
+  font-size: var(--fs-xl);
+  line-height: var(--lh);
+}
+
+/* ── "On this page", when there is no room for the outline ─────────────── */
+
+.manual-toc {
+  display: none;
+  max-width: var(--read-max);
+  border: var(--border) solid var(--line);
+  background: var(--bg-bench);
+  font-size: var(--fs-md);
+}
+
+.manual-toc > summary {
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manual-toc > summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.manual-article .manual-toc__list {
+  list-style: square;
+  padding: 0 var(--sp-3) var(--sp-3) var(--sp-6);
+  columns: 2;
+  column-gap: var(--sp-5);
+}
+
+.manual-article .manual-toc__list li {
+  margin: 0;
+  padding: 3px 0;
+  break-inside: avoid;
+}
+
+.manual-toc__sub {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+/* ── Tables ────────────────────────────────────────────────────────────── */
+
+.manual-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.manual-table table {
+  width: 100%;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+
+.manual-table th {
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-bottom: var(--border) solid var(--line);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.manual-table td,
+.manual-table tbody th {
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-bottom: var(--hair) solid var(--line-soft);
+  vertical-align: top;
+}
+
+/* A table without a heading row is a list of facts: the first column names them. */
+.manual-table--facts tbody th {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.manual-table td:last-child,
+.manual-table th:last-child {
+  padding-right: 0;
+}
+
+.manual-table--compact {
+  max-width: var(--read-max);
+}
+
+.manual-table--compact table {
+  width: auto;
+  min-width: 60%;
+}
+
+.manual-table--wide td:first-child {
+  white-space: nowrap;
+}
+
+/* ── Code ──────────────────────────────────────────────────────────────── */
+
+.manual-code {
+  border: var(--border) solid var(--line);
+  background: var(--bg-well);
+}
+
+.manual-code__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  min-height: var(--ctl);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+  border-bottom: var(--hair) solid var(--line);
+  background: var(--bg-bench);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+}
+
+.manual-code__lang {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-code__lang:empty {
+  display: none;
+}
+
+.manual-code__title {
+  color: var(--text);
+}
+
+.manual-code__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-dim);
+}
+
+.manual-code__status--error {
+  color: var(--warn);
+}
+
+.manual-code__key {
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  background: var(--accent);
+}
+
+.manual-code__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.manual-code__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.manual-code__pre {
+  min-width: 0;
+  padding: var(--sp-3) 0;
+  overflow-x: auto;
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.manual-article .manual-code__pre > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font-size: inherit;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.manual-code__line {
+  display: block;
+  padding: 0 var(--sp-4) 0 calc(var(--sp-4) - 3px);
+  border-left: 3px solid transparent;
+}
+
+.manual-code__line.is-new {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.manual-tok--comment {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.manual-tok--keyword {
+  color: var(--tok-keyword);
+}
+
+.manual-tok--type,
+.manual-tok--key {
+  color: var(--tok-type);
+}
+
+.manual-tok--number,
+.manual-tok--const {
+  color: var(--tok-number);
+}
+
+.manual-tok--string {
+  color: var(--tok-string);
+}
+
+.manual-tok--builtin {
+  color: var(--tok-builtin);
+}
+
+.manual-tok--call,
+.manual-tok--section {
+  color: var(--text);
+}
+
+.manual-tok--section {
+  font-weight: 600;
+}
+
+/* A pixel of a sprite, written in its own colour (lifted a little so that the dark
+   ones can still be read). */
+.manual-tok--pixel {
+  color: color-mix(in srgb, var(--chip) 72%, var(--c-paper));
+}
+
+/* The picture of what an example draws: the console's screen at a whole-number scale. */
+.manual-shot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+}
+
+.manual-shot__screen {
+  width: 192px;
+  height: 128px;
+  border: var(--hair) solid var(--line);
+  background: var(--bg);
+  image-rendering: pixelated;
+}
+
+.manual-shot[data-state='waiting'] .manual-shot__screen {
+  opacity: 0.4;
+}
+
+.manual-shot__note {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+}
+
+.manual-code--shot-side .manual-code__body {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.manual-code--shot-side .manual-shot {
+  border-left: var(--hair) solid var(--line);
+}
+
+.manual-code--shot-below .manual-shot {
+  border-top: var(--hair) solid var(--line);
+}
+
+.manual-code--shot-above .manual-shot {
+  border-bottom: var(--hair) solid var(--line);
+}
+
+.manual-code--shot-below .manual-shot__screen,
+.manual-code--shot-above .manual-shot__screen {
+  width: 384px;
+  height: 256px;
+}
+
+.manual-trace {
+  border-top: var(--hair) solid var(--line);
+  background: var(--bg-bench);
+}
+
+.manual-trace__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-trace__pre {
+  padding: var(--sp-1) var(--sp-4) var(--sp-3);
+  overflow-x: auto;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* ── Callouts ──────────────────────────────────────────────────────────── */
+
+.manual-callout {
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 4px solid var(--c-sky);
+  background: var(--bg-bench);
+}
+
+.manual-callout--tip {
+  border-left-color: var(--accent);
+}
+
+.manual-callout--warn {
+  border-left-color: var(--warn);
+}
+
+.manual-callout__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-1);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-callout__body > * + * {
+  margin-top: var(--sp-3);
+}
+
+/* ── A reference entry ─────────────────────────────────────────────────── */
+
+.manual-sig__call {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 4px solid var(--accent);
+  background: var(--bg-well);
+  overflow-x: auto;
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+
+.manual-article .manual-sig__call > code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.manual-sig__result {
+  margin-top: var(--sp-2);
+  color: var(--text-body);
+  font-size: var(--fs-md);
+}
+
+.manual-sig__arrow {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-sig__summary {
+  margin-top: var(--sp-3);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ── The palette, the example sprites, the font ────────────────────────── */
+
+.manual-article > .manual-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-2);
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+
+.manual-swatch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--sp-2);
+  align-items: baseline;
+  margin: 0;
+  padding: 0 0 var(--sp-2);
+  border: var(--hair) solid var(--line);
+  background: var(--bg-bench);
+  font-size: var(--fs-md);
+  line-height: var(--lh-tight);
+}
+
+.manual-article .manual-swatch + .manual-swatch {
+  margin-top: 0;
+}
+
+.manual-swatch__chip {
+  grid-column: 1 / -1;
+  height: 40px;
+  margin-bottom: var(--sp-2);
+  border-bottom: var(--hair) solid var(--line);
+  background: var(--chip);
+}
+
+.manual-swatch__index {
+  grid-row: 2 / span 2;
+  min-width: 2.2em;
+  padding-left: var(--sp-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  text-align: center;
+}
+
+.manual-swatch__name {
+  color: var(--text);
+}
+
+.manual-article .manual-swatch__hex {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.manual-article > .manual-sprites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+
+.manual-sprite {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
+}
+
+.manual-article .manual-sprite + .manual-sprite {
+  margin-top: 0;
+}
+
+.manual-sprite__art {
+  padding: var(--sp-2);
+  border: var(--hair) solid var(--line);
+  background: var(--bg-well);
+}
+
+.manual-sprite__n {
+  margin-top: var(--sp-1);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.manual-font {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--sp-3);
+  border: var(--border) solid var(--line);
+  background: var(--bg-well);
+  overflow-x: auto;
+}
+
+/* ── The bottom of a page ──────────────────────────────────────────────── */
+
+.manual-article > .manual-pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  margin-top: var(--sp-8);
+}
+
+.manual-article a.manual-pager__link {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--border) solid var(--line);
+  background: var(--bg-bench);
+  text-decoration: none;
+}
+
+.manual-article a.manual-pager__link:hover {
+  border-color: var(--line-hover);
+  color: var(--text);
+}
+
+.manual-pager__link--next {
+  justify-items: end;
+  text-align: right;
+}
+
+.manual-pager__dir {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-pager__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ── The contents page ─────────────────────────────────────────────────── */
+
+.manual-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+}
+
+.manual-article > .manual-group {
+  margin-top: var(--sp-6);
+}
+
+.manual-group__title {
+  margin-bottom: var(--sp-3);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-group__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--sp-3);
+}
+
+.manual-article .manual-group__list {
+  padding: 0;
+  list-style: none;
+}
+
+.manual-article .manual-group__list > li {
+  display: grid;
+  margin: 0;
+}
+
+.manual-article a.manual-card {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--border) solid var(--line);
+  background: var(--bg-bench);
+  text-decoration: none;
+}
+
+.manual-article a.manual-card:hover {
+  border-color: var(--line-hover);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+.manual-card__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.manual-card__text {
+  color: var(--text-body);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+
+.manual-foot {
+  margin-top: var(--sp-6);
+  color: var(--text-dim);
+  font-size: var(--fs-md);
+}
+
+.manual-near {
+  max-width: var(--read-max);
+  margin: var(--sp-5) auto 0;
+}
+
+/* ── Search results ────────────────────────────────────────────────────── */
+
+.manual-results__count {
+  margin-bottom: var(--sp-4);
+  color: var(--text-dim);
+  font-size: var(--fs-md);
+}
+
+.manual-results__list,
+.manual-article .manual-results__list {
+  display: grid;
+  gap: var(--sp-2);
+  max-width: var(--read-max);
+  padding: 0;
+  list-style: none;
+}
+
+.manual-article .manual-results__list > li {
+  margin: 0;
+}
+
+.manual-result,
+.manual-article a.manual-result {
+  display: grid;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--hair) solid var(--line);
+  border-left: 3px solid var(--line);
+  background: var(--bg-bench);
+  color: var(--text-body);
+  text-decoration: none;
+}
+
+.manual-result:hover,
+.manual-result:focus-visible,
+.manual-article a.manual-result:hover {
+  border-color: var(--line-hover);
+  border-left-color: var(--accent);
+  background: var(--bg-raised);
+  color: var(--text-body);
+}
+
+.manual-result__where {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.manual-result__title {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.manual-result__title--code {
+  font-family: var(--font-mono);
+}
+
+.manual-result__text {
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  overflow-wrap: anywhere;
+}
+
+.manual-result__text mark {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
+
+/* ── No room for the outline: "On this page" moves into the page ───────── */
+
+@media (max-width: 1239px) {
+  .manual {
+    grid-template-columns: var(--manual-side) minmax(0, 1fr);
+  }
+
+  .manual-outline {
+    display: none;
+  }
+
+  .manual-toc {
+    display: block;
+  }
+}
+
+/* ── One column: tablets and phones ────────────────────────────────────── */
+
+@media (max-width: 899px) {
+  .manual {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .manual-side {
+    display: block;
+    border-right: 0;
+    border-bottom: var(--border) solid var(--line);
+  }
+
+  .manual-search {
+    padding: var(--sp-2) var(--sp-3);
+    border-bottom: 0;
+  }
+
+  /* The contents page lists every page, so the column of links is not repeated. */
+  .manual-nav,
+  .manual-search__hint {
+    display: none;
+  }
+
+  .manual-contents-link {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .manual[data-page='contents']:not([data-search]) .manual-contents-link {
+    display: none;
+  }
+
+  .manual-article.lt-prose,
+  .manual-results {
+    padding: var(--sp-4) var(--sp-4) var(--sp-7);
+  }
+
+  .manual-article > .manual-h2 {
+    margin-top: var(--sp-6);
+    padding-top: var(--sp-4);
+  }
+
+  .manual-lead {
+    font-size: var(--fs-lg);
+  }
+
+  .manual-article .manual-toc__list {
+    columns: 1;
+  }
+
+  /* Beside the code there is no room: the picture goes under it. */
+  .manual-code--shot-side .manual-code__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manual-code--shot-side .manual-shot {
+    border-top: var(--hair) solid var(--line);
+    border-left: 0;
+  }
+
+  .manual-code__pre {
+    font-size: 12px;
+  }
+
+  .manual-code__line {
+    padding-right: var(--sp-3);
+    padding-left: calc(var(--sp-3) - 3px);
+  }
+
+  .manual-table table {
+    font-size: var(--fs-sm);
+  }
+
+  .manual-table--wide td:first-child {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 479px) {
+  .manual-code--shot-below .manual-shot__screen,
+  .manual-code--shot-above .manual-shot__screen {
+    width: 192px;
+    height: 128px;
+  }
+
+  .manual-article > .manual-palette {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manual-article > .manual-pager {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
