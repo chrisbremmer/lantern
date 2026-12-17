@@ -3,8 +3,8 @@ title: Glow Worm
 author: Lantern Launch Team
 desc: You are the only light in the cave. Eat fireflies to glow brighter, then find the way out.
 genre: Arcade
-poster: 450
-demo: 0:- 40:A 41:- 271:DOWN 272:- 291:RIGHT 292:- 311:DOWN 312:- 321:RIGHT 322:- 331:UP 332:- 381:LEFT 382:- 411:DOWN 412:- 441:RIGHT 442:- 471:UP 472:- 481:RIGHT 482:- 880:DOWN 881:- 902:LEFT 903:- 920:UP 921:- 990:LEFT 991:- 1060:DOWN 1061:- 1140:LEFT 1141:- 1150:DOWN 1151:- 1160:RIGHT 1161:- 1180:UP 1181:- 1220:RIGHT 1221:- 1270:UP 1271:- 1280:RIGHT 1281:- 1300:DOWN 1301:- 1340:RIGHT 1341:- 1821:DOWN 1822:- 1857:RIGHT 1858:- 1911:UP 1912:- 1974:LEFT 1975:- 1992:DOWN 1993:- 2019:LEFT 2020:- 2163:DOWN 2164:- 2217:RIGHT 2218:- 2325:DOWN 2326:- 2334:RIGHT 2335:- 2343:DOWN 2344:- 2655:DOWN 2656:- 2718:RIGHT 2719:- 2853:UP 2854:- 2889:RIGHT 2890:- 2916:UP 2917:- 2979:LEFT 2980:- 3141:DOWN 3142:- 3195:LEFT 3196:- 3222:DOWN 3223:- 3249:RIGHT 3250:- 3438:UP 3439:- 3483:RIGHT 3484:-
+poster: 415
+demo: 0:- 40:A 41:- 271:DOWN 272:- 281:RIGHT 282:DOWN 283:- 291:RIGHT 292:- 311:DOWN 312:RIGHT 313:- 321:UP 322:- 371:LEFT 372:UP 373:- 381:RIGHT 382:- 401:DOWN 402:- 421:RIGHT 422:- 771:DOWN 772:- 791:RIGHT 792:DOWN 793:- 831:RIGHT 832:- 921:UP 922:- 931:RIGHT 932:UP 933:- 1031:LEFT 1032:- 1051:UP 1052:- 1061:LEFT 1062:- 1091:DOWN 1092:- 1171:RIGHT 1172:- 1201:DOWN 1202:RIGHT 1203:- 1672:DOWN 1673:RIGHT 1674:- 1681:DOWN 1682:- 1717:LEFT 1718:- 1726:DOWN 1727:- 1744:LEFT 1745:DOWN 1746:- 1753:LEFT 1754:- 1762:UP 1763:- 1861:RIGHT 1862:- 1879:UP 1880:RIGHT 1881:- 1933:DOWN 1934:- 1969:LEFT 1970:- 1997:DOWN 1998:- 2005:RIGHT 2006:- 2014:DOWN 2015:RIGHT 2016:- 2023:DOWN 2024:- 2077:LEFT 2078:- 2095:DOWN 2096:LEFT 2097:- 2113:DOWN 2114:- 2425:UP 2426:- 2434:RIGHT 2435:UP 2436:- 2452:RIGHT 2453:UP 2454:- 2479:LEFT 2480:- 2497:DOWN 2498:- 2578:LEFT 2579:DOWN 2580:- 2596:RIGHT 2597:- 2650:DOWN 2651:RIGHT 2652:- 2785:UP 2786:- 2830:RIGHT 2831:- 3207:UP 3208:- 3216:RIGHT 3217:- 3243:UP 3244:- 3261:RIGHT 3262:- 3270:UP 3271:RIGHT 3272:- 3306:UP 3307:RIGHT 3308:- 3333:DOWN 3334:- 3360:LEFT 3361:- 3378:DOWN 3379:- 3396:LEFT 3397:DOWN 3398:- 3423:RIGHT 3424:- 3441:UP 3442:- 3486:RIGHT 3487:UP 3488:- 3513:RIGHT 3514:UP 3515:- 3522:RIGHT 3523:- 3531:DOWN 3532:- 3585:LEFT 3586:DOWN 3587:-
 
 == code ==
 // GLOW WORM
@@ -139,6 +139,10 @@ var stall = 0
 var grace = 12
 var popped = 0
 var death_kind = 0
+var undo_ok = false         // the last step was plain and straight: a late turn may re-route it
+var prev_tail_x = 0
+var prev_tail_y = 0
+var last_grew = false
 
 // light
 var glow = 900
@@ -444,6 +448,7 @@ fn reset_worm(n: int) {
   step_t = 0
   stall = 0
   popped = 0
+  undo_ok = false
 }
 
 fn read_turns() {
@@ -509,17 +514,64 @@ fn try_step() {
     return
   }
   stall = 0
+  undo_ok = nd == dir
   dir = nd
   step_t = 0
   advance(nx, ny)
 }
 
+// The exact opposite of shift_body.
+fn unshift_body() {
+  for i in 0..wlen - 1 {
+    wx[i] = wx[i + 1]
+    wy[i] = wy[i + 1]
+  }
+  wx[wlen - 1] = tail_x
+  wy[wlen - 1] = tail_y
+  tail_x = prev_tail_x
+  tail_y = prev_tail_y
+  if last_grew {
+    wlen -= 1
+    grow += 1
+  }
+}
+
+// Cornering forgiveness: a turn pressed in the first frames of a straight step is
+// taken from the cell the worm just left, as if it had been pressed a moment sooner.
+fn late_turn() {
+  if !undo_ok || qn == 0 || stall > 0 { return }
+  if step_t > min(3, step_len / 3) {
+    undo_ok = false
+    return
+  }
+  let qd = qdir[0]
+  if qd == dir || qd == (dir ^ 1) { return }
+  let hx = wx[0]
+  let hy = wy[0]
+  unshift_body()
+  let nx = wx[0] + dxs[qd]
+  let ny = wy[0] + dys[qd]
+  if blocked(nx, ny) {
+    shift_body(hx, hy)
+    undo_ok = false
+    return
+  }
+  undo_ok = false
+  dir = qd
+  pop_turn()
+  advance(nx, ny)
+}
+
 fn shift_body(nx: int, ny: int) {
+  prev_tail_x = tail_x
+  prev_tail_y = tail_y
   tail_x = wx[wlen - 1]
   tail_y = wy[wlen - 1]
+  last_grew = false
   if grow > 0 && wlen < MAX_LEN {
     wlen += 1
     grow -= 1
+    last_grew = true
   }
   for i in wlen - 1..0 step -1 {
     wx[i] = wx[i - 1]
@@ -531,16 +583,28 @@ fn shift_body(nx: int, ny: int) {
 
 fn advance(nx: int, ny: int) {
   shift_body(nx, ny)
+  if eat_at(nx, ny) { undo_ok = false }
+  if exit_open && nx == exit_cx && ny == exit_cy && state == S_PLAY {
+    undo_ok = false
+    enter_exit()
+  }
+}
+
+fn eat_at(nx: int, ny: int) -> bool {
+  let ate = false
   for f in 0..MAX_FLIES {
     let fl = &flies[f]
     if fl.alive {
       // kind: while a firefly is still leaving a cell, that cell counts too
       let here = fl.cx == nx && fl.cy == ny
       let was = fl.ft > FLIT_LEN / 2 && fl.ox == nx && fl.oy == ny
-      if here || was { eat(f) }
+      if here || was {
+        eat(f)
+        ate = true
+      }
     }
   }
-  if exit_open && nx == exit_cx && ny == exit_cy && state == S_PLAY { enter_exit() }
+  return ate
 }
 
 // Where segment i is drawn this frame (its centre, in pixels).
@@ -868,6 +932,7 @@ fn update_play() {
     return
   }
   phase_t += 1
+  if exit_open { exit_t += 1 }
   if eat_flash > 0 { eat_flash -= 1 }
   update_parts()
   update_pops()
@@ -890,6 +955,7 @@ fn update_play() {
 fn run_tick() {
   cave_frames += 1
   read_turns()
+  late_turn()
   if pressed(BTN_A) || pressed(BTN_B) { use_flare() }
   if flare_t > 0 {
     flare_t += 1
@@ -902,7 +968,6 @@ fn run_tick() {
     die(D_DARK)
     return
   }
-  if exit_open { exit_t += 1 }
   update_flies()
   step_t += 1
   if step_t >= step_len { try_step() }
