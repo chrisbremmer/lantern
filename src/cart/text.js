@@ -173,7 +173,7 @@ export function scanCart(text) {
         enter(name, lineNo)
       } else if (SECTION_NAMES.includes(name.toLowerCase())) {
         const meant = name.toLowerCase()
-        problems.error(lineNo, name, `unknown section "${name}"; section names are lower case: write "== ${meant} =="`)
+        problems.error(lineNo, meant, `unknown section "${name}"; section names are lower case: write "== ${meant} =="`)
         enter(meant, lineNo)
       } else {
         problems.error(lineNo, name, `unknown section "${name}"; the sections are ${SECTION_NAMES.join(', ')}`)
@@ -903,6 +903,14 @@ function readPatternHeader(text, lineNo, problems) {
 function readPatternRow(text, lineNo, problems) {
   if (text === '...') return [0, 0]
   if (text === 'off') return [AUDIO.NOTE_OFF, 0]
+  if (/^[.\s]+$/.test(text)) {
+    problems.error(lineNo, `a row with no event is written as exactly "..." (three dots, no spaces), found ${quote(text)}`)
+    return null
+  }
+  if (text.toLowerCase() === 'off') {
+    problems.error(lineNo, `a note-off is written in lower case: "off", not ${quote(text)}`)
+    return null
+  }
   const parts = text.split(/\s+/)
   if (parts.length !== 3) {
     problems.error(
@@ -1050,7 +1058,7 @@ export function validateCart(cart) {
   } else {
     const lines = cart.code.split('\n')
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].endsWith('\r') ? lines[i].slice(0, -1) : lines[i]
+      const line = lines[i].replace(/\r+$/, '')
       const like = SECTION_LIKE.exec(line)
       if (SECTION_LINE.test(line) || (like && SECTION_NAMES.includes(like[1].toLowerCase()))) {
         bad('code', `code line ${i + 1} (${quote(line)}) would be read as a section line when the cart is loaded; change or remove it`)
@@ -1085,7 +1093,7 @@ function headerKeyProblem(key) {
   const shown = quote(key)
   if (key === '') return 'a header key cannot be empty'
   if (key !== key.trim()) return `header key ${shown} cannot start or end with a space`
-  if (/[:\r\n]/.test(key)) return `header key ${shown} cannot contain ":" or a line break`
+  if (/[:\n]/.test(key)) return `header key ${shown} cannot contain ":" or a line break`
   if (key.startsWith(';') || key.startsWith('==')) return `header key ${shown} cannot start with ";" or "=="`
   if (key === '__proto__') return 'header key "__proto__" cannot be used'
   return null
@@ -1153,9 +1161,11 @@ function checkAudio(audio, bad) {
  * For every valid cart object `c`, `parseCart(serializeCart(c)).cart` deep-equals `c`.
  *
  * Two harmless things are normalised rather than refused, because editors produce
- * them all the time: in `code`, `\r\n` line ends become `\n` and trailing blank lines
- * are dropped; in header values, surrounding spaces are dropped and line breaks become
- * single spaces. A missing `title`, `author` or `desc` is written as empty.
+ * them all the time: in `code`, `\r` before a line end is dropped (so `\r\n` becomes
+ * `\n`) and trailing blank lines are removed; in header values, surrounding spaces are
+ * dropped and line breaks become single spaces. A missing `title`, `author` or `desc`
+ * is written as empty. Writing is stable: serialising the parsed result gives the same
+ * text again.
  *
  * @param {Cart} cart
  * @returns {string}
@@ -1175,13 +1185,13 @@ export function serializeCart(cart) {
   const meta = cart.meta
   const keys = [...STANDARD_KEYS, ...Object.keys(meta).filter((k) => !STANDARD_KEYS.includes(k))]
   for (const key of keys) {
-    const value = (meta[key] ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim()
+    const value = (meta[key] ?? '').replace(/\s*\n\s*/g, ' ').trim()
     out.push(value === '' ? `${key}:` : `${key}: ${value}`)
   }
   out.push('')
 
   out.push('== code ==')
-  const code = joinCode(splitLines(cart.code))
+  const code = joinCode(cart.code.split('\n').map((line) => line.replace(/\r+$/, '')))
   if (code !== '') out.push(code)
 
   section(out, 'sprites', spriteLines(cart.sprites))
