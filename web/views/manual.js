@@ -20,6 +20,9 @@ import { exampleCartText } from './manual/examples.js'
 
 const MANUAL_URL = new URL('../manual/', import.meta.url)
 
+/** Words of a mistyped address that say nothing about what was meant. */
+const FILLER = new Set(['the', 'and', 'for', 'not', 'such', 'page', 'manual', 'with', 'how'])
+
 /** The manual is parsed once per page load and shared by every mount. */
 let manualPromise = null
 
@@ -330,7 +333,7 @@ export function mount(el, ctx) {
 
   function renderMissing() {
     // The words of the address, tried together and then one by one.
-    const words = String(route.page ?? '').split('-').filter((word) => word.length > 2)
+    const words = String(route.page ?? '').split('-').filter((word) => word.length > 2 && !FILLER.has(word))
     let near = search(book.index, words.join(' '), 6)
     if (near.length === 0) {
       const seen = new Set()
