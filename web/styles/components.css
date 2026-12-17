@@ -382,6 +382,30 @@
   padding: 0 var(--sp-3);
 }
 
+/* Tabs a level down (inside a tool or a panel): smaller type, one-pixel icons and a
+   two-pixel lamp, so they never compete with the studio's own tabs. */
+.lt-tabs--sm {
+  min-height: 34px;
+}
+
+.lt-tabs--sm .lt-tab,
+.lt-tabs--sm .lt-tab:not(:has(> .lt-icon)) {
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.lt-tabs--sm .lt-tab::after {
+  height: 2px;
+}
+
+/* In a toolbar the tabs stand on the toolbar's own rule rather than drawing a second. */
+.lt-toolbar > .lt-tabs {
+  align-self: stretch;
+  margin: calc(var(--sp-1) * -1) 0;
+  box-shadow: none;
+}
+
 .lt-tabs--vertical {
   flex-direction: column;
   min-height: 0;
@@ -808,8 +832,9 @@
   color: var(--text);
 }
 
+/* A hint is still something to read: --text-dim (6:1 on a well), not --text-faint. */
 .lt-text__input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-dim);
   opacity: 1;
 }
 
@@ -832,7 +857,7 @@
 
 .lt-text--mono .lt-text__input {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-code);
 }
 
 .lt-text.is-invalid {
@@ -1144,6 +1169,14 @@
 
 .lt-toolbar::-webkit-scrollbar {
   display: none;
+}
+
+/* The bar along the top edge of a studio tool (or the preview): all of them are one
+   height, one colour and stand on one rule, so they line up across the studio. */
+.lt-toolbar--strip {
+  min-height: var(--strip-h);
+  border-bottom: var(--border) solid var(--line);
+  background: var(--bg-bench);
 }
 
 .lt-toolbar--wrap {
@@ -1716,6 +1749,20 @@
     0 0 0 4px var(--line),
     0 0 calc(var(--screen-scale, 2) * 14px) calc(var(--screen-scale, 2) * 2px) rgb(var(--glow) / 0.3),
     0 0 calc(var(--screen-scale, 2) * 56px) calc(var(--screen-scale, 2) * 10px) rgb(var(--glow) / 0.14);
+}
+
+/* Most pictures on this console are dark, and the average of a dark frame (night, plum)
+   threw almost no light at all. Keep the frame's hue but lift its lightness, so the
+   wall is always lit in the colour of the game. --glow itself stays the true average. */
+@supports (color: oklch(from red l c h)) {
+  .lt-screen[data-lit='true'] > .lt-screen__bezel {
+    --glow-lifted: oklch(from rgb(var(--glow)) max(l, 0.66) c h);
+    box-shadow:
+      0 0 0 2px var(--bg-well),
+      0 0 0 4px var(--line),
+      0 0 calc(var(--screen-scale, 2) * 14px) calc(var(--screen-scale, 2) * 2px) color-mix(in srgb, var(--glow-lifted) 26%, transparent),
+      0 0 calc(var(--screen-scale, 2) * 56px) calc(var(--screen-scale, 2) * 10px) color-mix(in srgb, var(--glow-lifted) 12%, transparent);
+  }
 }
 
 /* ── Drop target ───────────────────────────────────────────────────────── */

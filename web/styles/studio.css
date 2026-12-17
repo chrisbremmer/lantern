@@ -49,6 +49,7 @@
 
 .studio-work__tabs {
   min-width: 0;
+  min-height: var(--strip-h); /* level with the preview's Run bar across the split */
   background: var(--bg-bench);
 }
 
@@ -114,9 +115,6 @@
   background: var(--bg-bench);
 }
 
-.studio-preview__controls {
-  border-bottom: var(--border) solid var(--line);
-}
 
 /* The wall the screen throws its light on: the room, not the bench. */
 .studio-preview__stage {

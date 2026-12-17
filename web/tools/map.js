@@ -140,7 +140,7 @@ export function mount(el, ctx) {
   ui.tooltip(flagSelect.el, 'Tint the tiles whose sprite has this flag bit')
 
   const toolbar = ui.toolbar(
-    { label: 'Map tools', wrap: true, class: 'map-toolbar' },
+    { label: 'Map tools', wrap: true, strip: true, class: 'map-toolbar' },
     toolSeg.el,
     ui.separator(),
     copyBtn,

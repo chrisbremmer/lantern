@@ -141,6 +141,8 @@ function choosing() {
   tabs.setBadge('code', 2, 'error')
   const plainTabs = ui.tabs({ label: 'Manual sections', items: [{ id: 'a', label: 'Quick start' }, { id: 'b', label: 'Tutorial' }, { id: 'c', label: 'Reference' }], active: 'b' })
   const compactTabs = ui.tabs({ label: 'Tools, compact', compact: true, active: 'map', items: [{ id: 'code', label: 'Code', icon: 'code' }, { id: 'sprites', label: 'Sprites', icon: 'sprites' }, { id: 'map', label: 'Map', icon: 'map' }] })
+  const smallTabs = ui.tabs({ label: 'Sound areas, small', size: 'sm', active: 'patterns', items: [{ id: 'instruments', label: 'Instruments', icon: 'wave-triangle' }, { id: 'patterns', label: 'Patterns', icon: 'grid' }, { id: 'songs', label: 'Songs', icon: 'loop' }] })
+  const smallPlainTabs = ui.tabs({ label: 'Inspector, small', size: 'sm', active: 'watch', items: [{ id: 'watch', label: 'Watch' }, { id: 'memory', label: 'Memory' }, { id: 'video', label: 'Video' }, { id: 'trace', label: 'Trace' }] })
   const verticalTabs = ui.tabs({ label: 'Pages', vertical: true, active: 'wick', items: [{ id: 'start', label: 'Quick start', icon: 'play' }, { id: 'wick', label: 'Wick', icon: 'code' }, { id: 'hardware', label: 'Hardware', icon: 'debug' }] })
 
   const tools = ui.segmented({ label: 'Drawing tool', hideLabel: true, iconOnly: true, value: 'pencil', items: TOOL_ITEMS })
@@ -155,6 +157,7 @@ function choosing() {
     'The lit lamp marks the current tab; a segment is a block of lantern yellow. Arrow keys move inside each group.',
     row('tabs()', h('div.kit-tabs', null, tabs.el), result),
     row('plain / compact', h('div.kit-tabs', null, plainTabs.el), h('div.kit-tabs', null, compactTabs.el)),
+    row('size: sm', h('div.kit-tabs', null, smallTabs.el), h('div.kit-tabs', null, smallPlainTabs.el)),
     row('vertical', h('div.kit-tabs.kit-tabs--vertical', null, verticalTabs.el)),
     row('segmented() icons', tools.el, toolBox.el),
     row('with labels', brush.el, mode.el, small.el),
@@ -261,7 +264,7 @@ function layout() {
   const columnSplit = ui.split({ direction: 'column', fixed: 'second', size: 64, min: 40, max: 120, first: h('div.kit-pane', null, 'top'), second: h('div.kit-pane', null, 'bottom — fixed') })
 
   const bar = ui.toolbar(
-    { label: 'Example toolbar' },
+    { label: 'Example toolbar', strip: true },
     ui.segmented({ label: 'Tool', hideLabel: true, iconOnly: true, value: 'pencil', items: TOOL_ITEMS.slice(0, 4) }).el,
     ui.separator(),
     ui.iconButton({ icon: 'flip-h', label: 'Flip horizontally' }),

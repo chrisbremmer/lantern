@@ -11,9 +11,6 @@
 /* ── Toolbar ─────────────────────────────────────────────────────────────── */
 
 .map-toolbar {
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: var(--hair) solid var(--line-soft);
-  background: var(--bg-bench);
   row-gap: var(--sp-1);
 }
 

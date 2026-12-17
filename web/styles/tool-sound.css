@@ -19,9 +19,6 @@
 .sound-bar {
   flex: none;
   gap: var(--sp-2);
-  padding: 0 var(--sp-2);
-  border-bottom: var(--border) solid var(--line);
-  min-height: var(--ctl-lg);
 }
 
 .sound-tabs {

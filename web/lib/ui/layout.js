@@ -201,15 +201,19 @@ export function scrollArea(options, ...children) {
  *
  *   toolbar({ label: 'Drawing tools' }, tools.el, separator(), undoBtn, redoBtn, spacer(), zoom.el)
  *
- * @param {{ label?: string, class?: string, wrap?: boolean, vertical?: boolean } | null} [options]
+ * `strip: true` is the bar along the top edge of a studio tool or panel: the bench
+ * colour, a rule underneath and one height everywhere (--strip-h), so the bars of all
+ * the tools line up with each other and with the preview's Run bar.
+ *
+ * @param {{ label?: string, class?: string, wrap?: boolean, vertical?: boolean, strip?: boolean } | null} [options]
  * @param {...any} children
  * @returns {HTMLElement}
  */
 export function toolbar(options, ...children) {
-  const { label, class: className, wrap = false, vertical = false } = options ?? {}
+  const { label, class: className, wrap = false, vertical = false, strip = false } = options ?? {}
   return h(
     'div',
-    { class: ['lt-toolbar', wrap && 'lt-toolbar--wrap', vertical && 'lt-toolbar--vertical', className], role: 'toolbar', 'aria-label': label, 'aria-orientation': vertical ? 'vertical' : undefined },
+    { class: ['lt-toolbar', wrap && 'lt-toolbar--wrap', vertical && 'lt-toolbar--vertical', strip && 'lt-toolbar--strip', className], role: 'toolbar', 'aria-label': label, 'aria-orientation': vertical ? 'vertical' : undefined },
     children
   )
 }

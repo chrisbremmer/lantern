@@ -361,7 +361,7 @@ export function mount(el, ctx) {
   function renderContents(env) {
     const manual = book.manual
     article.replaceChildren(
-      ui.heading('The Lantern manual', { level: 1, scale: env.columns >= 84 ? 3 : 2, wrap: Math.floor(env.columns / (env.columns >= 84 ? 3 : 2)), color: 'lantern', class: 'manual-h manual-h1' }),
+      ui.heading('The Lantern manual', { level: 1, scale: env.columns >= 84 ? 3 : 2, wrap: Math.floor(env.columns / (env.columns >= 84 ? 3 : 2)), color: 'paper', class: 'manual-h manual-h1' }),
       h(
         'p.manual-lead',
         null,
@@ -373,7 +373,8 @@ export function mount(el, ctx) {
         ui.button({ label: 'Start here: your first program', icon: 'play', kind: 'primary', size: 'lg', href: href('start') }),
         ui.button({ label: 'Build a game step by step', icon: 'gamepad', size: 'lg', href: href('tutorial') })
       ),
-      resumeLink(),
+      // replaceChildren() would print a null as the word "null": leave it out instead.
+      ...[resumeLink()].filter(Boolean),
       ...manual.nav.map((group) =>
         h(
           'section.manual-group',

@@ -108,7 +108,7 @@ export function mount(el, ctx) {
     editor.focus()
   }
   const bar = ui.toolbar(
-    { label: 'Code tools', class: 'code-bar' },
+    { label: 'Code tools', strip: true, class: 'code-bar' },
     ui.button({ label: 'Find', icon: 'search', kind: 'ghost', size: 'sm', shortcut: 'mod+f', onClick: () => find.show() }),
     ui.button({ label: 'Go to line', icon: 'arrow-right', kind: 'ghost', size: 'sm', shortcut: 'mod+g', onClick: goToLine }),
     ui.separator(),

@@ -97,7 +97,7 @@ function renderHeading(block, env) {
     // The console's own font, at 3 UI pixels for the page title and 2 for a section.
     const scale = block.level === 1 ? (env.columns >= 84 ? 3 : 2) : 2
     const wrap = Math.max(8, Math.floor(env.columns / scale))
-    const el = ui.heading(block.text, { level: block.level, scale, wrap, color: block.level === 1 ? 'lantern' : 'paper', class: `manual-h manual-h${block.level}` })
+    const el = ui.heading(block.text, { level: block.level, scale, wrap, color: 'paper', class: `manual-h manual-h${block.level}` })
     if (block.id) el.id = anchorId(block.id)
     return el
   }

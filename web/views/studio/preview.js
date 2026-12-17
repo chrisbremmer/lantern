@@ -68,7 +68,7 @@ export function createPreview({ ui, workspace, onReveal }) {
 
   const lampText = h('span.studio-lamp__text', null, 'Off')
   const lamp = h('div.studio-lamp', { role: 'status', dataset: { state: 'off' } }, h('i.studio-lamp__light', { 'aria-hidden': 'true' }), lampText)
-  const controls = ui.toolbar({ label: 'Preview console', class: 'studio-preview__controls' }, runButton, stopButton, resetButton, ui.spacer(), lamp, muteButton)
+  const controls = ui.toolbar({ label: 'Preview console', strip: true, class: 'studio-preview__controls' }, runButton, stopButton, resetButton, ui.spacer(), lamp, muteButton)
 
   // ── read-outs ─────────────────────────────────────────────────────────────────
   const statusIcon = h('span.studio-status__icon', { 'aria-hidden': 'true' })

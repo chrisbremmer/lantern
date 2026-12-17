@@ -15,8 +15,6 @@
 
 .code-bar {
   flex: none;
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: var(--border) solid var(--line);
 }
 
 /* ── Find bar ─────────────────────────────────────────────────────────────── */
@@ -87,7 +85,7 @@
 
 .code-editor {
   --code-font: var(--font-mono);
-  --code-size: 13px;
+  --code-size: var(--fs-code);
   --code-lh: 20px;
   --code-pad-y: var(--sp-2);
   --code-pad-x: var(--sp-3);
@@ -294,50 +292,52 @@
 
 /* ── Syntax colours: Lantern-16 without yellow, flame, ember or moss (those mean something) ── */
 
+/* The colours themselves are the --syn-* tokens, shared with the debugger and the manual. */
+
 .code-t-keyword,
 .code-t-atom {
-  color: var(--c-sky);
+  color: var(--syn-keyword);
 }
 
 .code-t-type,
 .code-t-typename {
-  color: var(--c-ice);
+  color: var(--syn-type);
 }
 
 .code-t-number,
 .code-t-char {
-  color: color-mix(in srgb, var(--c-clay), var(--c-paper) 30%);
+  color: var(--syn-number);
 }
 
 .code-t-string {
-  color: color-mix(in srgb, var(--c-teal), var(--c-paper) 55%);
+  color: var(--syn-string);
 }
 
 .code-t-builtin,
 .code-t-def {
-  color: var(--text);
+  color: var(--syn-builtin);
 }
 
 .code-t-call {
-  color: color-mix(in srgb, var(--c-mist), var(--c-paper) 50%);
+  color: var(--syn-call);
 }
 
 .code-t-constant {
-  color: color-mix(in srgb, var(--c-lavender), var(--c-paper) 45%);
+  color: var(--syn-constant);
 }
 
 .code-t-op,
 .code-t-punct {
-  color: var(--text-dim);
+  color: var(--syn-punct);
 }
 
 .code-t-bracket,
 .code-t-ident {
-  color: var(--text-body);
+  color: var(--syn-plain);
 }
 
 .code-t-comment {
-  color: var(--text-dim);
+  color: var(--syn-comment);
   font-style: italic;
 }
 

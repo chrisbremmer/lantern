@@ -18,10 +18,6 @@
 /* ── Toolbar and status ───────────────────────────────────────────────── */
 
 .debug-toolbar {
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: var(--border) solid var(--line);
-  background: var(--bg-bench);
   min-width: 0;
 }
 
@@ -290,9 +286,10 @@
 
 /* ── Source and disassembly ───────────────────────────────────────────── */
 
+/* The same type as the code editor, so a line reads the same in both. */
 .debug-code {
   font-family: var(--font-mono);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-code);
 }
 
 .debug-code .debug-vlist__row {
@@ -396,30 +393,31 @@
   outline-offset: -2px;
 }
 
+/* The same colours as the code editor: the --syn-* tokens. */
+
 .debug-tok--kw {
-  color: var(--c-lavender);
-  font-weight: 600;
+  color: var(--syn-keyword);
 }
 
 .debug-tok--type {
-  color: var(--c-sky);
+  color: var(--syn-type);
 }
 
 .debug-tok--num {
-  color: var(--c-flame);
+  color: var(--syn-number);
 }
 
 .debug-tok--str {
-  color: var(--c-moss);
+  color: var(--syn-string);
 }
 
 .debug-tok--com {
-  color: var(--text-dim);
+  color: var(--syn-comment);
   font-style: italic;
 }
 
 .debug-tok--fn {
-  color: var(--c-ice);
+  color: var(--syn-call);
 }
 
 .debug-dis--fn {
@@ -485,14 +483,7 @@
 }
 
 .debug-tabbox > .lt-tabs {
-  min-height: 34px;
   background: var(--bg-raised);
-}
-
-.debug-tabbox .lt-tab {
-  padding: 0 var(--sp-2);
-  gap: var(--sp-1);
-  font-size: var(--fs-sm);
 }
 
 .debug-tabbox__body {

@@ -140,6 +140,7 @@ export function mount(el, ctx) {
   // ── the bar: areas on the left, transport on the right ──
   const areaTabs = ui.tabs({
     label: 'Sound editor areas',
+    size: 'sm',
     active: area,
     items: [
       { id: 'instruments', label: 'Instruments', icon: 'wave-triangle' },
@@ -174,7 +175,7 @@ export function mount(el, ctx) {
   const where = h('span.sound-where.lt-mono', { 'aria-live': 'off' })
 
   const bar = ui.toolbar(
-    { label: 'Sound', class: 'sound-bar', wrap: true },
+    { label: 'Sound', class: 'sound-bar', wrap: true, strip: true },
     areaTabs.el,
     ui.spacer(),
     where,

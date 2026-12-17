@@ -156,7 +156,7 @@ export function mount(el, ctx) {
   })
   ui.tooltip(keySelect.el, 'The colour a game draws as see-through (KEY register; 0 unless the game calls key()). The eraser paints it.')
   const bar = ui.toolbar(
-    { label: 'Sprite editing', wrap: true, class: 'sprites-bar' },
+    { label: 'Sprite editing', wrap: true, strip: true, class: 'sprites-bar' },
     sizeSeg.el,
     ui.separator(),
     ...transformButtons,

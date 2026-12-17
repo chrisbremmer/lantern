@@ -5,11 +5,6 @@
   --manual-side: 232px;
   --manual-outline: 208px;
   --manual-wide: 800px; /* code and tables may be wider than a paragraph */
-  --tok-keyword: color-mix(in srgb, var(--c-flame) 62%, var(--c-paper));
-  --tok-type: color-mix(in srgb, var(--c-sky) 62%, var(--c-paper));
-  --tok-number: color-mix(in srgb, var(--c-clay) 45%, var(--c-paper));
-  --tok-string: color-mix(in srgb, var(--c-moss) 55%, var(--c-paper));
-  --tok-builtin: var(--c-ice);
 
   position: absolute;
   inset: 0;
@@ -440,8 +435,8 @@
   min-width: 0;
   padding: var(--sp-3) 0;
   overflow-x: auto;
-  color: var(--text-body);
-  font-size: 13px;
+  color: var(--syn-plain);
+  font-size: var(--fs-code);
   line-height: 1.55;
   tab-size: 2;
 }
@@ -468,38 +463,47 @@
 }
 
 .manual-tok--comment {
-  color: var(--text-dim);
+  color: var(--syn-comment);
   font-style: italic;
 }
 
+/* The same colours as the code editor (the --syn-* tokens), so an example reads the
+   same here as it will after Try it. */
 .manual-tok--keyword {
-  color: var(--tok-keyword);
+  color: var(--syn-keyword);
 }
 
 .manual-tok--type,
 .manual-tok--key {
-  color: var(--tok-type);
+  color: var(--syn-type);
 }
 
-.manual-tok--number,
+.manual-tok--number {
+  color: var(--syn-number);
+}
+
 .manual-tok--const {
-  color: var(--tok-number);
+  color: var(--syn-constant);
 }
 
 .manual-tok--string {
-  color: var(--tok-string);
+  color: var(--syn-string);
 }
 
 .manual-tok--builtin {
-  color: var(--tok-builtin);
+  color: var(--syn-builtin);
 }
 
-.manual-tok--call,
+.manual-tok--call {
+  color: var(--syn-call);
+}
+
+.manual-tok--op {
+  color: var(--syn-punct);
+}
+
 .manual-tok--section {
   color: var(--text);
-}
-
-.manual-tok--section {
   font-weight: 600;
 }
 
@@ -579,7 +583,7 @@
   padding: var(--sp-1) var(--sp-4) var(--sp-3);
   overflow-x: auto;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-code);
   line-height: 1.55;
 }
 
@@ -1064,7 +1068,7 @@
   }
 
   .manual-code__pre {
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
 
   .manual-code__line {

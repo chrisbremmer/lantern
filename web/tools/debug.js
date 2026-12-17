@@ -321,7 +321,7 @@ export function mount(el, ctx) {
   const lamp = h('span.debug-lamp', { 'aria-hidden': 'true' })
   const statusText = h('span.debug-status__text')
   const status = h('div.debug-status', { role: 'status', 'aria-live': 'polite' }, lamp, statusText)
-  const toolbar = ui.toolbar({ label: 'Debugger', class: 'debug-toolbar' }, runBtn, ui.separator(), pauseBtn, continueBtn, ui.separator(), lineBtn, overBtn, intoBtn, outBtn, frameBtn, ui.separator(), status)
+  const toolbar = ui.toolbar({ label: 'Debugger', strip: true, class: 'debug-toolbar' }, runBtn, ui.separator(), pauseBtn, continueBtn, ui.separator(), lineBtn, overBtn, intoBtn, outBtn, frameBtn, ui.separator(), status)
 
   const strip = cpuStrip(session)
   const banners = h('div.debug-banners')
@@ -346,6 +346,7 @@ export function mount(el, ctx) {
   const lowerBody = h('div.debug-tabbox__body', null, watch.el, memory.el, video.el, sound.el, trace.el)
   const upperTabs = ui.tabs({
     label: 'Where the program is',
+    size: 'sm',
     active: upperTab,
     items: [{ id: 'stack', label: 'Stack' }, { id: 'calls', label: 'Calls' }, { id: 'breakpoints', label: 'Breakpoints' }],
     onChange: (id) => {
@@ -358,6 +359,7 @@ export function mount(el, ctx) {
   })
   const lowerTabs = ui.tabs({
     label: 'Machine',
+    size: 'sm',
     active: lowerTab,
     items: [{ id: 'watch', label: 'Watch' }, { id: 'memory', label: 'Memory' }, { id: 'video', label: 'Video' }, { id: 'sound', label: 'Sound' }, { id: 'trace', label: 'Trace' }],
     onChange: (id) => {

@@ -63,7 +63,7 @@
   /* ── Text: paper and mist ────────────────────────────────────────────── */
   --text: var(--c-paper); /* headings, values, anything important */
   --text-body: var(--c-mist); /* running text and labels */
-  --text-dim: #9e92ba; /* secondary text: between lavender and mist, readable on every surface */
+  --text-dim: #a69cc2; /* secondary text: between lavender and mist, 4.5:1 or better on every surface, the selected row included */
   --text-faint: var(--c-lavender); /* disabled and decorative only */
   --text-on-accent: var(--c-night);
 
@@ -76,6 +76,20 @@
   --ok: var(--c-moss);
   --focus: var(--c-lantern);
 
+  /* ── Wick syntax: one set of colours for the code editor, the debugger's source
+     view and the manual, so a line looks the same wherever it is read. Lantern-16
+     without yellow, flame, ember or moss: those already mean something. ── */
+  --syn-keyword: var(--c-sky);
+  --syn-type: var(--c-ice);
+  --syn-number: color-mix(in srgb, var(--c-clay), var(--c-paper) 30%);
+  --syn-string: color-mix(in srgb, var(--c-teal), var(--c-paper) 55%);
+  --syn-builtin: var(--text); /* built-in functions and names being declared */
+  --syn-call: color-mix(in srgb, var(--c-mist), var(--c-paper) 50%);
+  --syn-constant: color-mix(in srgb, var(--c-lavender), var(--c-paper) 45%);
+  --syn-punct: var(--text-dim);
+  --syn-plain: var(--text-body);
+  --syn-comment: var(--text-dim);
+
   /* The glow: "r g b" so it can be used with any alpha: rgb(var(--glow) / 0.4). */
   --glow: 255 216 102;
   --night-rgb: 13 11 26;
@@ -85,6 +99,7 @@
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --fs-xs: 11px;
   --fs-sm: 12px;
+  --fs-code: 13px; /* monospace runs a size larger than it looks: 13 sits with 14 px UI text */
   --fs-md: 14px; /* the UI */
   --fs-lg: 16px; /* reading text: the manual, descriptions */
   --fs-xl: 20px;
@@ -108,6 +123,7 @@
   --ctl: 32px; /* the default control height */
   --ctl-lg: 44px; /* calls to action and anything touched with a finger */
   --bar-h: 48px; /* the top bar */
+  --strip-h: 42px; /* the bar along the top of a tool or the preview: a 32 px control and its edge */
   --border: 2px; /* borders of panels and controls */
   --hair: 1px; /* dividers */
   --radius: 0px; /* corners are square */

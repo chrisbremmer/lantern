@@ -10,11 +10,6 @@
   background: var(--bg);
 }
 
-.sprites-bar {
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: var(--border) solid var(--line);
-  background: var(--bg-bench);
-}
 
 .sprites-float {
   display: inline-flex;

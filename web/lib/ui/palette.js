@@ -28,7 +28,7 @@ export const PALETTE_HEX = Object.freeze(DEFAULT_PALETTE.map(rgbToHex))
 const ROLES = Object.freeze({
   text: 'paper',
   body: 'mist',
-  dim: '#9e92ba',
+  dim: '#a69cc2', // --text-dim in tokens.css
   faint: 'lavender',
   accent: 'lantern',
   warn: 'flame',

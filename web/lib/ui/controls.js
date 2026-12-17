@@ -142,12 +142,14 @@ export function field({ label, control, id, hideLabel = false, inline = false, h
  * @param {string} [o.label]     accessible name of the tab list
  * @param {boolean} [o.vertical] stack the tabs
  * @param {boolean} [o.compact]  icons only (labels become tooltips)
+ * @param {'md' | 'sm'} [o.size] 'sm' for tabs inside a tool or a panel: smaller type and
+ *   one-pixel icons, so they read as a level below the studio's own tabs
  * @param {string} [o.class]
  * @returns {{ el: HTMLElement, active: string, setActive(id: string): void, setBadge(id: string, text: string | number | null, kind?: string): void, tab(id: string): HTMLElement | null }}
  */
-export function tabs({ items, active, onChange, label, vertical = false, compact = false, class: className }) {
+export function tabs({ items, active, onChange, label, vertical = false, compact = false, size = 'md', class: className }) {
   const el = h('div', {
-    class: ['lt-tabs', vertical && 'lt-tabs--vertical', compact && 'lt-tabs--compact', className],
+    class: ['lt-tabs', vertical && 'lt-tabs--vertical', compact && 'lt-tabs--compact', size === 'sm' && 'lt-tabs--sm', className],
     role: 'tablist',
     'aria-label': label,
     'aria-orientation': vertical ? 'vertical' : 'horizontal',
@@ -181,7 +183,7 @@ export function tabs({ items, active, onChange, label, vertical = false, compact
         'aria-label': compact ? item.label : undefined,
         onClick: () => choose(item.id, true),
       },
-      item.icon && makeIcon(item.icon),
+      item.icon && makeIcon(item.icon, { scale: size === 'sm' ? 1 : 2 }),
       !compact && h('span.lt-tab__label', null, item.label),
       h('span.lt-tab__badge', { hidden: true })
     )
