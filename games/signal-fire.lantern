@@ -1697,12 +1697,12 @@ fn draw_over() {
   fill(24, 26, 144, 76, 13)
   rect(24, 26, 144, 76, 8)
   center("THE VILLAGE WENT DARK", 32, 8)
-  let x = print("Lasted", 46, 48, 4)
+  let x = print("Lasted", 40, 48, 4)
   x = print(wave - 1, x + 6, 48, 6)
   print("of 20 waves", x + 6, 48, 4)
-  x = print("SCORE", 46, 60, 3)
+  x = print("SCORE", 40, 60, 3)
   print(score, x + 12, 60, 5)
-  x = print("BEST", 46, 70, 3)
+  x = print("BEST", 40, 70, 3)
   print(best, x + 18, 70, 6)
   if new_best && (state_t >> 3) & 1 == 0 { center("NEW BEST!", 82, 7) }
   if state_t > 40 && (state_t >> 4) & 1 == 0 { center("PRESS A", 92, 5) }
