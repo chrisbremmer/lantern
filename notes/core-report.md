@@ -7,8 +7,8 @@ detail is in `notes/issues/<area>-reconcile.md`.
 
 ## 1. Where things stand
 
-- `npm test`: **3,797 tests, 3,797 pass, 0 fail** (last run of the integration pass).
-  3,626 of them are the core's; the other 171 are `tests/unit/web/`, which the web
+- `npm test`: **3,952 tests, 3,952 pass, 0 fail** (last run of the integration pass).
+  3,626 of them are the core's; the other 326 are `tests/unit/web/`, which the web
   agents were adding while this was written, so that part of the total keeps moving.
 - One test failed when integration started. It was a timing test that measured the
   wall clock on a computer that was busy (section 3). No golden test in
@@ -45,7 +45,7 @@ last change of this pass:
 `npm run test:integration`.
 
 Full-suite runs during this pass: 3,552 tests with 1 failure at the start; 3,622 of
-3,622 after the fixes; 3,797 of 3,797 at the end (with the web tests that had arrived).
+3,622 after the fixes; then 3,797 of 3,797 and 3,952 of 3,952 as web tests arrived.
 
 ## 3. What integration changed
 
@@ -244,7 +244,7 @@ section for what happens when a program does only that.
    possible.
 5. **Timing-sensitive tests on a busy computer.** The browser-harness tests
    (`tests/unit/browser/`, which start real Chrome) failed five tests in one of the
-   host area's full runs under load. They passed in all three of my full runs under
+   host area's full runs under load. They passed in all four of my full runs under
    the same load. The graphics speed guards are single measurements with loose limits
    (2,500 ms and 500 ms) and did not fail.
 6. **Nobody has listened to the sound.** All audio evidence is numeric: registers,
