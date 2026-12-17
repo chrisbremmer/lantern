@@ -174,8 +174,9 @@ test('patterns: malformed rows', () => {
   // all three parts wrong: three errors on the one line
   assert.deepEqual(errorsOf(cartText('== patterns ==', '# 0', 'X-4 zz 99')).map((e) => e.line), [4, 4, 4])
   // a broken row still counts as a row, so later rows are not shifted
-  const r = parseCart(cartText('== patterns ==', '# 0', 'nonsense here now', 'C-4 0 f'))
-  assert.equal(r.errors.length, 1)
+  const r = parseCart(cartText('== patterns ==', '# 0', 'nonsense', 'C-4 0 f', '# 1', ...Array(31).fill('...'), 'oops', '...'))
+  assert.deepEqual(r.errors.map((e) => e.line), [4, 38, 39])
+  assert.match(r.errors[2].message, /already has 32 rows/)
 })
 
 test('patterns: defining a pattern twice replaces all of it, with a warning', () => {
