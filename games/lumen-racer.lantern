@@ -3,8 +3,8 @@ title: Lumen Racer
 author: Lantern Launch Team
 desc: A night drive through lantern country: beat the clock to every checkpoint.
 genre: Racing
-poster: 600
-demo: 0:- 40:A 42:- 60:A
+poster: 2300
+demo: 0:- 61:A 222:- 224:LEFT+A 264:A 408:LEFT+A 412:A 444:RIGHT+A 448:A 460:RIGHT+B 464:RIGHT+A 468:A 472:LEFT+A 476:RIGHT+A 484:A 496:RIGHT+B 500:A 508:RIGHT+A 512:A 524:RIGHT+A 528:RIGHT+B 532:A 536:LEFT+A 540:RIGHT+A 548:A 560:RIGHT+A 568:A 576:RIGHT+A 580:A 584:LEFT+A 588:A 592:RIGHT+A 596:A 600:LEFT+A 604:A 608:RIGHT+A 612:A 616:LEFT+A 620:A 624:RIGHT+A 628:A 632:LEFT+A 636:A 640:RIGHT+A 644:A 648:LEFT+B 652:A 656:RIGHT+A 660:A 664:LEFT+B 668:A 672:RIGHT+A 676:B 680:A 696:RIGHT+A 700:A 708:RIGHT+B 712:A 716:LEFT+A 720:A 732:LEFT+A 736:A 740:B 744:LEFT+A 748:A 752:LEFT+A 756:A 764:LEFT+A 772:B 776:A 780:LEFT+A 784:A 792:LEFT+A 800:A 808:LEFT+B 812:A 816:LEFT+A 820:A 828:LEFT+A 836:A 840:B 844:LEFT+A 848:A 856:LEFT+A 864:A 872:LEFT+A 876:RIGHT+A 888:A 892:LEFT+A 900:A 904:RIGHT+A 908:A 916:LEFT+A 920:A 924:RIGHT+A 928:A 936:LEFT+A 940:A 944:RIGHT+A 948:A 956:LEFT+A 960:A 964:RIGHT+A 968:A 976:LEFT+A 980:A 984:RIGHT+A 988:A 992:B 996:LEFT+A 1000:A 1004:RIGHT+B 1008:A 1016:LEFT+B 1020:A 1024:RIGHT+A 1028:A 1032:LEFT+A 1040:A 1048:B 1052:A 1072:RIGHT+A 1076:A 1080:B 1084:RIGHT+A 1092:A 1104:RIGHT+A 1112:B 1116:RIGHT+A 1120:A 1128:RIGHT+A 1136:A 1144:RIGHT+B 1148:RIGHT+A 1152:A 1160:RIGHT+A 1164:A 1168:RIGHT+A 1172:A 1176:RIGHT+B 1180:A 1188:RIGHT+A 1196:A 1204:RIGHT+A 1208:RIGHT+B 1212:A 1220:RIGHT+A 1224:A 1228:RIGHT+A 1232:A 1240:RIGHT+A 1244:LEFT+A 1256:RIGHT+A 1260:RIGHT+B 1264:RIGHT+A 1272:LEFT+A 1280:A 1296:LEFT+B 1300:A 1308:LEFT+A 1312:A 1320:LEFT+A 1324:RIGHT+A 1328:RIGHT+B 1332:RIGHT+A 1352:A 1356:LEFT+A 1368:A 1376:LEFT+A 1380:A 1384:RIGHT+A 1388:A 1392:LEFT+A 1396:A 1400:RIGHT+A 1404:LEFT+A 1432:A 1436:RIGHT+A 1440:A 1568:B 1572:A 1584:RIGHT+A 1588:A 1592:B 1596:RIGHT+A 1600:A 1604:LEFT+A 1608:A 1624:B 1628:LEFT+A 1632:RIGHT+A 1648:LEFT+A 1656:LEFT+B 1660:LEFT+A 1664:A 1672:LEFT+A 1680:A 1684:LEFT+A 1688:B 1692:LEFT+A 1696:A 1700:LEFT+A 1704:A 1708:LEFT+A 1720:LEFT+B 1724:LEFT+A 1752:LEFT+B 1756:LEFT+A 1788:A 1792:RIGHT+A 1796:A 1800:LEFT+A 1804:A 1808:RIGHT+A 1812:A 1816:LEFT+A 1820:A 1824:RIGHT+A 1828:B 1832:LEFT+A 1836:A 1840:RIGHT+B 1844:A 1848:LEFT+A 1852:A 1868:LEFT+B 1872:A 1884:RIGHT+A 1888:A 1892:LEFT+A 1896:A 1900:RIGHT+B 1904:RIGHT+A 1908:A 1916:RIGHT+A 1920:A 1928:RIGHT+A 1932:RIGHT+B 1936:A 1948:RIGHT+A 1956:A 1964:RIGHT+B 1968:A 1972:RIGHT+A 2000:RIGHT+B 2004:A 2012:RIGHT+A 2024:A 2028:RIGHT+B 2032:A 2040:RIGHT+A 2044:A 2060:B 2064:A 2068:LEFT+A 2072:A 2084:LEFT+A 2092:B 2096:A 2100:LEFT+A 2104:A 2112:LEFT+A 2120:A 2128:LEFT+B 2132:LEFT+A 2136:A 2148:LEFT+A 2156:A 2160:B 2164:LEFT+A 2168:A 2176:LEFT+A 2184:A 2188:B 2192:LEFT+A 2204:A 2208:B 2212:LEFT+A 2220:A 2224:RIGHT+A 2228:A 2240:B 2244:A 2252:RIGHT+A 2260:A 2268:RIGHT+A 2272:RIGHT+B 2276:A 2284:RIGHT+A 2288:A 2292:RIGHT+A 2300:A 2304:B 2308:RIGHT+A 2316:A 2324:RIGHT+A 2332:A 2336:B 2340:RIGHT+A 2348:A 2356:RIGHT+A 2364:A 2368:B 2372:RIGHT+A 2380:A 2392:RIGHT+A 2404:LEFT+A 2424:A 2428:RIGHT+A 2432:A 2440:LEFT+A 2444:A 2448:RIGHT+A 2452:A 2460:LEFT+A 2464:A 2468:RIGHT+A 2472:A 2476:B 2480:A 2484:LEFT+A 2488:A 2492:RIGHT+B 2496:A 2504:B 2508:A 2520:RIGHT+A 2524:A 2528:B 2532:RIGHT+A 2536:A 2540:LEFT+A 2544:A 2560:B 2564:LEFT+A 2568:A 2572:LEFT+A 2576:A 2584:LEFT+A 2592:RIGHT+B 2596:RIGHT+A 2608:LEFT+A 2620:A 2624:B 2628:LEFT+A 2632:A 2636:LEFT+A 2640:A 2644:LEFT+A 2648:A 2652:LEFT+A 2656:B 2660:LEFT+A 2664:A 2672:LEFT+A 2680:A 2688:LEFT+B 2692:LEFT+A 2696:A 2704:RIGHT+A 2716:A 2720:LEFT+B 2724:LEFT+A 2732:A 2740:LEFT+A 2748:A 2756:LEFT+A 2764:A 2804:RIGHT+A 2808:A 2812:LEFT+A 2816:A 2832:RIGHT+A 2836:A 2840:LEFT+A 2844:A 2848:B 2852:A 2856:RIGHT+A 2860:B 2864:LEFT+A 2868:B 2872:A 2888:B 2892:A 2896:LEFT+A 2904:A 2908:RIGHT+A 2912:A 2916:LEFT+B 2920:A 2924:RIGHT+A 2932:LEFT+A 2936:A 2940:RIGHT+A 2948:B 2952:RIGHT+A 2956:A 2960:LEFT+A 2980:LEFT+B 2984:RIGHT+A 2996:A 3004:RIGHT+A 3008:RIGHT+B 3012:A 3020:RIGHT+A 3028:A 3032:RIGHT+A 3036:A 3040:RIGHT+B 3044:RIGHT+A 3048:A 3056:RIGHT+A 3064:A 3072:RIGHT+B 3076:RIGHT+A 3080:A 3084:RIGHT+A 3088:A 3096:RIGHT+A 3104:A 3108:RIGHT+A 3116:LEFT+A 3120:A 3200:RIGHT+A 3244:LEFT+A 3252:RIGHT+A 3256:A 3308:LEFT+A 3324:A 3641:LEFT+A 3644:RIGHT+A 3684:A
 
 == code ==
 // LUMEN RACER: a night drive through lantern country.
@@ -651,13 +651,32 @@ fn draw_obj(o: int, side: int, k: int, i: int) {
   if o == OB_CHEV { flip = side > 0 }
   else if o == OB_LANTERN { flip = side < 0 }
   else if o == OB_PINE || o == OB_COTTAGE { flip = hash(i) & 2 == 0 }
-  if o == OB_CHEV && k > 26 {
-    if k > 52 { remap(6, 2) } else { remap(6, 11) }
-    bb_draw(BB_CHEV, cx, ey[k], s, flip)
-    remap(6, 6)
+  if o == OB_CHEV && s < 0.7 {
+    small_sign(cx, ey[k], s, flip, k)
     return
   }
   bb_draw(obj_bb(o), cx, ey[k], s, flip)
+}
+
+// A curve sign too small for its sprite: a board, a post and one arrow.
+fn small_sign(cx: fix, by: fix, s: fix, flip: bool, k: int) {
+  let bw = max(2, int(16.0 * s))
+  let bh = max(1, int(11.0 * s))
+  let top = int(by - 16.0 * s)
+  let left = int(cx) - bw / 2
+  let c = 6
+  if k > 52 { c = 2 } else if k > 26 { c = 11 }
+  fill(int(cx), top + bh, max(1, int(s * 2.0)), int(by) - top - bh, 1)
+  fill(left, top, bw, bh, c)
+  if bw >= 5 && bh >= 3 {
+    let ax = left + bw / 2
+    let d = bw / 5
+    let my = top + bh / 2
+    let h2 = bh / 2 - 1
+    if flip { d = -d }
+    line(ax - d, my - h2, ax + d, my, 1)
+    line(ax + d, my, ax - d, my + h2, 1)
+  }
 }
 
 fn draw_arch(k: int, finish: bool) {
@@ -859,7 +878,7 @@ fn bump_car(c: ref Car) {
   shake = 10
   flash = 3
   flash_c = 8
-  sparks(96, 112, 10, 7)
+  if px < c.x { sparks(110, CAR_Y + 6, 10, 6) } else { sparks(82, CAR_Y + 6, 10, 6) }
   sfx(SFX_BUMP)
 }
 
@@ -868,15 +887,15 @@ fn sparks(x: int, y: int, n: int, c: int) {
   for q in 0..n {
     let p = &parts[part_i]
     part_i = (part_i + 1) % MAX_PARTS
-    let a = 0.5 + rndf() * 0.5
-    let v = 0.8 + rndf() * 1.8
-    p.x = fix(x)
-    p.y = fix(y)
+    let a = 0.55 + rndf() * 0.4
+    let v = 1.0 + rndf() * 2.0
+    p.x = fix(x + rnd(7) - 3)
+    p.y = fix(y + rnd(5) - 2)
     p.vx = cos(a) * v
     p.vy = sin(a) * v - 0.8
     p.life = 14 + rnd(12)
     p.c = c
-    if rnd(3) == 0 { p.c = 6 }
+    if rnd(3) == 0 { p.c = 5 }
   }
 }
 
@@ -1053,7 +1072,7 @@ fn crash(side: int) {
   shake = 18
   flash = 4
   flash_c = 7
-  sparks(96 + side * 20, 108, 16, 7)
+  sparks(96 + side * 22, CAR_Y + 4, 18, 6)
   sfx(SFX_CRASH)
 }
 
@@ -1124,11 +1143,11 @@ fn update() {
   if flash > 0 { flash -= 1 }
   if state == PLAY && pressed(BTN_START) { paused = !paused }
   if paused { return }
+  update_parts()                 // sparks keep flying through a freeze frame
   if freeze > 0 {
     freeze -= 1
     return
   }
-  update_parts()
   for q in 0..MAX_POPS { if pops[q].t > 0 { pops[q].t -= 1; pops[q].y -= 1 } }
   if banner_t > 0 { banner_t -= 1 }
 
