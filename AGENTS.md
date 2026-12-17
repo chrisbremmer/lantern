@@ -37,7 +37,13 @@ first, then the documents for your area, then `docs/spec/07-interfaces.md`.
 
    Never run `git add -A`, `git commit -a`, `git stash`, `git reset`, `git checkout`
    of other paths, or anything that touches files you do not own. Never push.
-8. **Originality.** Lantern and every game on it are original. Do not copy the name,
+8. **Leave nothing running.** Every process you start must end before you finish: test
+   runners, servers, browsers, benchmarks. Give anything that can loop forever (a
+   mutant, a fuzz case, a cart under test) a hard time limit that kills it *and its
+   children*; run mutation checks with `node --test --test-isolation=none` in one
+   process with a kill timer. Before your final answer, check with `ps` that nothing
+   of yours is left. Orphaned test processes slowed this machine to a crawl once.
+9. **Originality.** Lantern and every game on it are original. Do not copy the name,
    API, art, music, levels or look of any existing console or game. Genre conventions
    are fine; recreations are not.
 
@@ -52,7 +58,7 @@ first, then the documents for your area, then `docs/spec/07-interfaces.md`.
 
 ```bash
 npm test                               # everything
-node --test tests/conformance/         # the golden tests
-node --test tests/unit/<module>/       # one module
+node --test "tests/conformance/*.test.js"         # the golden tests
+node --test "tests/unit/<module>/*.test.js"       # one module
 node src/cli/lantern.js run <cart> --ticks 120 --shot 60 --out /tmp/shots
 ```

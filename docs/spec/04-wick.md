@@ -51,7 +51,7 @@ fn draw() {
 - Comments: `// to end of line` and `/* block */` (block comments do not nest).
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive.
 - Keywords (reserved everywhere): `const var struct fn let if else while loop for in
-  step break continue return true false int fix bool byte str ref`.
+  step break continue return true false nil int fix bool byte str ref`.
 - Integer literals: decimal `123`, hex `0xFF`, binary `0b1010`. Underscores are allowed
   between digits (`1_000`). Values up to `0xFFFFFFFF` are accepted and wrap to a signed
   32-bit value; larger is an `E_CONST` error.
@@ -99,13 +99,26 @@ and the last statement before a `}` needs none either.
   assigned, passed or returned as a whole; use `ref`.
 - A struct may contain arrays and other structs, but not itself (directly or
   indirectly).
-- A `str` or `ref` whose value is 0 is "null". The string syscalls treat a null `str`
-  as the empty string. Reading or writing through a null `ref` is not checked.
+- A `str` or `ref` whose value is 0 is "null", written **`nil`**. `nil` is a keyword
+  and a constant expression. It has no type of its own: it may appear only where a
+  `str` or `ref S` is expected — as the value of an assignment, initialiser, argument
+  or `return`, and as one side of `==` / `!=` whose other side is a `str` or `ref`.
+  Anywhere else (`let x = nil`, `nil == nil`, `nil + 1`) it is `E_TYPE`. The string
+  syscalls treat a null `str` as the empty string. Reading or writing through a null
+  `ref` is not checked.
 
 ## 3. Declarations
 
-A program is a sequence of top-level declarations. Functions may be used before they
-are declared; constants, structs and globals must be declared before use.
+A program is a sequence of top-level declarations. Order matters only at top level:
+
+- **Inside function bodies and function signatures** every top-level declaration of
+  the program is visible, wherever it is in the file: functions, constants, globals
+  and structs may be used before they are declared.
+- **At top level** — constant expressions (the values of `const` and `var`, array
+  sizes) and the types of globals and struct fields — a constant or struct must be
+  declared earlier in the file (`E_UNDEFINED` otherwise). The one exception is
+  `ref S`, which may name any struct of the program, so that structs can refer to
+  each other.
 
 ```
 const NAME = constexpr              // type inferred: int, fix or bool
@@ -320,7 +333,7 @@ add         = mul { ( "+" | "-" ) mul }
 mul         = unary { ( "*" | "/" | "%" ) unary }
 unary       = ( "-" | "!" | "~" | "&" ) unary | postfix
 postfix     = primary { "[" expr "]" | "." IDENT }
-primary     = INT | FIX | CHAR | STRING | "true" | "false"
+primary     = INT | FIX | CHAR | STRING | "true" | "false" | "nil"
             | IDENT [ "(" [ expr { "," expr } ] ")" ]
             | ( "int" | "fix" ) "(" expr ")"
             | "(" expr ")"

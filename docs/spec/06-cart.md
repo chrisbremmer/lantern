@@ -47,8 +47,8 @@ off
 
 ### Structure
 
-- Line 1 must be exactly `lantern cart v1`. Lines end in `\n` (a `\r` before it is
-  ignored).
+- Line 1 must be exactly `lantern cart v1`. Lines end in `\n` (any `\r` characters
+  directly before it are ignored).
 - **Header**: `key: value` lines up to the first section line. `title`, `author` and
   `desc` are the standard keys; other keys are kept as extra metadata. Blank lines are
   ignored. Values are trimmed.
@@ -182,7 +182,7 @@ All integers little-endian.
 | 6      | 2    | `init` entry                                       |
 | 8      | 2    | `update` entry                                     |
 | 10     | 2    | `draw` entry                                       |
-| 12     | 4    | CRC-32 (IEEE, as in zip/PNG) of every byte after this field |
+| 12     | 4    | CRC-32 (IEEE, as in zip/PNG) of bytes 4–11 followed by every byte after this field |
 | 16     | 9·n  | section table: `id` u8, `offset` u32 (from file start), `length` u32 |
 | …      |      | section bodies                                     |
 

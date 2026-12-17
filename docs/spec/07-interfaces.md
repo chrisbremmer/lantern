@@ -42,6 +42,7 @@ export class Machine {
   onTrace                     // optional (text) => void, called for each trace
   cpu                         // { pc, sp, fp, cycles, stack: Int32Array(4096), callDepth } — live view
   apu                         // the Apu instance
+  gpu                         // the Gpu instance
   rom                         // the installed ROM object
   step()                      // execute exactly one instruction (debugger); returns false if not running
   breakpoints                 // Set<number> of code addresses; tick() stops before executing one
@@ -55,8 +56,24 @@ export class Machine {
 - `load` throws a plain `Error` only for a malformed ROM object (for example code
   longer than 65,536 bytes).
 - The machine persists nothing itself: the host reads `ram` `0x7190–0x71CF` to save.
-- Performance matters: `tick` must comfortably run 500,000 instructions in well under
-  16 ms (aim for < 5 ms). Use typed arrays and a single `switch` loop; no allocation
+- `front` and `frontPalette` are **new arrays at every present** (and on load/reset), so
+  a frame a host keeps is a stable snapshot. Read `machine.front` again after each tick
+  that reports `presented`; do not cache it.
+- `onTrace` is still called after `traceLog` has reached its 10,000-entry limit. An
+  exception it throws is ignored. It must not call `load`, `reset`, `tick` or `step`.
+- Debugging: a tick that reaches a breakpoint sets `paused` and returns
+  `{ presented: false }`; while `paused`, `tick` does nothing (no sound step either).
+  `resume()` does not stop again on the instruction it continues from. `step()` ignores
+  breakpoints and `paused`, does the firmware work around the instruction (latch,
+  present) and never steps the sound chip.
+- If the implementation itself throws, `tick` still does not: the machine stops with
+  `fault = { code: 0, name: 'INTERNAL', … }`.
+- Performance matters: `tick` must comfortably run a full budget in well under
+  16 ms (aim for < 5 ms), **whatever the program does**. The extra cycles of
+  01-machine.md §2 exist for this: every syscall must do host work in proportion to
+  the cycles it is charged, plus a small constant. A call that draws nothing (a huge
+  shape wholly outside the clip rectangle, a `sprite` or `tiles` request with enormous
+  sizes) must return at once. Use typed arrays and a single `switch` loop; no allocation
   per instruction.
 
 ## 2. `src/machine/gpu.js`
@@ -72,6 +89,8 @@ export class Gpu {
   tile(mx, my)  tileSet(mx, my, t)  flag(n)  flagSet(n, v)
   print(text, x, y, c)        // text is a JS string; returns pen x
   camera(x, y)  clip(x, y, w, h)  remap(from, to)  key(c)  palette(i, r, g, b)
+  cost                        // extra cycles of the most recent clear / line / rect / fill /
+                              // ring / disc / sprite / tiles / print call (01-machine.md §2)
 }
 ```
 
@@ -108,14 +127,15 @@ export function compile(source, opts = {})   // opts.boundsChecks = true
 //     debug, warnings: Diagnostic[] }
 // failure:
 //   { ok: false, errors: Diagnostic[] }
-// Diagnostic = { code: 'E_…', message, line, col }
+// Diagnostic = { code: 'E_…', message, line, col }   (warnings use codes starting 'W_')
 ```
 
 `debug`:
 
 ```js
 {
-  lines:     [[pc, line, col], …],          // one per statement start, ascending pc
+  lines:     [[pc, line, col], …],          // statement starts, ascending pc; a pc may repeat.
+                                            // To find the line of a pc take the LAST entry at or before it.
   functions: [{ name, addr, end, line,       // code range [addr, end)
                 params: n,
                 locals: [{ name, slot, type, line }] }],

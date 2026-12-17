@@ -73,7 +73,27 @@ A stack machine with 32-bit signed cells.
 - **Registers**: `PC` (index into code), `SP`, `FP` (index of the current function's
   first local in the data stack), `cycles` (instructions executed since boot).
 
-Every instruction costs exactly **1 cycle**, syscalls included.
+Every instruction costs **1 cycle**. A syscall whose work depends on its arguments
+costs **extra cycles** in proportion to that work, so that the cycle budget also bounds
+how long a tick can take on the host:
+
+| Syscall                          | Extra cycles                                                        |
+|----------------------------------|---------------------------------------------------------------------|
+| `clear`                          | 768                                                                 |
+| `fill`, `disc`                   | ⌊p / 32⌋, `p` = pixels of the shape inside the clip rectangle       |
+| `line`, `rect`, `ring`           | `p`, the pixels of the shape inside the clip rectangle              |
+| `sprite`                         | 32 for each sprite cell of the block that is on the sheet and at least partly inside the clip rectangle |
+| `tiles`                          | 32 for each map cell of the request that is on the map and at least partly inside the clip rectangle, whether or not it is drawn |
+| `print_str`, `print_int`, `print_fix` | 16 for each character of the text (spaces and newlines included) |
+| `memcpy`, `memset`               | ⌊n / 32⌋, `n` = bytes copied or filled (0 … 65,536)                 |
+| `len`, `trace_str`               | ⌊length of the string / 32⌋                                         |
+| every other syscall              | 0                                                                   |
+
+"Pixels of the shape" are the distinct pixels the shape consists of after the camera
+offset, counted whether or not they change (a `rect` corner counts once). "Inside the
+clip rectangle" uses the `CLIP` registers at the time of the call. The extra cycles are
+added to `cycles` when the `SYS` instruction completes. A syscall that faults costs
+nothing.
 
 ### Instruction encoding
 
@@ -182,7 +202,9 @@ A ROM names up to three *entries* — code addresses for `init`, `update` and `d
 **tick(buttons0, buttons1)** — called by the host 60 times per second:
 
 1. If the state is `halted` or `fault`: skip to step 4.
-2. Grant a budget of **500,000 cycles**.
+2. Grant a budget of **500,000 cycles**. An instruction starts only while fewer than
+   500,000 cycles have been used this tick, so a costly syscall can overrun the budget
+   by its extra cycles; the overrun is not carried into the next tick.
 3. Run until the budget is used up or a frame is presented:
    - If no entry is in progress, start the next one in the sequence
      `init` (once, at boot) → [ *latch input* → `update` → `draw` → *present* ] → repeat.

@@ -111,6 +111,17 @@ stops. After the duration: if the current row is the song's `end`, go to `loop` 
 stop if `loop` is `0xFF`); otherwise go to the next row. Stopping a song empties all
 music slots and sends a note-off to every voice not overridden by sfx.
 
+**Cut patterns.** Whenever a music slot that still holds a pattern is loaded with
+another pattern or emptied — on entering an order row, or when `music(n)` starts a song
+while one is playing — its voice first gets a note-off (unless the sfx slot of that
+channel is busy). A slot whose pattern has already played all its rows is empty and
+gets nothing more. So a note never rings on across a song change or past the end of an
+order row.
+
+**Worth knowing.** The note-off at the end of a pattern arrives on the pattern's last
+tick, so with `release = 0` the last row loses its final tick; sound effects want
+`release ≥ 1`. A frequency above 65,535 Hz is mirrored as 65,535.
+
 ### Status mirror (`0x7160 + 8 × channel`)
 
 | Byte | Meaning                                                              |
@@ -133,7 +144,8 @@ current order row.
   one automatically: the first of channels 3, 2, 1, 0 whose sfx slot is empty, or 3 if
   all are busy. Other channels outside 0–3 do nothing.
 - **`music(song = -1)`**: `song` outside 0–7 stops the music; otherwise the song starts
-  at its `start` row (its first events are applied on the next APU tick).
+  at its `start` row (its first events are applied on the next APU tick). If a song
+  was playing, its patterns are cut as described under "Cut patterns".
 - **`silence(channel = -1)`** empties the sfx slot of the channel (all channels for −1)
   and sends its voice a note-off.
 
