@@ -78,7 +78,7 @@ function makeSlot() {
 }
 
 function makeOscillator() {
-  return { wave: WAVE_SQUARE, phase: 0, freq: 0, gain: 0, lfsr: LFSR_SEED, serial: -1 }
+  return { wave: WAVE_SQUARE, phase: 0, inc: 0, freq: 0, gain: 0, lfsr: LFSR_SEED, serial: -1 }
 }
 
 function loadSlot(slot, pattern) {
@@ -437,6 +437,7 @@ export class Apu {
         if (from === 0) {
           o.wave = wave
           o.phase = 0
+          o.inc = 0
           o.freq = v.freq
         } else if (o.serial !== this._serial[ch]) {
           o.freq = v.freq // a new note jumps to its pitch; only a held note glides
@@ -459,15 +460,17 @@ export class Apu {
 
 /**
  * Two-sample polynomial correction for a unit step at phase 0 ("polyBLEP"): takes the
- * aliasing edge off pulse and saw waves without overshoot.
+ * aliasing edge off pulse and saw waves without overshoot. `dtIn` is the phase step
+ * that led to this sample and `dtOut` the one that follows it; keeping the two apart
+ * keeps each edge's pair of corrections consistent while the pitch is changing.
  */
-function blep(t, dt) {
-  if (t < dt) {
-    const x = t / dt
+function blep(t, dtIn, dtOut) {
+  if (t < dtIn) {
+    const x = t / dtIn
     return x + x - x * x - 1
   }
-  if (t > 1 - dt) {
-    const x = (t - 1) / dt
+  if (t > 1 - dtOut) {
+    const x = (t - 1) / dtOut
     return x * x + x + x + 1
   }
   return 0
@@ -529,6 +532,7 @@ function mixVoice(out, n, ramp, o, f0, f1, g0, g1, sampleRate) {
   const high = 2 * (1 - duty)
   const low = -2 * duty
   const wave = o.wave
+  let lastInc = o.inc // the step that brought the phase to where it is now
   for (let i = 0; i < count; i++) {
     if (i < ramp) {
       gain = i === ramp - 1 ? g1 : gain + gainStep
@@ -538,15 +542,17 @@ function mixVoice(out, n, ramp, o, f0, f1, g0, g1, sampleRate) {
     if (wave === WAVE_TRIANGLE) {
       sample = phase < 0.5 ? 4 * phase - 1 : 3 - 4 * phase
     } else if (wave === WAVE_SAW) {
-      sample = 2 * phase - 1 - blep(phase, inc)
+      sample = 2 * phase - 1 - blep(phase, lastInc, inc)
     } else {
       let fall = phase - duty
       if (fall < 0) fall += 1
-      sample = (phase < duty ? high : low) + blep(phase, inc) - blep(fall, inc)
+      sample = (phase < duty ? high : low) + blep(phase, lastInc, inc) - blep(fall, lastInc, inc)
     }
     out[i] += sample * gain
     phase += inc
     if (phase >= 1) phase -= 1
+    lastInc = inc
   }
   o.phase = phase
+  o.inc = lastInc
 }
