@@ -43,6 +43,15 @@ test('excerpt keeps carets aligned with tabs and CRLF, and shortens very long li
   assert.match(long, / …\n/)
 })
 
+test('excerpt strips every trailing carriage return, not just one', () => {
+  // A file saved with a doubled line ending ("\r\r\n") must not leave a stray \r
+  // that sends the terminal's cursor back to the start of the line.
+  assert.equal(excerpt('let x = 1\r\r\nnext', 1, 5), '     1 | let x = 1\n       |     ^')
+  assert.equal(excerpt('a\r\r\r', 1), '     1 | a')
+  // a \r inside the line is left alone
+  assert.equal(excerpt('a\rb\r\r', 1), '     1 | a\rb')
+})
+
 test('locate maps a pc to its function and statement', () => {
   const { rom } = buildCart(cartWith(FAULTY))
   const fn = (name) => rom.debug.functions.find((f) => f.name === name)

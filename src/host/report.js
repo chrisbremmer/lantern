@@ -62,7 +62,7 @@ export function excerpt(text, line, col = 0, shownLine = line) {
   if (typeof text !== 'string' || !(line >= 1)) return ''
   const lines = text.split('\n')
   if (line > lines.length) return ''
-  let source = lines[line - 1].replace(/\r$/, '').replace(/\t/g, ' ')
+  let source = lines[line - 1].replace(/\r+$/, '').replace(/\t/g, ' ')
   const limit = 160
   if (source.length > limit) source = source.slice(0, limit) + ' …'
   const gutter = String(shownLine).padStart(6)
