@@ -75,22 +75,27 @@ test('the mirror shows each channel\'s pattern and row as the order rows change'
   assert.equal(apu.voices[0].released, false)
 })
 
-test('a pattern that finishes releases its voice; so does a channel left without a pattern', () => {
+test('a pattern that finishes releases its voice; a pattern cut short by the row change does not', () => {
   const { apu, ram } = twoRowSong()
   apu.music(0)
   ticks(apu, 7)
   assert.equal(apu.voices[0].released, false)
   assert.equal(apu.voices[1].released, false)
-  apu.tick() // tick 7: pattern 0 has played all its rows; channel 1's pattern is cut and not replaced
+  apu.tick() // tick 7: pattern 0 has played all its rows; channel 1's pattern is cut after 8 of 16 ticks
   assert.equal(apu.voices[0].released, true)
-  assert.equal(apu.voices[1].released, true)
+  assert.equal(apu.voices[1].released, false)
   apu.tick() // tick 8: channel 0 gets its next note
   assert.equal(apu.voices[0].released, false)
   assert.equal(apu.voices[0].note, 45)
-  ticks(apu, 4) // through tick 12: channel 1 is still fading (release 6)
-  assert.equal(status(ram, 1).active, true)
-  apu.tick() // tick 13: relAge has reached 6
-  assert.equal(status(ram, 1).active, false)
+  // channel 1 has no pattern in row 3: its note rings on until the next event there
+  ticks(apu, 5) // through tick 13
+  assert.deepEqual([status(ram, 1).pattern, status(ram, 1).active, status(ram, 1).level], [1, true, 255])
+  assert.equal(apu.voices[1].age, 14)
+  apu.tick() // tick 14: row 2 again, channel 1 retriggers
+  assert.equal(apu.voices[1].age, 1)
+  // stopping the song releases it
+  apu.music(-1)
+  assert.equal(apu.voices[1].released, true)
 })
 
 test('the row duration comes from the lowest-numbered channel that has a pattern', () => {
@@ -215,12 +220,14 @@ test('an order row with no patterns stops the song', () => {
   apu.tick() // row 0 ends; row 1 has nothing playable
   assert.equal(ram[MUSIC_SONG], 0xff)
   assert.equal(apu.voices[0].released, true)
+  assert.equal(ram[MUSIC_ROW], 0) // MUSIC_ROW is only written while a song plays
   // and starting a song on an empty row stops at once
   song(ram, 1, 9, 9, 9)
   apu.music(1)
   assert.equal(ram[MUSIC_SONG], 0xff)
   apu.tick()
   assert.equal(ram[MUSIC_SONG], 0xff)
+  assert.equal(ram[MUSIC_ROW], 0)
 })
 
 test('rows past the end of the order list hold no patterns', () => {
@@ -280,14 +287,16 @@ test('switching songs loads the new song\'s row', () => {
   apu.music(4)
   assert.equal(ram[MUSIC_SONG], 4)
   assert.equal(ram[MUSIC_ROW], 10)
-  // channels 0 and 1 lost their patterns and are released
-  assert.equal(apu.voices[0].released, true)
-  assert.equal(apu.voices[1].released, true)
   apu.tick()
   assert.equal(apu.voices[2].note, 60)
   assert.deepEqual([0, 1, 2, 3].map((ch) => status(ram, ch).pattern), [0xff, 0xff, 3, 0xff])
+  // channels 0 and 1 lost their patterns; their notes ring until the song stops
+  assert.equal(apu.voices[0].released, false)
+  assert.equal(apu.voices[1].released, false)
   ticks(apu, 2)
   assert.equal(ram[MUSIC_SONG], 0xff) // 3 ticks, no loop
+  assert.equal(ram[MUSIC_ROW], 10) // the row register keeps its last value
+  for (let ch = 0; ch < 3; ch++) assert.equal(apu.voices[ch].released, true)
 })
 
 test('reset() silences everything and clears the mirror', () => {

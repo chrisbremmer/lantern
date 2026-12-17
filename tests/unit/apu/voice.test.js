@@ -240,7 +240,7 @@ test('vibrato: round(depth * sin(2π * ((age * speed) mod 64) / 64))', () => {
   }
 })
 
-test('the mirrored frequency saturates at 65535 Hz and bottoms out at 0', () => {
+test('the mirrored frequency is the low 16 bits of the rounded value; it bottoms out at 0', () => {
   const { apu, ram } = chip()
   instrument(ram, 0, { sweep: 127 })
   instrument(ram, 1, { sweep: -128 })
@@ -249,12 +249,18 @@ test('the mirrored frequency saturates at 65535 Hz and bottoms out at 0', () => 
   apu.play(0, 0)
   apu.play(1, 1)
   const high = collect(apu, ram, 0, 'freq', 6)
-  assert.deepEqual(high, [0, 1, 2, 3, 4].map((k) => Math.round(hz(1520 + 127 * k))).concat(65535))
+  const exact = [0, 1, 2, 3, 4, 5].map((k) => Math.round(hz(1520 + 127 * k)))
+  assert.ok(exact[4] < 65536 && exact[5] > 65536)
+  assert.deepEqual(high, exact.map((f) => f % 65536))
+  assert.equal(apu.voices[0].freq, hz(1520 + 127 * 5))
   ticks(apu, 300)
-  assert.equal(status(ram, 0).freq, 65535)
   assert.equal(status(ram, 1).freq, 0)
   assert.equal(status(ram, 1).active, true)
   assert.equal(apu.voices[1].sweepOffset, -128 * 306)
+  ticks(apu, 1500) // the pitch is now beyond what a float can hold: still well-formed
+  assert.equal(status(ram, 0).active, true)
+  assert.equal(status(ram, 0).freq, 0)
+  assert.equal(status(ram, 0).level, 255)
 })
 
 test('instrument bytes are read live: editing the instrument changes a sounding note', () => {

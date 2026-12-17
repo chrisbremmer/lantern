@@ -125,6 +125,7 @@ export class Apu {
     this.song = NONE
     this.orderRow = 0
     this._rowTicksLeft = 0
+    this.ram[REG.MUSIC_ROW] = 0
     this._writeMirror()
   }
 
@@ -333,22 +334,20 @@ export class Apu {
   }
 
   /**
-   * Load every channel's music slot from an order row. A channel that loses its pattern
-   * without getting a new one is released, so no note can outlive the slot that drives
-   * it. With no pattern on any channel the song stops.
+   * Load every channel's music slot from an order row (rows past the end of the order
+   * list hold nothing). Voices are left alone: a note keeps sounding until the next
+   * event on its channel. With no pattern on any channel the song stops.
    */
   _enterOrderRow(row) {
     this.orderRow = row
     let duration = 0
     for (let ch = 0; ch < CHANNELS; ch++) {
-      const slot = this._music[ch]
       const entry = row < AUDIO.ORDER_ROWS ? this.ram[AUDIO.ORDER + row * 4 + ch] : NONE
       if (entry < AUDIO.PATTERN_COUNT && this._patternLength(entry) > 0) {
-        loadSlot(slot, entry)
+        loadSlot(this._music[ch], entry)
         if (duration === 0) duration = this._patternSpeed(entry) * this._patternLength(entry)
-      } else if (slot.pattern !== NONE) {
-        loadSlot(slot, NONE)
-        if (this._sfx[ch].pattern === NONE) this._noteOff(this.voices[ch])
+      } else {
+        loadSlot(this._music[ch], NONE)
       }
     }
     if (duration === 0) this._stopSong()
@@ -375,9 +374,10 @@ export class Apu {
     }
   }
 
+  /** MUSIC_SONG always; MUSIC_ROW only while a song plays (it keeps its last value after). */
   _writeMusicRegisters() {
     this.ram[REG.MUSIC_SONG] = this.song
-    this.ram[REG.MUSIC_ROW] = this.orderRow
+    if (this.song !== NONE) this.ram[REG.MUSIC_ROW] = this.orderRow
   }
 
   /** Status mirror of every channel (03-audio.md §3), plus MUSIC_SONG and MUSIC_ROW. */
@@ -387,7 +387,7 @@ export class Apu {
       const v = this.voices[ch]
       const sfxBusy = this._sfx[ch].pattern !== NONE
       const slot = sfxBusy ? this._sfx[ch] : this._music[ch]
-      const hz = v.active ? Math.min(0xffff, Math.round(v.freq)) : 0
+      const hz = v.active ? Math.round(v.freq) & 0xffff : 0 // the low 16 bits
       const at = REG.APU_STATUS + ch * 8
       ram[at] = ram[AUDIO.INSTRUMENTS + v.instrument * AUDIO.INSTRUMENT_SIZE]
       ram[at + 1] = v.active ? v.level : 0
@@ -425,8 +425,9 @@ export class Apu {
       let from = o.gain
       if (from === 0 && target === 0) continue
 
+      // A voice that is silent this tick just lets the old sound fade at its old pitch.
       let freq = o.freq
-      if (v.active) {
+      if (target > 0) {
         const wave = v.wave > WAVE_NOISE ? WAVE_SQUARE : v.wave
         if (from > 0 && wave !== o.wave) {
           // A different waveform: fade the old one out underneath the new one.
