@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lantern runtime test page</title>
+<meta name="claude:search" content="A bare test page for the Lantern console runtime. It runs example carts on a canvas with keyboard, gamepad and touch input, sound, saves and a debugger's stepping controls. It also measures how long one machine tick takes.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --night: #0d0b1a; --plum: #2b2140; --dusk: #4a3a6b; --lavender: #7b6aa0;
+    --mist: #c9c3d9; --paper: #fff8e7; --lantern: #ffd866; --flame: #ff9e3d;
+    --ember: #e8553a; --moss: #3fa66b;
+    --glow: 13, 11, 26;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--night); color: var(--paper);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 16px;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 16px; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: 0.02em; }
+  header p { margin: 0; color: var(--mist); }
+  h2 { font-size: 12px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lantern); font-weight: 600; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 24px; align-items: start; }
+  code, .mono { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  .console { display: grid; gap: 12px; justify-items: center; min-width: 0; }
+  .glow { padding: 28px; }
+  .bezel {
+    position: relative; padding: 8px; background: #000; border: 2px solid var(--dusk);
+    box-shadow: 0 0 56px 8px rgba(var(--glow), 0.55), 0 0 12px 1px rgba(var(--glow), 0.5);
+    transition: box-shadow 200ms linear;
+  }
+  .bezel:focus-within { border-color: var(--lantern); }
+  #screen { display: block; image-rendering: pixelated; background: var(--night); outline: none; }
+  .overlay {
+    position: absolute; inset: 8px; display: grid; place-content: center; gap: 6px; text-align: center;
+    background: rgba(13, 11, 26, 0.88); color: var(--paper); border: 0; padding: 12px; font: inherit;
+  }
+  .overlay[hidden] { display: none; }
+  button.overlay { cursor: pointer; font-size: 16px; }
+  button.overlay strong { color: var(--lantern); font-size: 18px; }
+  #fault-screen { background: #3a0c19; justify-items: center; overflow: auto; }
+  #fault-screen b { color: var(--flame); font-size: 15px; }
+  #fault-screen span { max-width: 46ch; }
+  #fault-screen code { color: var(--lantern); white-space: pre-wrap; }
+  .hint { color: var(--mist); margin: 0; text-align: center; min-height: 1.45em; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+  button, select {
+    font: inherit; color: var(--paper); background: var(--plum); border: 1px solid var(--dusk);
+    padding: 6px 10px; border-radius: 2px; cursor: pointer; min-height: 32px;
+  }
+  button:hover:not(:disabled) { border-color: var(--lavender); background: #352a4f; }
+  button:disabled { color: #9486b8; cursor: default; }
+  button[aria-pressed="true"] { border-color: var(--lantern); color: var(--lantern); }
+  button.primary { background: var(--lantern); border-color: var(--lantern); color: var(--night); font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #ffe38c; border-color: #ffe38c; }
+  :focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+  label.field { display: inline-flex; align-items: center; gap: 6px; color: var(--mist); }
+  input[type="range"] { accent-color: var(--lantern); width: 96px; }
+
+  .pad {
+    display: none; width: 100%; max-width: 420px; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .pad.shown { display: grid; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); }
+  .pad button { min-height: 48px; padding: 0; font-weight: 600; touch-action: none; }
+  .pad button.held { background: var(--lantern); border-color: var(--lantern); color: var(--night); }
+  .dpad [data-btn="UP"] { grid-area: 1 / 2; } .dpad [data-btn="LEFT"] { grid-area: 2 / 1; }
+  .dpad [data-btn="RIGHT"] { grid-area: 2 / 3; } .dpad [data-btn="DOWN"] { grid-area: 3 / 2; }
+  .pad .mid { display: grid; justify-items: center; }
+  .pad .mid button { padding: 0 14px; min-height: 36px; font-size: 12px; }
+  .ab { display: grid; grid-template-columns: repeat(2, 56px); gap: 10px; }
+  .ab button { height: 56px; border-radius: 28px; }
+  .ab [data-btn="B"] { margin-top: 18px; } .ab [data-btn="A"] { margin-bottom: 18px; }
+
+  .panels { display: grid; gap: 12px; min-width: 0; }
+  .panel { border: 1px solid var(--dusk); background: #171329; padding: 12px; min-width: 0; }
+  .carts { display: flex; flex-wrap: wrap; gap: 6px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0; }
+  dt { color: var(--mist); }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .state { display: inline-block; padding: 0 6px; border: 1px solid currentColor; text-transform: uppercase; font-size: 12px; letter-spacing: 0.06em; }
+  .state[data-state="running"] { color: var(--moss); } .state[data-state="paused"] { color: var(--lantern); }
+  .state[data-state="fault"] { color: var(--ember); } .state[data-state="halted"] { color: var(--flame); }
+  .state[data-state="off"] { color: var(--mist); }
+  .meter { display: inline-block; vertical-align: middle; width: 120px; height: 8px; border: 1px solid var(--dusk); margin-left: 8px; }
+  .meter i { display: block; height: 100%; background: var(--lantern); width: 0; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--dusk); vertical-align: -2px; margin-right: 6px; }
+  #traces, #bench-result, #build-errors { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mist); max-height: 9.8em; overflow: auto; }
+  #bench-result { max-height: none; margin-top: 8px; }
+  #build-errors { color: var(--flame); }
+  #traces:empty::before, #bench-result:empty::before { content: attr(data-empty); color: var(--lavender); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .poster { display: flex; gap: 12px; align-items: center; }
+  #poster { image-rendering: pixelated; width: 96px; height: 64px; border: 1px solid var(--dusk); background: var(--night); flex: none; }
+
+  @media (max-width: 880px) {
+    body { padding: 12px; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    /* On a phone every pixel of width counts: the screen runs edge to edge. */
+    .console { margin: 0 -12px; }
+    .glow { padding: 16px 0; }
+    .bezel { padding: 0; border-width: 2px 0; }
+    .overlay { inset: 0; }
+    .bar, .hint { padding: 0 12px; }
+    .pad { padding: 0 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .bezel { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lantern runtime</h1>
+  <p>Test page for <code>web/lib/runtime.js</code>: screen, sound, pads, saves, stepping.</p>
+</header>
+
+<main>
+  <section class="console" aria-label="Console">
+    <div class="glow">
+      <div class="bezel" id="bezel">
+        <canvas id="screen" aria-label="Game screen. Arrow keys or W A S D move; Z, K or Space is A; X or L is B; Enter is START."></canvas>
+        <button class="overlay" id="power-on" type="button"><strong>Press to start</strong><span id="power-on-title">Loading…</span></button>
+        <div class="overlay" id="fault-screen" role="alert" hidden></div>
+      </div>
+    </div>
+    <p class="hint" id="hint"></p>
+    <div class="bar" role="toolbar" aria-label="Console controls">
+      <button id="pause" type="button">Pause</button>
+      <button id="reset" type="button">Reset</button>
+      <button id="stop" type="button">Stop</button>
+      <button id="step-frame" type="button" title="While paused: run to the next frame">Step frame</button>
+      <button id="step-instr" type="button" title="While paused: execute one instruction">Step instruction</button>
+      <button id="mute" type="button" aria-pressed="false">Mute</button>
+      <label class="field">Volume <input id="volume" type="range" min="0" max="100" value="100"></label>
+      <button id="pad-toggle" type="button" aria-pressed="false">Touch pad</button>
+    </div>
+    <div class="pad" id="pad" aria-label="On-screen pad">
+      <div class="dpad">
+        <button type="button" data-btn="UP" aria-label="Up">▲</button>
+        <button type="button" data-btn="LEFT" aria-label="Left">◀</button>
+        <button type="button" data-btn="RIGHT" aria-label="Right">▶</button>
+        <button type="button" data-btn="DOWN" aria-label="Down">▼</button>
+      </div>
+      <div class="mid"><button type="button" data-btn="START">START</button></div>
+      <div class="ab">
+        <button type="button" data-btn="B">B</button>
+        <button type="button" data-btn="A">A</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panels" aria-label="Readouts">
+    <div class="panel">
+      <h2>Cart</h2>
+      <div class="carts" id="carts"></div>
+      <pre id="build-errors" class="mono" hidden></pre>
+    </div>
+
+    <div class="panel">
+      <h2>Console</h2>
+      <dl>
+        <dt>State</dt><dd><span class="state" id="state" data-state="off">off</span> <span id="reason"></span></dd>
+        <dt>Pad 1</dt><dd class="mono" id="buttons">-</dd>
+        <dt>Pad 2</dt><dd class="mono" id="buttons2">-</dd>
+        <dt>Ticks</dt><dd id="ticks">0</dd>
+        <dt>Frames</dt><dd id="frames">0</dd>
+        <dt>CPU</dt><dd><span id="cpu">0</span><span class="meter" aria-hidden="true"><i id="cpu-bar"></i></span></dd>
+        <dt>Tick time</dt><dd id="tick-ms">–</dd>
+        <dt>Lag / dropped</dt><dd id="lag">0 / 0</dd>
+        <dt>PC</dt><dd class="mono" id="pc">–</dd>
+        <dt>Glow</dt><dd><span class="swatch" id="swatch"></span><span class="mono" id="average"></span></dd>
+        <dt>Save slot 0</dt><dd id="save">0</dd>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <h2>Sound</h2>
+      <dl>
+        <dt>Context</dt><dd id="audio-state">none (starts on the first click)</dd>
+        <dt>Queue</dt><dd id="audio-queue">–</dd>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <h2>Trace</h2>
+      <pre id="traces" class="mono" data-empty="Nothing traced yet."></pre>
+    </div>
+
+    <div class="panel">
+      <h2>Poster</h2>
+      <div class="poster">
+        <canvas id="poster" width="192" height="128" aria-label="Poster frame"></canvas>
+        <div class="row">
+          <button id="poster-run" type="button">Render tick 120</button>
+          <span id="poster-result" class="mono"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Tick time</h2>
+      <div class="row">
+        <button id="bench" type="button">Measure the heavy cart</button>
+        <span id="bench-status"></span>
+      </div>
+      <pre id="bench-result" class="mono" data-empty="Times 600 ticks of a cart that uses 97% of the cycle budget."></pre>
+    </div>
+  </section>
+</main>
+
+<script type="text/plain" id="cart-heavy">lantern cart v1
+title: Heavy
+author: Lantern
+desc: Uses nearly the whole cycle budget every tick: bouncing sparks, sprites and text.
+
+== code ==
+// A stress test for the console: it spends about 480,000 of its 500,000 cycles on
+// every tick, and still presents a frame each time.
+const N = 1500
+const STEPS = 3
+
+struct Spark { x: fix, y: fix, vx: fix, vy: fix, c: byte }
+
+var sparks: Spark[N]
+var t = 0
+
+fn init() {
+  for i in 0..N {
+    let s = &sparks[i]
+    s.x = rnd(192)
+    s.y = rnd(128)
+    s.vx = rndf() * 2 - 1
+    s.vy = rndf() * 2 - 1
+    s.c = 2 + i % 14
+  }
+  music(0)
+}
+
+// One small step of one spark: drift, a pull towards the lantern, bounce off the walls.
+fn drift(s: ref Spark, cx: fix, cy: fix) {
+  s.vx += (cx - s.x) / 8192
+  s.vy += (cy - s.y) / 8192
+  s.x += s.vx / STEPS
+  s.y += s.vy / STEPS
+  if s.x < 0 || s.x >= 192 {
+    s.vx = -s.vx
+    s.x = clamp(s.x, 0, 191)
+  }
+  if s.y < 0 || s.y >= 128 {
+    s.vy = -s.vy
+    s.y = clamp(s.y, 0, 127)
+  }
+}
+
+fn update() {
+  t += 1
+  let a = fix(t) / 300
+  let cx = 96 + cos(a) * 60
+  let cy = 64 + sin(a) * 36
+  for k in 0..STEPS {
+    for i in 0..N {
+      drift(&sparks[i], cx, cy)
+    }
+  }
+}
+
+fn draw() {
+  clear(0)
+  for i in 0..N {
+    let s = &sparks[i]
+    plot(s.x, s.y, s.c)
+  }
+  let a = fix(t) / 300
+  for i in 0..8 {
+    let b = a + fix(i) / 8
+    sprite(1, 92 + cos(a) * 60 + cos(b * 3) * 14, 60 + sin(a) * 36 + sin(b * 3) * 14)
+  }
+  print("HEAVY", 2, 2, 6)
+  print(t, 2, 12, 5)
+}
+== sprites ==
+# 1
+..6666..
+.6....6.
+.677776.
+67766776
+67766776
+.677776.
+.6....6.
+..6666..
+== instruments ==
+0: wave=3 attack=2 decay=10 sustain=8 release=12
+1: wave=4 attack=0 decay=8 sustain=6 release=6
+2: wave=5 attack=0 decay=4 sustain=0 release=2
+== patterns ==
+# 0 speed=8
+C-3 0 a
+E-3 0 a
+G-3 0 a
+E-3 0 a
+# 1 speed=8
+C-2 1 8
+...
+G-2 1 8
+...
+# 2 speed=8
+C-4 2 6
+C-4 2 3
+C-4 2 6
+C-4 2 3
+== order ==
+00 01 02 --
+== songs ==
+0: start=0 end=0 loop=0
+</script>
+
+<script type="text/plain" id="cart-fault">lantern cart v1
+title: Fault
+author: Lantern
+desc: Counts down from 3, then divides by zero.
+
+== code ==
+var left = 180
+var zero = 0
+
+fn update() {
+  left -= 1
+  if left == 0 {
+    left = 100 / zero
+  }
+}
+
+fn draw() {
+  clear(9)
+  print("DIVIDING BY ZERO IN", 39, 48, 5)
+  print(1 + left / 60, 93, 64, 6)
+}
+</script>
+
+<script type="text/plain" id="cart-counter">lantern cart v1
+title: Counter
+author: Lantern
+desc: Press A to count. The count is kept in save slot 0.
+
+== code ==
+var n = 0
+
+fn init() {
+  n = load(0)
+}
+
+fn update() {
+  if pressed(BTN_A) {
+    n += 1
+    save(0, n)
+    trace(n)
+  }
+  if pressed(BTN_B) {
+    n = 0
+    save(0, 0)
+  }
+}
+
+fn draw() {
+  clear(13)
+  print("PRESS A TO COUNT", 48, 40, 5)
+  print(n, 90, 60, 6)
+  print("B CLEARS  -  SAVED IN SLOT 0", 12, 100, 15)
+}
+</script>
+
+<script type="text/plain" id="cart-pads">lantern cart v1
+title: Pads
+author: Lantern
+desc: Shows which buttons the machine sees on both pads.
+
+== code ==
+var names: str[7] = ["L", "R", "U", "D", "A", "B", "S"]
+var last0 = -1
+var last1 = -1
+
+fn update() {
+  let b0 = peek(0x7150)
+  let b1 = peek(0x7151)
+  if b0 != last0 || b1 != last1 {
+    trace(b0 + b1 * 256)
+    last0 = b0
+    last1 = b1
+  }
+}
+
+fn row(p: int, y: int) {
+  for b in 0..7 {
+    let c = 2
+    let ink = 4
+    if held(b, p) {
+      c = 6
+      ink = 0
+    }
+    fill(6 + b * 26, y, 24, 24, c)
+    print(names[b], 15 + b * 26, y + 8, ink)
+  }
+}
+
+fn draw() {
+  clear(0)
+  print("PAD 1", 6, 14, 5)
+  row(0, 26)
+  print("PAD 2", 6, 70, 5)
+  row(1, 82)
+}
+</script>
+
+<script type="module">
+import { ConsoleRuntime, renderPosterAsync, frameToRGBA, rgbaHash, buttonNames, BTN } from '../lib/runtime.js'
+import { buildCart } from '../../src/cart/build.js'
+import { Machine } from '../../src/machine/machine.js'
+
+const $ = (id) => document.getElementById(id)
+const canvas = $('screen')
+const runtime = new ConsoleRuntime({ canvas })
+
+/** Everything a test script needs, in one place. */
+const dev = (window.dev = {
+  runtime,
+  ready: false,
+  error: null,
+  /** name → cart text */
+  carts: {},
+  /** name of the loaded cart */
+  cart: null,
+  rom: null,
+  /** [type, detail] of every 'state', 'fault' and 'trace' event so far */
+  events: [],
+  frames: 0,
+  load,
+  bench,
+  poster,
+  /** FNV-1a fingerprint of the pixels on the canvas (see rgbaHash in runtime/video.js). */
+  canvasHash() {
+    return rgbaHash(canvas.getContext('2d').getImageData(0, 0, 192, 128).data)
+  },
+  canvasPixel(x, y) {
+    return [...canvas.getContext('2d').getImageData(x, y, 1, 1).data]
+  },
+})
+
+const CART_LABELS = { hello: 'Hello', heavy: 'Heavy', counter: 'Counter (save)', pads: 'Pads', fault: 'Fault' }
+
+// --- carts -------------------------------------------------------------------
+
+/**
+ * Build a cart in the page and put it in the console (switched off).
+ * @param {string} name
+ * @returns {{ ok: boolean, errors?: object[] }}
+ */
+function load(name) {
+  const text = dev.carts[name]
+  const built = buildCart(text)
+  const errors = $('build-errors')
+  if (!built.ok) {
+    errors.hidden = false
+    errors.textContent = built.errors.map((e) => `line ${e.cartLine}: ${e.code} ${e.message}`).join('\n')
+    return { ok: false, errors: built.errors }
+  }
+  errors.hidden = true
+  dev.cart = name
+  dev.rom = built.rom
+  dev.built = built
+  runtime.load(built.rom, { saveKey: 'dev-' + name })
+  $('power-on-title').textContent = built.rom.meta.title
+  $('traces').textContent = ''
+  for (const button of $('carts').children) button.setAttribute('aria-pressed', String(button.dataset.cart === name))
+  refresh()
+  return { ok: true }
+}
+
+async function boot() {
+  for (const node of document.querySelectorAll('script[type="text/plain"][id^="cart-"]')) {
+    dev.carts[node.id.slice(5)] = node.textContent
+  }
+  const response = await fetch('../../examples/hello.lantern')
+  if (!response.ok) throw new Error(`examples/hello.lantern: HTTP ${response.status}`)
+  dev.carts.hello = await response.text()
+
+  for (const name of Object.keys(CART_LABELS)) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.id = 'cart-btn-' + name
+    button.dataset.cart = name
+    button.textContent = CART_LABELS[name]
+    button.setAttribute('aria-pressed', 'false')
+    button.addEventListener('click', () => load(name))
+    $('carts').append(button)
+  }
+  load('hello')
+  dev.ready = true
+}
+
+// --- screen ------------------------------------------------------------------
+
+/** The largest whole-number scale that fits: pixels stay square and crisp. */
+function fit() {
+  const narrow = window.innerWidth <= 880
+  const page = document.documentElement.clientWidth
+  const room = narrow ? page : Math.min(page * 0.6, 800) - 20
+  const tall = Math.max(128, window.innerHeight - (narrow ? 330 : 280))
+  const scale = Math.max(1, Math.min(4, Math.floor(Math.min(room / 192, tall / 128))))
+  canvas.style.width = 192 * scale + 'px'
+  canvas.style.height = 128 * scale + 'px'
+  dev.scale = scale
+}
+window.addEventListener('resize', fit)
+fit()
+
+const glow = [0, 0, 0]
+let glowAt = 0
+runtime.addEventListener('frame', () => {
+  dev.frames++
+  // The glow follows the picture, but a few times a second is plenty.
+  if (dev.frames - glowAt >= 6) {
+    glowAt = dev.frames
+    paintGlow()
+  }
+})
+
+function paintGlow() {
+  runtime.averageColor(glow)
+  // Lift dark frames a little so that the glow never vanishes into the page.
+  const r = Math.min(255, glow[0] + 24)
+  const g = Math.min(255, glow[1] + 20)
+  const b = Math.min(255, glow[2] + 36)
+  document.documentElement.style.setProperty('--glow', `${r}, ${g}, ${b}`)
+}
+
+// --- events ------------------------------------------------------------------
+
+runtime.addEventListener('state', (event) => {
+  dev.events.push(['state', event.detail])
+  refresh()
+})
+
+runtime.addEventListener('fault', (event) => {
+  dev.events.push(['fault', event.detail])
+  const fault = event.detail
+  const screen = $('fault-screen')
+  screen.replaceChildren()
+  const title = document.createElement('b')
+  title.textContent = `The cart stopped: ${fault.name}`
+  const message = document.createElement('span')
+  message.textContent = fault.message
+  screen.append(title, message)
+  const where = sourceLine(fault.pc)
+  if (where) {
+    const line = document.createElement('code')
+    line.textContent = `line ${where.line}: ${where.text.trim()}`
+    screen.append(line)
+  }
+  screen.hidden = false
+})
+
+/** The source line of a code address, from the ROM's debug info. */
+function sourceLine(pc) {
+  const lines = dev.rom?.debug?.lines
+  if (!lines) return null
+  let found = null
+  for (const entry of lines) {
+    if (entry[0] > pc) break
+    found = entry
+  }
+  if (!found) return null
+  const text = dev.built.cart.code.split('\n')[found[1] - 1] ?? ''
+  return { line: found[1], text }
+}
+
+const traceLines = []
+runtime.addEventListener('trace', (event) => {
+  dev.events.push(['trace', event.detail])
+  traceLines.push(event.detail)
+  if (traceLines.length > 200) traceLines.shift()
+  const box = $('traces')
+  box.textContent = traceLines.join('\n')
+  box.scrollTop = box.scrollHeight
+})
+
+// --- controls ----------------------------------------------------------------
+
+$('power-on').addEventListener('click', () => {
+  runtime.start()
+  canvas.focus()
+})
+$('pause').addEventListener('click', () => {
+  if (runtime.state === 'paused') runtime.resume()
+  else runtime.pause()
+  canvas.focus()
+})
+$('reset').addEventListener('click', () => {
+  runtime.reset()
+  canvas.focus()
+})
+$('stop').addEventListener('click', () => runtime.stop())
+$('step-frame').addEventListener('click', () => {
+  runtime.stepFrame()
+  refresh()
+})
+$('step-instr').addEventListener('click', () => {
+  runtime.stepInstruction()
+  refresh()
+})
+$('mute').addEventListener('click', () => {
+  runtime.muted = !runtime.muted
+  $('mute').setAttribute('aria-pressed', String(runtime.muted))
+})
+$('volume').addEventListener('input', () => {
+  runtime.volume = $('volume').value / 100
+})
+canvas.addEventListener('focus', refresh)
+canvas.addEventListener('blur', refresh)
+
+// --- the on-screen pad ---------------------------------------------------------
+
+const pad = $('pad')
+const padToggle = $('pad-toggle')
+const coarse = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
+function showPad(shown) {
+  pad.classList.toggle('shown', shown)
+  padToggle.setAttribute('aria-pressed', String(shown))
+  fit()
+}
+padToggle.addEventListener('click', () => showPad(!pad.classList.contains('shown')))
+showPad(coarse)
+
+/** pointer id → the pad button under it */
+const fingers = new Map()
+function padChanged() {
+  let bits = 0
+  for (const button of pad.querySelectorAll('[data-btn]')) button.classList.remove('held')
+  for (const button of fingers.values()) {
+    if (!button) continue
+    bits |= BTN[button.dataset.btn]
+    button.classList.add('held')
+  }
+  runtime.setTouchButtons(bits)
+}
+function buttonAt(event) {
+  const element = document.elementFromPoint(event.clientX, event.clientY)
+  const button = element ? element.closest('[data-btn]') : null
+  return button && pad.contains(button) ? button : null
+}
+pad.addEventListener('pointerdown', (event) => {
+  event.preventDefault()
+  fingers.set(event.pointerId, buttonAt(event))
+  // A finger that slides off a button keeps reporting to the pad.
+  try { pad.setPointerCapture(event.pointerId) } catch { /* not a capturable pointer */ }
+  padChanged()
+})
+pad.addEventListener('pointermove', (event) => {
+  if (!fingers.has(event.pointerId)) return
+  const button = buttonAt(event)
+  if (button !== fingers.get(event.pointerId)) {
+    fingers.set(event.pointerId, button)
+    padChanged()
+  }
+})
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  pad.addEventListener(type, (event) => {
+    if (fingers.delete(event.pointerId)) padChanged()
+  })
+}
+pad.addEventListener('contextmenu', (event) => event.preventDefault())
+
+// --- readouts ----------------------------------------------------------------
+
+function refresh() {
+  const state = runtime.state
+  const stats = runtime.stats
+  const machine = runtime.machine
+  $('state').textContent = state
+  $('state').dataset.state = state
+  $('reason').textContent = runtime.pauseReason ? `(${runtime.pauseReason})` : ''
+  $('power-on').hidden = state !== 'off'
+  if (state !== 'fault') $('fault-screen').hidden = true
+  $('pause').textContent = state === 'paused' ? 'Resume' : 'Pause'
+  $('pause').disabled = state !== 'running' && state !== 'paused'
+  $('reset').disabled = state === 'off'
+  $('stop').disabled = state === 'off'
+  $('step-frame').disabled = state !== 'paused'
+  $('step-instr').disabled = state !== 'paused'
+
+  const focused = document.activeElement === canvas
+  $('hint').textContent =
+    state === 'off' ? '' : focused ? 'The screen has the keyboard.' : 'Click the screen to give it the keyboard.'
+
+  $('buttons').textContent = `${buttonNames(runtime.buttons)}  (${runtime.buttons})`
+  $('buttons2').textContent = `${buttonNames(runtime.buttons2)}  (${runtime.buttons2})`
+  $('ticks').textContent = String(stats.ticks)
+  $('frames').textContent = `${stats.presented}  (${stats.fps} fps)`
+  const used = state === 'running' ? stats.peakCycles : stats.cycles
+  $('cpu').textContent = `${used.toLocaleString('en')} / ${stats.budget.toLocaleString('en')}`
+  $('cpu-bar').style.width = Math.min(100, (used / stats.budget) * 100) + '%'
+  $('tick-ms').textContent = stats.ticks ? `${stats.tickMs.toFixed(2)} ms  (peak ${stats.peakTickMs.toFixed(2)} ms)` : '–'
+  $('lag').textContent = `${stats.lagTicks} / ${stats.dropped}`
+  $('pc').textContent = machine.rom ? '0x' + machine.cpu.pc.toString(16).padStart(4, '0') : '–'
+  const average = runtime.averageColor(glow)
+  $('swatch').style.background = `rgb(${average.join(',')})`
+  $('average').textContent = `rgb(${average.join(', ')})`
+  $('save').textContent = String(new DataView(machine.ram.buffer).getInt32(0x7190, true))
+  paintGlow()
+
+  const audio = runtime.audio
+  $('audio-state').textContent =
+    audio.state === 'none'
+      ? 'none (starts on the first click)'
+      : audio.state === 'failed'
+        ? 'refused by the browser: the console is silent'
+        : `${audio.state}, ${audio.sampleRate} Hz${runtime.muted ? ', muted' : ''}`
+  const queue = audio.stats
+  $('audio-queue').textContent = queue.chunks
+    ? `${queue.chunks} chunks, ${(queue.lead * 1000).toFixed(0)} ms ahead, ${queue.resyncs} resync${queue.resyncs === 1 ? '' : 's'}, ${queue.skipped} left out`
+    : '–'
+}
+setInterval(refresh, 200)
+
+// --- posters -----------------------------------------------------------------
+
+/**
+ * Render the loaded cart headless to a tick and draw it on the small canvas.
+ * @returns {Promise<{ tick: number, hash: string, ms: number }>}
+ */
+async function poster(tick = 120, demo = '') {
+  const started = performance.now()
+  const result = await renderPosterAsync(dev.rom, { tick, demo })
+  const ms = performance.now() - started
+  const ctx = $('poster').getContext('2d')
+  const image = ctx.createImageData(192, 128)
+  frameToRGBA(result.pixels, result.palette, image.data)
+  ctx.putImageData(image, 0, 0)
+  const hash = rgbaHash(image.data)
+  $('poster-result').textContent = `tick ${result.tick} in ${ms.toFixed(0)} ms${result.fault ? ', ' + result.fault.name : ''}`
+  return { tick: result.tick, hash, ms, fault: result.fault ? result.fault.name : null }
+}
+$('poster-run').addEventListener('click', () => poster())
+
+// --- tick time ---------------------------------------------------------------
+
+function summary(times) {
+  const sorted = Float64Array.from(times).sort()
+  const at = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
+  let sum = 0
+  for (const t of sorted) sum += t
+  return { mean: sum / sorted.length, median: at(0.5), p95: at(0.95), p99: at(0.99), max: sorted[sorted.length - 1], min: sorted[0] }
+}
+
+/**
+ * Time the heavy cart on a machine of its own: the CPU alone, then a whole console
+ * tick (CPU + a tick of sound at 48 kHz + the frame converted and put on a canvas).
+ * Works in slices so the page stays alive.
+ */
+async function bench({ cart = 'heavy', ticks = 600, warmup = 120 } = {}) {
+  const built = buildCart(dev.carts[cart])
+  if (!built.ok) throw new Error('the cart does not build')
+  $('bench').disabled = true
+  $('bench-status').textContent = 'measuring…'
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  const machine = new Machine()
+  machine.load(built.rom)
+  const cpu = []
+  const cycles = []
+  let presented = 0
+  for (let i = 0; i < warmup + ticks; i++) {
+    const before = machine.cpu.cycles
+    const t0 = performance.now()
+    const result = machine.tick(0, 0)
+    const t1 = performance.now()
+    if (i >= warmup) {
+      cpu.push(t1 - t0)
+      cycles.push(machine.cpu.cycles - before)
+      if (result.presented) presented++
+    }
+    if (i % 60 === 59) await pause()
+  }
+
+  // The rest of a console tick, measured the way the runtime does it.
+  const scratch = document.createElement('canvas')
+  scratch.width = 192
+  scratch.height = 128
+  const ctx = scratch.getContext('2d')
+  const image = ctx.createImageData(192, 128)
+  const samples = new Float32Array(800)
+  const sound = []
+  const video = []
+  for (let i = 0; i < ticks; i++) {
+    machine.tick(0, 0)
+    const t0 = performance.now()
+    machine.apu.render(samples, 48000)
+    const t1 = performance.now()
+    frameToRGBA(machine.front, machine.frontPalette, image.data)
+    ctx.putImageData(image, 0, 0)
+    const t2 = performance.now()
+    sound.push(t1 - t0)
+    video.push(t2 - t1)
+    if (i % 60 === 59) await pause()
+  }
+
+  // The same work the way the console really does it: once per animation frame, with
+  // the processor idle in between. Bursty work runs slower than a tight loop.
+  const paced = []
+  const pacedCpu = []
+  await new Promise((resolve) => {
+    let n = 0
+    const frame = () => {
+      const t0 = performance.now()
+      machine.tick(0, 0)
+      const t1 = performance.now()
+      machine.apu.render(samples, 48000)
+      frameToRGBA(machine.front, machine.frontPalette, image.data)
+      ctx.putImageData(image, 0, 0)
+      const t2 = performance.now()
+      pacedCpu.push(t1 - t0)
+      paced.push(t2 - t0)
+      if (++n < Math.min(ticks, 300)) requestAnimationFrame(frame)
+      else resolve()
+    }
+    requestAnimationFrame(frame)
+  })
+
+  const result = {
+    cart,
+    ticks,
+    presented,
+    cycles: summary(cycles),
+    cpuMs: summary(cpu),
+    soundMs: summary(sound),
+    videoMs: summary(video),
+    pacedCpuMs: summary(pacedCpu),
+    pacedMs: summary(paced),
+    timerResolutionMs: timerResolution(),
+    userAgent: navigator.userAgent,
+  }
+  const f = (s) => `mean ${s.mean.toFixed(2)}  median ${s.median.toFixed(2)}  p95 ${s.p95.toFixed(2)}  max ${s.max.toFixed(2)} ms`
+  $('bench-result').textContent =
+    `${ticks} ticks, ${Math.round(result.cycles.mean).toLocaleString('en')} cycles each (${((result.cycles.mean / 500000) * 100).toFixed(1)}% of the budget), ${presented} frames\n` +
+    `back to back:\n` +
+    `  machine.tick  ${f(result.cpuMs)}\n` +
+    `  sound 800 smp ${f(result.soundMs)}\n` +
+    `  screen blit   ${f(result.videoMs)}\n` +
+    `one per animation frame, as the console runs:\n` +
+    `  machine.tick  ${f(result.pacedCpuMs)}\n` +
+    `  whole tick    ${f(result.pacedMs)}\n` +
+    `a tick has ${(1000 / 60).toFixed(2)} ms`
+  $('bench-status').textContent = 'done'
+  $('bench').disabled = false
+  dev.benchResult = result
+  return result
+}
+$('bench').addEventListener('click', () => bench())
+
+/** The smallest step performance.now() makes here (browsers coarsen it). */
+function timerResolution() {
+  let smallest = Infinity
+  let last = performance.now()
+  for (let i = 0; i < 20000; i++) {
+    const now = performance.now()
+    if (now > last) {
+      smallest = Math.min(smallest, now - last)
+      last = now
+    }
+  }
+  return smallest
+}
+
+boot().catch((err) => {
+  dev.error = String(err && err.message ? err.message : err)
+  $('power-on-title').textContent = 'Could not load the example cart: ' + dev.error
+  console.error(err)
+})
+</script>
+</body>
+</html>

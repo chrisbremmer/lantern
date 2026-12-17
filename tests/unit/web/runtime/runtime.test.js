@@ -437,6 +437,19 @@ test('key presses on the canvas change the button bits, and the machine sees the
   assert.deepEqual(c.traces(), ['0', '0', String(BTN.RIGHT | BTN.A), '0', String(BTN.A), '0', '0', '0'])
 })
 
+test('a key tapped between two ticks is seen by the game for exactly one tick', () => {
+  const c = make()
+  c.runtime.load(COUNTER)
+  c.runtime.start()
+  c.host.frames(2)
+  for (let i = 0; i < 3; i++) {
+    c.canvas.dispatchEvent(key('keydown', 'KeyZ'))
+    c.canvas.dispatchEvent(key('keyup', 'KeyZ'))
+    c.host.frames(2)
+  }
+  assert.equal(c.runtime.machine.ram[0x7190], 3, 'three taps, three counts')
+})
+
 test('touch buttons merge into pad 1', () => {
   const c = make()
   c.runtime.load(PADS)

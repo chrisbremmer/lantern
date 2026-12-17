@@ -8,6 +8,10 @@
 // again 80 ms ahead, and if it grows too long (the game ran ahead of the sound card)
 // a chunk is left out.
 //
+// A context that has only just been started says it is running a few ticks before its
+// clock moves. Chunks rendered in that time are held back and scheduled the moment
+// the clock starts, so the first notes are neither lost nor a permanent delay.
+//
 // The AudioContext only comes to life in `unlock()`, which must be called from a user
 // gesture, and anything the browser refuses is swallowed: the console just stays
 // silent. The only Web Audio objects touched are the ones the context hands out, so
@@ -27,6 +31,9 @@ const MIN_AHEAD = 0.005
 
 /** A buffer is reused only when its sound finished at least this long ago. */
 const REUSE_MARGIN = 0.1
+
+/** Chunks kept while a new context's clock has not started moving (4 ticks < 80 ms). */
+const HELD_MAX = 4
 
 let sharedContext = null
 
@@ -116,6 +123,12 @@ export class AudioOut {
     this._queued = 0
     this._synced = false
 
+    // Until the context's clock is seen to move past _mark, chunks wait in _held.
+    this._moving = false
+    this._mark = 0
+    /** @type {AudioBuffer[]} */
+    this._held = []
+
     // sampleRate / 60 is not a whole number at every rate (22,050 Hz, a Bluetooth
     // headset's 16,000 Hz…): chunks then alternate between two lengths.
     this._rate = 0
@@ -157,10 +170,11 @@ export class AudioOut {
         this._ctx = ctx
         this._gain = gain
         this._setRate(ctx.sampleRate)
-        this._synced = false
+        this._awaitClock()
       }
       this._failed = false
       if (this._ctx.state !== 'running' && typeof this._ctx.resume === 'function') {
+        this._awaitClock()
         const resumed = this._ctx.resume()
         if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {})
       }
@@ -230,7 +244,11 @@ export class AudioOut {
    */
   begin() {
     this._pending = null
-    if (this._muted || !this.running) return null
+    if (!this.running) {
+      if (this._ctx !== null && this._moving) this._awaitClock()
+      return null
+    }
+    if (this._muted) return null
     try {
       const ctx = this._ctx
       if (ctx.sampleRate !== this._rate) this._setRate(ctx.sampleRate)
@@ -261,32 +279,68 @@ export class AudioOut {
     if (samples === null || !this.running) return
     try {
       const ctx = this._ctx
-      const rate = this._rate
       const now = ctx.currentTime
-      let when = this._base + this._queued / rate
-      if (!this._synced || when < now + MIN_AHEAD) {
+      const pool = samples.length === this._whole ? this._poolShort : this._poolLong
+      const buffer = pool.take(ctx, now)
+      buffer.copyToChannel(samples, 0)
+
+      if (!this._moving) {
+        const held = this._held
+        if (now === this._mark) {
+          // The clock has not started: keep the newest few chunks for when it does.
+          if (held.length === HELD_MAX) held.shift()
+          held.push(buffer)
+          return
+        }
+        this._moving = true
+        // Start the queue so that, with the held chunks in front, this chunk lands
+        // the usual lead ahead of the playhead.
+        let heldFrames = 0
+        for (let i = 0; i < held.length; i++) heldFrames += held[i].length
+        this._base = Math.max(now + MIN_AHEAD, now + this._lead - heldFrames / this._rate)
+        this._queued = 0
+        this._synced = true
+        this.stats.resyncs++
+        for (let i = 0; i < held.length; i++) this._play(held[i], now)
+        held.length = 0
+      } else if (!this._synced || this._base + this._queued / this._rate < now + MIN_AHEAD) {
         // First chunk, or the queue ran dry while the page was stalled: start again
         // a little in the future rather than play late and on top of itself.
         this._base = now + this._lead
         this._queued = 0
         this._synced = true
         this.stats.resyncs++
-        when = this._base
       }
-      const pool = samples.length === this._whole ? this._poolShort : this._poolLong
-      const buffer = pool.take(ctx, now)
-      buffer.copyToChannel(samples, 0)
-      const source = ctx.createBufferSource()
-      source.buffer = buffer
-      source.connect(this._gain)
-      source.start(when)
-      this._queued += samples.length
-      const end = this._base + this._queued / rate
-      pool.give(buffer, end)
-      this.stats.chunks++
-      this.stats.lead = end - now
+      this._play(buffer, now)
     } catch {
       this._failed = true
+    }
+  }
+
+  /** Put one filled buffer at the end of the queue. */
+  _play(buffer, now) {
+    const ctx = this._ctx
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(this._gain)
+    source.start(this._base + this._queued / this._rate)
+    this._queued += buffer.length
+    const end = this._base + this._queued / this._rate
+    const pool = buffer.length === this._whole ? this._poolShort : this._poolLong
+    pool.give(buffer, end)
+    this.stats.chunks++
+    this.stats.lead = end - now
+  }
+
+  /** Wait for the context's clock to move before scheduling anything on it. */
+  _awaitClock() {
+    this._moving = false
+    this._synced = false
+    this._held.length = 0
+    try {
+      this._mark = this._ctx.currentTime
+    } catch {
+      this._mark = 0
     }
   }
 
@@ -301,6 +355,8 @@ export class AudioOut {
     this._ctx = null
     this._pending = null
     this._synced = false
+    this._moving = false
+    this._held.length = 0
   }
 
   _setRate(rate) {
@@ -313,6 +369,7 @@ export class AudioOut {
     this._scratchShort = new Float32Array(this._whole)
     this._scratchLong = new Float32Array(this._whole + 1)
     this._synced = false
+    this._held.length = 0
   }
 
   _applyGain() {

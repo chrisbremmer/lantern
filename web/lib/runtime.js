@@ -565,7 +565,7 @@ export class ConsoleRuntime extends EventTarget {
 
     const started = host.now()
     const cyclesBefore = machine.cpu.cycles
-    const presented = machine.tick(input.buttons, input.buttons2).presented
+    const presented = machine.tick(input.latch(), input.latch2()).presented
 
     const cycles = machine.cpu.cycles - cyclesBefore
     stats.cycles = cycles

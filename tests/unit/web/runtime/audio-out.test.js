@@ -18,6 +18,12 @@ function setup(ctxOpts = {}, outOpts = {}) {
   return { ctx, out, created: () => created }
 }
 
+/** unlock(), on a context whose clock is already moving (as it is a moment after a click). */
+function unlockMoving(ctx, out) {
+  out.unlock()
+  ctx.currentTime += 128 / ctx.sampleRate
+}
+
 /** One machine tick: render a recognisable ramp and hand it over. */
 function tick(out, value = 0.5) {
   const buffer = out.begin()
@@ -158,7 +164,7 @@ test('chunk start times do not accumulate rounding error', () => {
 
 test('the samples scheduled are the samples rendered, into this output\'s gain', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   const buffer = out.begin()
   for (let i = 0; i < buffer.length; i++) buffer[i] = Math.sin(i / 10)
   const expected = buffer.slice()
@@ -169,12 +175,66 @@ test('the samples scheduled are the samples rendered, into this output\'s gain',
 
 test('in step with the sound card the lead stays about 80 ms', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   for (let i = 0; i < 600; i++) {
     tick(out)
     assert.ok(Math.abs(out.stats.lead - (0.08 + TICK)) < 1e-6, `lead ${out.stats.lead} at tick ${i}`)
     ctx.currentTime += TICK
   }
+})
+
+test('a context whose clock has not started yet: chunks wait, then play with the usual lead', () => {
+  // Chrome says "running" a few ticks before currentTime moves off 0.
+  const { ctx, out } = setup()
+  out.unlock()
+  for (let i = 0; i < 4; i++) tick(out, (i + 1) / 10)
+  assert.equal(ctx.started.length, 0, 'nothing is scheduled on a clock that stands still')
+  assert.equal(out.stats.chunks, 0)
+  ctx.currentTime = 0.005 // the device has started
+  tick(out, 0.5)
+  assert.equal(ctx.started.length, 5, 'the four chunks that waited, and this one')
+  assert.deepEqual(ctx.started.map((c) => Math.round(c.samples[0] * 10)), [1, 2, 3, 4, 5], 'in the order they were rendered')
+  for (let i = 1; i < 5; i++) assert.ok(Math.abs(ctx.started[i].when - ctx.started[i - 1].end) < 1e-9, 'back to back')
+  assert.ok(ctx.started[0].when >= ctx.currentTime + 0.005, 'none of it in the past')
+  // The newest chunk starts the usual 80 ms ahead: the wait has not become extra delay.
+  assert.ok(Math.abs(ctx.started[4].when - (ctx.currentTime + 0.08)) < 1e-9, `newest chunk starts ${ctx.started[4].when - ctx.currentTime} s ahead`)
+  assert.ok(Math.abs(out.stats.lead - (0.08 + TICK)) < 1e-9)
+  assert.equal(out.stats.resyncs, 1)
+})
+
+test('a clock that takes long to start: only the newest four chunks are kept', () => {
+  const { ctx, out } = setup()
+  out.unlock()
+  for (let i = 0; i < 30; i++) tick(out, i / 100)
+  assert.equal(ctx.started.length, 0)
+  ctx.currentTime = 0.02
+  tick(out, 0.3)
+  assert.deepEqual(ctx.started.map((c) => Math.round(c.samples[0] * 100)), [26, 27, 28, 29, 30])
+  assert.ok(ctx.started[0].when >= ctx.currentTime + 0.005)
+  assert.ok(out.stats.lead <= 0.08 + TICK + 1e-9, `lead ${out.stats.lead}`)
+  // From here on it is an ordinary queue.
+  ctx.currentTime += TICK
+  run(ctx, out, 100)
+  assert.equal(out.stats.resyncs, 1)
+  assert.ok(Math.abs(out.stats.lead - (0.08 + TICK)) < 1e-6)
+})
+
+test('the wait for the clock also applies after a resume, and uses both chunk lengths', () => {
+  const { ctx, out } = setup({ sampleRate: 22050 })
+  unlockMoving(ctx, out)
+  run(ctx, out, 20)
+  ctx.state = 'suspended'
+  tick(out)
+  ctx.state = 'running' // resumed, but the clock has not moved since
+  const before = ctx.started.length
+  for (let i = 0; i < 3; i++) tick(out)
+  assert.equal(ctx.started.length, before)
+  ctx.currentTime += 0.01
+  tick(out)
+  assert.equal(ctx.started.length, before + 4)
+  const fresh = ctx.started.slice(before)
+  for (let i = 1; i < 4; i++) assert.ok(Math.abs(fresh[i].when - fresh[i - 1].end) < 1e-9)
+  assert.deepEqual([...new Set(fresh.map((c) => c.frames))].sort(), [367, 368])
 })
 
 test('after a stall the queue starts again 80 ms ahead instead of playing late', () => {
@@ -196,7 +256,7 @@ test('after a stall the queue starts again 80 ms ahead instead of playing late',
 
 test('a chunk is never scheduled in the past', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   // The page runs at 50 ticks per second: the queue drains and must resync, never overlap.
   for (let i = 0; i < 3000; i++) {
     tick(out)
@@ -210,7 +270,7 @@ test('a chunk is never scheduled in the past', () => {
 
 test('a game running ahead of the sound card has chunks left out, not an ever longer queue', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   // 66 ticks for every 60 the sound card plays.
   let longest = 0
   for (let i = 0; i < 6000; i++) {
@@ -247,7 +307,7 @@ test('steady playback reuses its buffers', () => {
 test('a buffer is never reused before its sound is over', () => {
   for (const rate of [48000, 22050]) {
     const { ctx, out } = setup({ sampleRate: rate })
-    out.unlock()
+    unlockMoving(ctx, out)
     const busyUntil = new Map()
     for (let i = 0; i < 2000; i++) {
       tick(out)
@@ -294,7 +354,7 @@ test('volume is clamped to 0–1 and set before or after unlock', () => {
 
 test('a suspended context gets no chunks; when it runs again the queue resyncs', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   run(ctx, out, 10)
   ctx.state = 'suspended'
   assert.equal(out.running, false)
@@ -309,7 +369,7 @@ test('a suspended context gets no chunks; when it runs again the queue resyncs',
 
 test('a failure while scheduling silences the output without throwing; unlock() revives it', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   ctx.failStart = true
   tick(out)
   assert.equal(out.state, 'failed')
@@ -322,7 +382,7 @@ test('a failure while scheduling silences the output without throwing; unlock() 
 
 test('commit() without begin(), or twice, schedules nothing', () => {
   const { ctx, out } = setup()
-  out.unlock()
+  unlockMoving(ctx, out)
   out.commit()
   tick(out)
   out.commit()
@@ -357,9 +417,9 @@ test('a closed context is replaced on the next unlock()', () => {
 
 test('lead and maxLead can be chosen', () => {
   const { ctx, out } = setup({}, { lead: 0.05, maxLead: 0.12 })
-  out.unlock()
+  unlockMoving(ctx, out)
   tick(out)
-  assert.ok(Math.abs(ctx.started[0].when - 0.05) < 1e-12)
+  assert.ok(Math.abs(ctx.started[0].when - (ctx.currentTime + 0.05)) < 1e-12)
   let longest = 0
   for (let i = 0; i < 600; i++) {
     tick(out)

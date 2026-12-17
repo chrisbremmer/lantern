@@ -325,6 +325,60 @@ test('InputMapper: script buttons play either pad and are cleared by releaseAll'
   assert.equal(input.buttons2, 0)
 })
 
+test('InputMapper: latch() still reports a tap that came and went between two ticks', () => {
+  const { input, target } = mapper()
+  assert.equal(input.latch(), 0)
+  target.dispatchEvent(keyEvent('keydown', 'KeyZ'))
+  target.dispatchEvent(keyEvent('keyup', 'KeyZ'))
+  assert.equal(input.buttons, 0, 'nothing is held any more')
+  assert.equal(input.latch(), BTN.A, 'but the next tick sees the press')
+  assert.equal(input.latch(), 0, 'for one tick only')
+})
+
+test('InputMapper: latch() of a held button is just the held button, tick after tick', () => {
+  const { input, target } = mapper()
+  target.dispatchEvent(keyEvent('keydown', 'ArrowLeft'))
+  assert.equal(input.latch(), BTN.LEFT)
+  assert.equal(input.latch(), BTN.LEFT)
+  target.dispatchEvent(keyEvent('keyup', 'ArrowLeft'))
+  target.dispatchEvent(keyEvent('keydown', 'ArrowRight'))
+  assert.equal(input.latch(), BTN.RIGHT, 'a button the game already saw held is simply released')
+  assert.equal(input.latch(), BTN.RIGHT)
+  target.dispatchEvent(keyEvent('keyup', 'ArrowRight'))
+  assert.equal(input.latch(), 0)
+})
+
+test('InputMapper: latch() does not invent presses out of the live getter', () => {
+  const { input, target } = mapper()
+  target.dispatchEvent(keyEvent('keydown', 'KeyZ'))
+  for (let i = 0; i < 5; i++) assert.equal(input.buttons, BTN.A)
+  assert.equal(input.latch(), BTN.A)
+  target.dispatchEvent(keyEvent('keyup', 'KeyZ'))
+  for (let i = 0; i < 5; i++) assert.equal(input.buttons, 0)
+  assert.equal(input.latch(), 0)
+})
+
+test('InputMapper: latch() catches quick taps on the touch pad and from scripts, and latch2() on pad 2', () => {
+  const { input } = mapper()
+  input.setTouchButtons(BTN.B)
+  input.setTouchButtons(0)
+  assert.equal(input.latch(), BTN.B)
+  assert.equal(input.latch(), 0)
+  input.setScriptButtons(BTN.UP, BTN.START)
+  input.setScriptButtons(0, 0)
+  assert.equal(input.latch(), BTN.UP)
+  assert.equal(input.latch2(), BTN.START)
+  assert.equal(input.latch2(), 0)
+})
+
+test('InputMapper: keys released by losing focus are still latched once', () => {
+  const { input, target } = mapper()
+  target.dispatchEvent(keyEvent('keydown', 'KeyX'))
+  target.dispatchEvent(new Event('blur'))
+  assert.equal(input.latch(), BTN.B)
+  assert.equal(input.latch(), 0)
+})
+
 test('InputMapper: destroy removes every listener', () => {
   const { input, target, events } = mapper({ getGamepads: () => [gamepad([0])] })
   input.destroy()

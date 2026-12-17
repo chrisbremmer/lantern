@@ -222,6 +222,8 @@ export class InputMapper {
     this._script2 = 0
     this._last1 = 0
     this._last2 = 0
+    this._seen1 = 0 // every button that went down since the last latch()
+    this._seen2 = 0
     this._target = null
     this._getGamepads = opts.getGamepads ?? defaultGetGamepads
     this._onChange = opts.onChange ?? null
@@ -371,6 +373,26 @@ export class InputMapper {
     return this._pad2 | this._script2
   }
 
+  /**
+   * Pad 1's bits for the machine tick that is about to run: what is held now, plus
+   * anything that was pressed and already let go again since the previous latch. A
+   * tap that falls between two ticks (a quick finger, or a page that hitched) is thus
+   * still seen by the game, for one tick.
+   * @returns {number}
+   */
+  latch() {
+    const bits = this._seen1 | this.buttons
+    this._seen1 = 0
+    return bits
+  }
+
+  /** Pad 2's bits for the next machine tick; see latch(). @returns {number} */
+  latch2() {
+    const bits = this._seen2 | this.buttons2
+    this._seen2 = 0
+    return bits
+  }
+
   _readGamepads() {
     try {
       return this._getGamepads()
@@ -382,6 +404,8 @@ export class InputMapper {
   _changed() {
     const a = this.buttons
     const b = this.buttons2
+    this._seen1 |= a
+    this._seen2 |= b
     if (a === this._last1 && b === this._last2) return
     this._last1 = a
     this._last2 = b
