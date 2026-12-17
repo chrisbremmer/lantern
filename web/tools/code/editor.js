@@ -122,7 +122,8 @@ export class CodeEditor {
         spellcheck: false,
         autocomplete: 'off',
         autocapitalize: 'off',
-        attrs: { autocorrect: 'off', wrap: 'off', 'aria-label': 'Wick code', 'aria-describedby': `${id}-help`, 'aria-autocomplete': 'list' },
+        // data-undo: mod+Z here is the studio's (the workspace's) undo, not the text box's own.
+        attrs: { autocorrect: 'off', wrap: 'off', 'aria-label': 'Wick code', 'aria-describedby': `${id}-help`, 'aria-autocomplete': 'list', 'data-undo': 'workspace' },
       })
     )
     this.input.setAttribute('wrap', 'off')
@@ -303,12 +304,14 @@ export class CodeEditor {
 
   #onBeforeInput(event) {
     // Undo and redo belong to the workspace, also when the browser's menus ask for them.
-    if (event.inputType === 'historyUndo') {
+    // The browser keeps one undo stack for the whole page, so mod+Z pressed in a dialog
+    // or on a button can land here although the editor does not have focus: that must
+    // not change the cart behind the user's back.
+    if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
       event.preventDefault()
-      this.#opts.onUndo?.()
-    } else if (event.inputType === 'historyRedo') {
-      event.preventDefault()
-      this.#opts.onRedo?.()
+      if (document.activeElement !== this.input) return
+      if (event.inputType === 'historyUndo') this.#opts.onUndo?.()
+      else this.#opts.onRedo?.()
     } else {
       this.#before = { start: this.input.selectionStart, end: this.input.selectionEnd, length: this.input.value.length }
     }

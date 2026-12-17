@@ -164,8 +164,12 @@ export function createPreview({ ui, workspace, onReveal }) {
   const onWorkspaceBuild = (event) => showBuild(event.detail)
   const onWorkspaceChange = () => scheduleBuild()
   const onWorkspaceLoad = () => {
-    // Another cart: what is running is no longer the cart on the bench.
+    // Another cart: what is running is no longer the cart on the bench, and the sizes
+    // of the last good build belong to the cart that is gone.
     stop()
+    code.set(0, CODE_LIMIT)
+    ram.set(0, RAM_LIMIT)
+    meters.dataset.stale = 'true'
     scheduleBuild(0)
     nameScreen()
   }
@@ -236,6 +240,8 @@ export function createPreview({ ui, workspace, onReveal }) {
 
   // ── run, stop, reset ──────────────────────────────────────────────────────────
   let destroyed = false
+  /** The "not run" note of the last refused Run, if it is still up. @type {{ dismiss(): void } | null} */
+  let refusedToast = null
 
   /**
    * Build the cart and run it from the start.
@@ -253,10 +259,14 @@ export function createPreview({ ui, workspace, onReveal }) {
       flashStatus()
       if (!quiet) {
         const first = summary.problems.find((p) => p.target)
-        ui.toast(`${summary.text}. The cart was not run.`, 'error', first ? { action: { label: 'Show', onClick: () => onReveal(first.target) } } : {})
+        // One note at a time: pressing Run again must not pile them up.
+        refusedToast?.dismiss()
+        refusedToast = ui.toast(`${summary.text}. The cart was not run.`, 'error', first ? { action: { label: 'Show', onClick: () => onReveal(first.target) } } : {})
       }
       return false
     }
+    refusedToast?.dismiss()
+    refusedToast = null
     try {
       runtime.load(result.rom, { saveKey: saveKey() })
     } catch (error) {

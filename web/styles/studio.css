@@ -31,6 +31,13 @@
   pointer-events: none;
 }
 
+/* The preview never takes the room the tool area needs (568 px with the divider, as in studio.js), whatever size
+ * was remembered or dragged and however narrow the window became since; it keeps at
+ * least the 288 px of its smallest layout. */
+.studio-split.lt-split--row.lt-split--fixed-second {
+  grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--split-size), max(288px, calc(100% - 568px))));
+}
+
 .studio-work {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
