@@ -111,6 +111,15 @@ for (const { surface, entries } of CALLABLES) {
           }
         }
       }
+      // nil (04-wick.md §2) may stand only "where a str or ref S is expected": a str
+      // parameter. An overloaded first parameter expects no one type, so not there.
+      const args = s.params.map((_, j) => (j === k ? 'nil' : sample(s, j)))
+      const r = compile(`fn w() {\n  ${callOf(s, args)}\n}`)
+      const want = p.kind === 'str' && !(k === 0 && entries.length > 1)
+      const got = r.ok ? true : r.errors[0].code === 'E_TYPE' ? false : r.errors[0].code
+      if (got !== want) {
+        wrong.push(`${callOf(s, args)}: ${p.name} (${p.kind}) given nil: expected ${want ? 'ok' : 'E_TYPE'}, got ${got === true ? 'ok' : got === false ? 'E_TYPE' : got}`)
+      }
     })
     assert.deepEqual(wrong, [])
   })

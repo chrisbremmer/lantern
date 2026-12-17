@@ -6,7 +6,7 @@ import { expectError, expectErrorAt, expectErrorOneOf, expectOk, fixRaw, fmtFix 
 
 const KEYWORDS = [
   'const', 'var', 'struct', 'fn', 'let', 'if', 'else', 'while', 'loop', 'for', 'in', 'step',
-  'break', 'continue', 'return', 'true', 'false', 'int', 'fix', 'bool', 'byte', 'str', 'ref',
+  'break', 'continue', 'return', 'true', 'false', 'nil', 'int', 'fix', 'bool', 'byte', 'str', 'ref',
 ]
 
 // ---------------------------------------------------------------------------

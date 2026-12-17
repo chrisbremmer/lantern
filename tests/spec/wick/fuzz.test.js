@@ -483,8 +483,33 @@ function buildProgram(r, vars, exprs, modes) {
     }
     emit(mode, body)
   }
-  const source = `${top.join('\n')}\n${fns.join('\n')}\nfn init() {\n${calls.join('\n')}\n}\n`
-  return { source, expected, labels }
+  fns.push(`fn init() {\n${calls.join('\n')}\n}`)
+  return { source: arrange(r, top, fns), expected, labels }
+}
+
+/**
+ * Lay out a program. 04-wick.md §3: "Inside function bodies … every top-level
+ * declaration of the program is visible, wherever it is in the file", while a top-level
+ * constant expression needs its constants declared earlier. So the constants and
+ * globals keep their order, and the functions (in any order) may go anywhere among
+ * them without changing what the program does. One program in four keeps the plain
+ * layout: declarations, then functions, then init.
+ */
+function arrange(r, top, fns) {
+  if (r.chance(0.25)) return `${top.join('\n')}\n${fns.join('\n')}\n`
+  const shuffled = [...fns]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = r.int(i + 1)
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  const out = []
+  let t = 0
+  let f = 0
+  while (t < top.length || f < shuffled.length) {
+    const takeTop = f >= shuffled.length || (t < top.length && r.int(top.length + shuffled.length) < top.length)
+    out.push(takeTop ? top[t++] : shuffled[f++])
+  }
+  return `${out.join('\n')}\n`
 }
 
 /** Compile and run a generated program and compare its trace with the reference. */

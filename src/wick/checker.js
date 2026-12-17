@@ -1000,7 +1000,7 @@ class Checker {
     if (sym) return sym
     const later = this.valueDecls.get(name)
     if (later === this.current) {
-      const what = later.kind === 'Const' ? `constant '${name}' cannot be used in its own value` : `global '${name}' cannot be used in its own initial value`
+      const what = later.kind === 'Const' ? `constant '${name}' cannot be used in its own value` : `global '${name}' cannot be used in its own declaration`
       this.error('E_UNDEFINED', node, `${what}; it does not exist yet`)
     } else if (later && later.kind === 'Const') {
       this.error(

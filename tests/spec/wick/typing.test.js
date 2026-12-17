@@ -5,6 +5,11 @@
 // the rules in §5; the actual static type of an accepted expression is found by
 // probing which annotated `let` accepts it (int also fits a fix slot, so int is
 // probed first).
+//
+// nil is tried everywhere as well. §2: it "has no type of its own: it may appear only
+// where a `str` or `ref S` is expected — as the value of an assignment, initialiser,
+// argument or `return`, and as one side of `==` / `!=` whose other side is a `str` or
+// `ref`. Anywhere else … it is `E_TYPE`."
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compile, expectError, expectErrorOneOf, expectOk } from './_util.js'
@@ -35,6 +40,8 @@ const LITS = {
 }
 
 const numeric = (t) => t === 'int' || t === 'fix'
+/** The types whose null value nil is. */
+const nullable = (t) => t === 'str' || t === 'refP' || t === 'refQ'
 
 const ARITH = ['+', '-', '*', '/', '%']
 const BITWISE = ['&', '|', '^', '<<', '>>']
@@ -103,6 +110,10 @@ test('the probe itself tells the scalar types apart', () => {
   assert.equal(probeConst('1'), 'int')
   assert.equal(probeConst('1.0'), 'fix')
   assert.equal(probeConst('false'), 'bool')
+  // nil has no type, so it cannot give one to a let or a constant
+  assert.equal(probe('nil'), null)
+  assert.equal(probe('(nil)'), null)
+  assert.equal(probeConst('nil'), null)
 })
 
 for (const op of [...ARITH, ...BITWISE, ...ORDER, ...EQUAL, ...LOGIC]) {
@@ -148,9 +159,41 @@ for (const op of [...ARITH, ...BITWISE, ...ORDER, ...EQUAL, ...LOGIC]) {
   })
 }
 
+for (const op of [...ARITH, ...BITWISE, ...ORDER, ...EQUAL, ...LOGIC]) {
+  test(`typing of ${op} with nil on either side, against every operand type`, () => {
+    const wrong = []
+    const expect = (expr, want, got) => {
+      if (got !== want) wrong.push(`${expr}: expected ${want ?? 'E_TYPE'}, got ${got ?? 'E_TYPE'}`)
+    }
+    for (const a of TYPES) {
+      const want = EQUAL.includes(op) && nullable(a) ? 'bool' : null
+      for (const operand of [VARS[a][0], LITS[a][0]]) {
+        for (const expr of [`${operand} ${op} nil`, `nil ${op} ${operand}`, `(nil) ${op} (${operand})`]) {
+          expect(expr, want, probe(expr))
+        }
+      }
+      if (a === 'int' || a === 'fix' || a === 'bool' || a === 'str') {
+        for (const expr of [`${LITS[a][0]} ${op} nil`, `nil ${op} ${LITS[a][0]}`]) {
+          expect(`const Z = ${expr}`, want, probeConst(expr))
+        }
+      }
+    }
+    // nil against nil has no type on either side
+    expect(`nil ${op} nil`, null, probe(`nil ${op} nil`))
+    expect(`const Z = nil ${op} nil`, null, probeConst(`nil ${op} nil`))
+    assert.deepEqual(wrong, [])
+  })
+}
+
 for (const op of ['-', '!', '~']) {
   test(`typing of unary ${op} against every operand type`, () => {
     const wrong = []
+    for (const expr of [`${op}nil`, `${op}(nil)`]) {
+      const got = probe(expr)
+      if (got !== null) wrong.push(`${expr}: expected E_TYPE, got ${got}`)
+      const constGot = probeConst(expr)
+      if (constGot !== null) wrong.push(`const Z = ${expr}: expected E_TYPE, got ${constGot}`)
+    }
     for (const a of TYPES) {
       const want = unaryResult(op, a)
       for (const operand of [VARS[a][0], LITS[a][0]]) {
@@ -169,7 +212,7 @@ for (const op of ['-', '!', '~']) {
 
 // ---------------------------------------------------------------------------
 // What may be stored where: the only implicit conversion is int -> fix (and a byte
-// slot takes an int).
+// slot takes an int). nil goes where a str or a ref is expected and nowhere else.
 
 const TARGET_DECLS = `
 ${DECLS}
@@ -196,7 +239,13 @@ fn takerefP(x: ref P) { }
 `
 
 const fits = (target, value) =>
-  target === value || (target === 'fix' && value === 'int') || (target === 'byte' && value === 'int')
+  value === 'nil'
+    ? nullable(target)
+    : target === value || (target === 'fix' && value === 'int') || (target === 'byte' && value === 'int')
+
+/** The value types to try, and how to write a value of each. */
+const VALUES = [...TYPES, 'nil']
+const operandsOf = (value) => (value === 'nil' ? ['nil', '(nil)'] : [VARS[value][0], LITS[value][0]])
 
 const CONTEXTS = [
   ['let with a type', false, (t, v) => `let z: ${SPELL[t]} = ${v}`],
@@ -213,8 +262,8 @@ for (const [what, allowsByte, stmt] of CONTEXTS) {
   test(`${what}: every target type against every value type`, () => {
     const wrong = []
     for (const target of ['int', 'fix', 'bool', 'str', 'refP', ...(allowsByte ? ['byte'] : [])]) {
-      for (const value of TYPES) {
-        for (const operand of [VARS[value][0], LITS[value][0]]) {
+      for (const value of VALUES) {
+        for (const operand of operandsOf(value)) {
           const src = `${TARGET_DECLS}\nfn w(${PARAMS}) {\n  ${stmt(target, operand)}\n}\n`
           const r = compile(src)
           const want = fits(target, value)
@@ -232,8 +281,8 @@ for (const [what, allowsByte, stmt] of CONTEXTS) {
 test('return: every result type against every value type', () => {
   const wrong = []
   for (const target of ['int', 'fix', 'bool', 'str', 'refP']) {
-    for (const value of TYPES) {
-      for (const operand of [VARS[value][0], LITS[value][0]]) {
+    for (const value of VALUES) {
+      for (const operand of operandsOf(value)) {
         const r = compile(`${DECLS}\nfn w(${PARAMS}) -> ${SPELL[target]} {\n  return ${operand}\n}\n`)
         const want = fits(target, value)
         const got = r.ok ? true : r.errors[0].code === 'E_TYPE' ? false : r.errors[0].code
@@ -251,16 +300,22 @@ test('global and constant initialisers: every declared type against every litera
     const got = r.ok ? true : r.errors[0].code === 'E_TYPE' ? false : r.errors[0].code
     if (got !== want) wrong.push(`${src.trim().split('\n').pop()}: expected ${want ? 'ok' : 'E_TYPE'}, got ${got === true ? 'ok' : got === false ? 'E_TYPE' : got}`)
   }
-  for (const value of ['int', 'fix', 'bool', 'str']) {
-    const lit = LITS[value][0]
+  for (const value of ['int', 'fix', 'bool', 'str', 'nil']) {
+    const lit = value === 'nil' ? 'nil' : LITS[value][0]
     for (const target of ['int', 'fix', 'bool', 'str', 'byte']) {
       record(`var x: ${target} = ${lit}`, fits(target, value))
       record(`var x: ${target}[2] = [${lit}]`, fits(target, value))
       record(`var x: ${target}[2] = [${target === 'str' ? '""' : target === 'bool' ? 'false' : '0'}, ${lit}]`, fits(target, value))
     }
-    record(`struct P { v: int }\nvar x: ref P = ${lit}`, false)
+    // the only constant expression of a ref type is nil
+    record(`struct P { v: int }\nvar x: ref P = ${lit}`, value === 'nil')
     if (value !== 'str') {
       for (const target of ['int', 'fix', 'bool']) record(`const X: ${target} = ${lit}`, fits(target, value))
+    }
+    if (value === 'nil') {
+      record('const X: str = nil', true)
+      record('var x = nil', false)
+      record('const X = nil', false)
     }
   }
   assert.deepEqual(wrong, [])

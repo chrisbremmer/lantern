@@ -553,18 +553,11 @@ test('a local goes out of scope at the end of its block', () => {
   rejects('fn init() { let z = z + 1 }', 'E_UNDEFINED', '1:21')
 })
 
-test('functions may be used before their declaration; values and structs may not', () => {
+test('functions may be used before their declaration', () => {
   good('fn init() { trace(later(2)) }\nfn later(x: int) -> int { return other(x) + 1 }\nfn other(x: int) -> int { return x }')
-  rejects('const A = B\nconst B = 1', 'E_UNDEFINED', '1:11')
-  rejects('var a: int[N]\nconst N = 4', 'E_UNDEFINED', '1:12')
-  rejects('var p: P\nstruct P { x: int }', 'E_UNDEFINED', '1:8')
-  rejects('struct A { b: ref B }\nstruct B { v: int }', 'E_UNDEFINED', '1:15')
-  rejects('fn f(p: ref P) { }\nstruct P { x: int }', 'E_UNDEFINED', '1:9')
-  const e = rejects('fn init() { g = 1 }\nvar g = 0', 'E_UNDEFINED', '1:13')
-  assert.match(e.message, /before it is declared \(line 2\)/)
-  rejects('fn init() { let p: ref P }\nstruct P { x: int }', 'E_UNDEFINED', '1:20')
-  rejects('fn init() { trace(K) }\nconst K = 1', 'E_UNDEFINED', '1:19')
 })
+
+// The order rules for constants, globals and structs (04-wick.md §3) are in order.test.js.
 
 test('unknown names get a suggestion when one is close', () => {
   assert.match(rejects('var score = 0\nfn init() { scroe = 1 }', 'E_UNDEFINED').message, /did you mean 'score'/)

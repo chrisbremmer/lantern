@@ -37,6 +37,8 @@ function sx(n) {
       return JSON.stringify(n.value)
     case 'Bool':
       return String(n.value)
+    case 'Nil':
+      return 'nil'
     case 'Ident':
       return n.name
     case 'Call':
@@ -104,6 +106,7 @@ test('primary expressions', () => {
   assert.equal(expr('"hi"'), '"hi"')
   assert.equal(expr('true'), 'true')
   assert.equal(expr('false'), 'false')
+  assert.equal(expr('nil'), 'nil')
   assert.equal(expr('x'), 'x')
   assert.equal(expr('f()'), 'f()')
   assert.equal(expr('f(1)'), 'f(1)')
@@ -112,6 +115,10 @@ test('primary expressions', () => {
   assert.equal(expr('fix(3)'), 'fix(3)')
   assert.equal(expr('(x)'), 'x')
   assert.equal(expr('((1))'), '1')
+  assert.equal(expr('(nil)'), 'nil')
+  assert.equal(expr('a == nil'), '(a == nil)')
+  assert.equal(expr('nil != a.b[1]'), '(nil != a.b[1])')
+  assert.equal(expr('f(nil, x)'), 'f(nil, x)')
 })
 
 test('postfix: index and field chains', () => {
@@ -375,6 +382,9 @@ test('keywords cannot be names', () => {
   assert.deepEqual(bad('fn f() { let x = a.in }'), ['E_SYNTAX@1:20'])
   assert.deepEqual(bad('fn f() { let x = bool }'), ['E_SYNTAX@1:18'])
   assert.deepEqual(bad('fn f() { let x = int }'), ['E_SYNTAX@1:18'])
+  assert.deepEqual(bad('fn f() { let nil = 1 }'), ['E_SYNTAX@1:14'])
+  assert.deepEqual(bad('var nil = 1'), ['E_SYNTAX@1:5'])
+  assert.deepEqual(bad('fn f() { let x = a.nil }'), ['E_SYNTAX@1:20'])
 })
 
 test('unbalanced brackets', () => {
@@ -452,7 +462,7 @@ test('nesting deeper than the limit is E_LIMIT, not a crash', () => {
 
 test('the parser never throws on token soup', () => {
   const pieces = ['fn', 'var', 'const', 'struct', 'let', 'if', 'else', 'while', 'loop', 'for', 'in', 'step', 'break',
-    'continue', 'return', 'true', 'int', 'ref', 'x', 'y', 'f', '1', '2.5', '"s"', '(', ')', '[', ']', '{', '}', ',', ':',
+    'continue', 'return', 'true', 'nil', 'int', 'ref', 'x', 'y', 'f', '1', '2.5', '"s"', '(', ')', '[', ']', '{', '}', ',', ':',
     ';', '.', '..', '->', '=', '+=', '+', '-', '*', '<', '==', '&&', '!', '&', '\n', '\n']
   let seed = 12345
   const rnd = (n) => {

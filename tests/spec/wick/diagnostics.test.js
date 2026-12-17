@@ -388,7 +388,7 @@ test('never throws: random token soup', () => {
   const r = rng(0x50fa)
   const tokens = [
     'const', 'var', 'struct', 'fn', 'let', 'if', 'else', 'while', 'loop', 'for', 'in', 'step', 'break',
-    'continue', 'return', 'true', 'false', 'int', 'fix', 'bool', 'byte', 'str', 'ref',
+    'continue', 'return', 'true', 'false', 'nil', 'int', 'fix', 'bool', 'byte', 'str', 'ref',
     '(', ')', '{', '}', '[', ']', ',', ':', ';', '->', '..', '.', '\n', '\n',
     '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=',
     '||', '&&', '==', '!=', '<', '<=', '>', '>=', '|', '^', '&', '<<', '>>', '+', '-', '*', '/', '%', '!', '~',

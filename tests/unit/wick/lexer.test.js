@@ -34,7 +34,7 @@ test('identifiers, keywords and operators', () => {
 })
 
 test('every keyword is reserved, and near-misses are identifiers', () => {
-  const all = 'const var struct fn let if else while loop for in step break continue return true false int fix bool byte str ref'.split(' ')
+  const all = 'const var struct fn let if else while loop for in step break continue return true false nil int fix bool byte str ref'.split(' ')
   assert.equal(KEYWORDS.size, all.length)
   for (const k of all) {
     assert.deepEqual(toks(k), [`kw:${k}`])
