@@ -160,6 +160,8 @@ var last_move = -1
 var passed_side = 0
 var anim_wait = 0
 var moves_made = 0
+var human_moves = 0                 // discs the human placed this game (a quit after one counts)
+var undos = 0                       // undos used this game (a game won with undo sets no best)
 var count_rows = 8                  // the end-of-game tally counts this many rows
 var pop: int[3]                     // frames left of a score's "pop" when it changes
 var shown: int[3]                   // the count last seen, per side
@@ -245,16 +247,24 @@ fn init() {
   }
   build_order()
   capture_words()
-  let h = load(SLOT_HINTS)
-  hints = h == 0
+  hints = load(SLOT_HINTS) != 1
   level = load(SLOT_OPP)
-  if level < 0 || level > 3 { level = 2 }
+  if level < 0 || level > 3 { level = 0 }
   you = load(SLOT_SIDE)
   if you != DAWN { you = DUSK }
   fade = 0.0
   go(ST_TITLE)
   music(0)
 }
+
+// A saved count, kept to 0..hi whatever the battery holds, so a damaged save can
+// never print a negative record or run off the screen.
+fn load_count(slot: int, hi: int) -> int {
+  return clamp(load(slot), 0, hi)
+}
+
+const MAX_COUNT = 999
+const MAX_MARGIN = 64
 
 // Squares sorted by positional value, so the search tries corners first.
 fn build_order() {
@@ -465,7 +475,7 @@ fn new_game() {
       cpu_min = 34
     } else {
       cpu_maxdepth = 16
-      cpu_noise = 0
+      cpu_noise = 6                     // small: only breaks near-ties, so no line repeats
       cpu_soft = 45
       cpu_hard = 140
       cpu_min = 30
@@ -475,6 +485,8 @@ fn new_game() {
   hist_n = 0
   last_move = -1
   moves_made = 0
+  human_moves = 0
+  undos = 0
   paused = false
   pause_sel = 0
   cur_c = 2
@@ -634,6 +646,11 @@ fn update_play() {
   if phase == PH_INPUT { update_input() }
   else if phase == PH_THINK { update_think() }
   else if phase == PH_ANIM {
+    // a move regretted at once can be taken back while it is still turning
+    if pressed(BTN_B) {
+      undo()
+      return
+    }
     anim_wait -= 1
     if anim_wait <= 0 {
       turn = 3 - turn
@@ -685,10 +702,14 @@ fn update_pause() {
     } else {
       paused = false
       sfx(30)
+      // leaving a game you have played into counts as a game played (and not won)
+      if quit_counts() { count_game_played() }
       fade_go(ST_TITLE)
     }
   }
 }
+
+fn quit_counts() -> bool { return level < 3 && human_moves > 0 }
 
 fn update_cursor_motion() {
   cur_x = lerp(cur_x, fix(cell_x(cur_c)), 0.45)
@@ -747,6 +768,7 @@ fn undo() {
     return
   }
   memcpy(GB, HB + target * BS, BS)
+  undos += 1
   turn = hist_turn[target]
   last_move = hist_last[target]
   hist_n = target
@@ -770,6 +792,7 @@ fn place(s: int) {
     hist_n += 1
   }
   moves_made += 1
+  if is_human[turn] { human_moves += 1 }
   let p = turn
   let o = 3 - p
   gb[s] = p
@@ -915,28 +938,37 @@ fn finish_game() {
   res_new_best = false
   if level < 3 {
     res_you_won = res_winner == you
-    let played = load(SLOT_PLAYED + level) + 1
-    save(SLOT_PLAYED + level, played)
-    res_played = played
-    res_wins = load(SLOT_WINS + level)
+    count_game_played()
+    res_wins = load_count(SLOT_WINS + level, MAX_COUNT)
     if res_you_won {
-      res_wins += 1
+      res_wins = min(res_wins + 1, res_played)
       save(SLOT_WINS + level, res_wins)
-      if res_margin > load(SLOT_BEST + level) {
+      // the best margin is a record of clean wins: a game won with undo does not set it
+      if undos == 0 && res_margin > load_count(SLOT_BEST + level, MAX_MARGIN) {
         save(SLOT_BEST + level, res_margin)
         res_new_best = true
       }
     }
   } else {
-    save(SLOT_FRIEND, load(SLOT_FRIEND) + 1)
+    save(SLOT_FRIEND, min(load_count(SLOT_FRIEND, MAX_COUNT) + 1, MAX_COUNT))
   }
   music()
-  if level < 3 && !res_you_won && res_winner != 0 { sfx(30) } else { sfx(29) }
+  if res_winner == 0 { sfx(34) }
+  else if level < 3 && !res_you_won { sfx(30) }
+  else { sfx(29) }
   go(ST_OVER)
+}
+
+// One more game played against the computer (finished, or quit after a move).
+fn count_game_played() {
+  res_played = min(load_count(SLOT_PLAYED + level, MAX_COUNT) + 1, MAX_COUNT)
+  save(SLOT_PLAYED + level, res_played)
 }
 
 fn update_over() {
   update_anims()
+  // once the jingle has rung out, a quiet loop keeps the results screen company
+  if state_t == 100 { music(2) }
   let target = 0.0
   if res_winner == DUSK { target = -1.0 }
   if res_winner == DAWN { target = 1.0 }
@@ -954,6 +986,11 @@ fn update_over() {
 
 // ================================================================ the computer
 fn update_think() {
+  // B takes back your last move without waiting for the computer's answer
+  if pressed(BTN_B) {
+    undo()
+    return
+  }
   think_t += 1
   if !think_done {
     work = WORK_PER_FRAME
@@ -1006,11 +1043,15 @@ fn start_think() {
     }
   }
   r_n = gen_moves(0)
+  // Noise is added to each root move's score. BLAZE's is small, except in the first
+  // few moves, where the replies are nearly equal and variety costs it nothing.
+  let nz = cpu_noise
+  if cpu_mobility && moves_made < 6 { nz = 18 }
   for i in 0..r_n {
     r_moves[i] = s_moves[i]
     r_score[i] = 0
     r_noise[i] = 0
-    if cpu_noise > 0 { r_noise[i] = rnd(cpu_noise * 2 + 1) - cpu_noise }
+    if nz > 0 { r_noise[i] = rnd(nz * 2 + 1) - nz }
   }
   best_move = r_moves[0]
   if r_n == 1 {
@@ -1452,20 +1493,30 @@ fn draw_title() {
   let c0 = 3
   let c1 = 3
   if menu_row == 0 { c0 = 5 } else { c1 = 5 }
-  // row 0: opponent
+  // row 0: opponent, with one to three flames for its strength
   let s = opp_names[level]
-  let x = (192 - 6 * (len(s) + 9)) / 2
+  let n = len(s) + 7
+  if level < 3 { n += 4 }
+  let x = (192 - 6 * n) / 2
   x = print("< VS ", x, 88, c0)
   x = print(s, x, 88, 6)
+  if level < 3 {
+    for i in 0..3 {
+      let fl = 69
+      if i <= level { fl = 68 }
+      sprite(fl, x + 6 + i * 6, 87)
+    }
+    x += 24
+  }
   print(" >", x, 88, c0)
   // row 1: side, or a note for two players
   if level < 3 {
     let label = "< YOU: DUSK, MOVE FIRST >"
     if you == DAWN { label = "< YOU: DAWN, MOVE SECOND >" }
     center(label, 98, c1)
-    let wins = load(SLOT_WINS + level)
-    let played = load(SLOT_PLAYED + level)
-    let best = load(SLOT_BEST + level)
+    let played = load_count(SLOT_PLAYED + level, MAX_COUNT)
+    let wins = min(load_count(SLOT_WINS + level, MAX_COUNT), played)
+    let best = load_count(SLOT_BEST + level, MAX_MARGIN)
     let w = 6 * (digits(wins) + digits(played) + 9)
     if best > 0 { w += 6 * (digits(best) + 8) }
     x = (192 - w) / 2
@@ -1653,8 +1704,13 @@ fn draw_cursor() {
   if cur_shake > 0 { x += int(sin(fix(cur_shake) / 4) * 2) }
   let s = sq_of(cur_r, cur_c)
   let ok = legal[s]
-  if ok {
-    if turn == DUSK { sprite(32, x + 1, y + 1, 0, 2, 2) } else { sprite(34, x + 1, y + 1, 0, 2, 2) }
+  // the see-through disc belongs to the target square: show it there, and only once
+  // the bracket has (nearly) arrived, so it never hatches a real disc on the way
+  let tx = cell_x(cur_c)
+  let ty = cell_y(cur_r)
+  let arrived = abs(cur_x - fix(tx)) <= 2.0 && abs(cur_y - fix(ty)) <= 2.0
+  if ok && arrived {
+    if turn == DUSK { sprite(32, tx + 1, ty + 1, 0, 2, 2) } else { sprite(34, tx + 1, ty + 1, 0, 2, 2) }
   }
   let pulse = int(sin(fix(state_t) / 30) * 1.5 + 1.5)
   let c = 5
@@ -1835,13 +1891,14 @@ fn draw_pass_banner() {
 }
 
 fn draw_pause() {
-  fill(BX + 10, BY + 22, 92, 68, 0)
-  rect(BX + 10, BY + 22, 92, 68, 3)
+  fill(BX + 10, BY + 22, 92, 72, 0)
+  rect(BX + 10, BY + 22, 92, 72, 3)
   let ww = word_width(W_PAUSED, 2)
   draw_word(W_PAUSED, BX + 56 - ww / 2, BY + 28, 2, 5, 4, 1, 0)
   pause_item(0, "RESUME", BY + 50)
   if hints { pause_item(1, "HINTS: ON", BY + 61) } else { pause_item(1, "HINTS: OFF", BY + 61) }
   pause_item(2, "QUIT GAME", BY + 72)
+  if pause_sel == 2 && quit_counts() { print("COUNTS AS LOSS", BX + 15, BY + 83, 8) }
 }
 
 fn pause_item(i: int, s: str, y: int) {
@@ -1900,6 +1957,14 @@ fn draw_results() {
       let x3 = cx - 6 * (10 + digits(res_margin)) / 2
       x3 = print("NEW BEST +", x3, y + 51, 6)
       print(res_margin, x3, y + 51, 6)
+    } else if res_you_won && undos > 0 {
+      // say why a won game set no record
+      let n4 = 15 + digits(undos)
+      if undos > 1 { n4 += 1 }
+      let x4 = cx - 6 * n4 / 2
+      x4 = print("WON WITH ", x4, y + 51, 2)
+      x4 = print(undos, x4, y + 51, 3)
+      if undos == 1 { print(" UNDO", x4, y + 51, 2) } else { print(" UNDOS", x4, y + 51, 2) }
     }
   }
 }
@@ -1909,54 +1974,54 @@ fn draw_results() {
 ; two-thirds and one-third width, then edge-on, then the other face opening back up.
 ; Dusk disc, full: plum body, lavender rim lit from the top-left, a mist crescent
 # 0 2x2
-....3333........
-..33111122......
+....4444........
+..44111133......
+.4111111113.....
+.4144111113.....
+411411111112....
+414411111112....
+41ff11111112....
+411441111112....
+.3144444112.....
 .3111111112.....
-.3144111112.....
-311411111111....
-314411111111....
-31ff11111111....
-311441111111....
-.2144444111.....
-.2111111111.....
-..22111111......
-....1111........
+..33111122......
+....2222........
 ................
 ................
 ................
 ................
 ; Dusk disc, two-thirds turned
 # 2 2x2
-....3333........
+....4444........
+...411113.......
+...411113.......
+..41411113......
+..41411112......
+..41411112......
+..41f11112......
+..41411112......
+..41444112......
 ...311112.......
 ...311112.......
-..31411112......
-..31411111......
-..31411111......
-..31f11111......
-..31411111......
-..31444111......
-...211111.......
-...211111.......
-....2111........
+....3222........
 ................
 ................
 ................
 ................
 ; Dusk disc, one-third turned
 # 4 2x2
-.....33.........
-.....33.........
+.....44.........
+.....44.........
+....4113........
+....4113........
+....4113........
+....4112........
+....4112........
+....4112........
 ....3112........
 ....3112........
-....3112........
-....3111........
-....3111........
-....3111........
-....2111........
-....2111........
-.....21.........
-.....11.........
+.....32.........
+.....22.........
 ................
 ................
 ................
@@ -2053,18 +2118,18 @@ fn draw_results() {
 ................
 ; Dusk ghost: where a disc would go
 # 32 2x2
-....3333........
-..33.1.133......
-.31.1.1.1.3.....
-.3.1.1.1.13.....
-3.1.1.1.1.13....
-31.1.1.1.1.3....
-3.1.1.1.1.13....
-31.1.1.1.1.3....
-.31.1.1.1.3.....
-.3.1.1.1.13.....
-..331.1.33......
-....3333........
+....4444........
+..44.1.144......
+.41.1.1.1.4.....
+.4.1.1.1.14.....
+4.1.1.1.1.14....
+41.1.1.1.1.4....
+4.1.1.1.1.14....
+41.1.1.1.1.4....
+.41.1.1.1.4.....
+.4.1.1.1.14.....
+..441.1.44......
+....4444........
 ................
 ................
 ................
@@ -2127,10 +2192,10 @@ fn draw_results() {
 # 64
 ........
 ........
-...33...
-..3333..
-..3333..
-...33...
+...43...
+..4334..
+..4334..
+...43...
 ........
 ........
 ; legal-move hint for Dawn
@@ -2162,6 +2227,26 @@ fn draw_results() {
 ..5665..
 ...56...
 ........
+........
+; strength pip on the title, lit
+# 68
+..8.....
+..88....
+.878....
+.8778...
+87678...
+87678...
+.888....
+........
+; strength pip on the title, unlit
+# 69
+..2.....
+..22....
+.212....
+.2112...
+21112...
+21112...
+.222....
 ........
 == instruments ==
 ; 0: lead - soft 25% pulse that settles and sings, a little vibrato
@@ -2411,6 +2496,224 @@ E-3 2 7
 A-3 2 5
 C#4 2 6
 A-3 2 5
+; THE SONG, second half: melody B (12-15) over the same chords and bass.
+; melody B over Dm, Bb - the answer: high, then falling
+# 12 speed=9
+A-5 0 b
+...
+...
+G-5 0 9
+F-5 0 a
+...
+E-5 0 9
+F-5 0 a
+D-5 0 b
+...
+...
+...
+F-5 0 a
+...
+D-5 0 9
+C-5 0 9
+; melody B over F, C
+# 13 speed=9
+A-4 0 a
+C-5 0 9
+F-5 0 b
+...
+...
+...
+G-5 0 9
+F-5 0 9
+G-5 0 b
+...
+E-5 0 a
+...
+C-5 0 a
+...
+D-5 0 9
+E-5 0 9
+; melody B over Gm, Dm
+# 14 speed=9
+F-5 0 b
+...
+D-5 0 a
+...
+A#4 0 a
+...
+D-5 0 9
+G-5 0 a
+A-5 0 b
+...
+...
+...
+F-5 0 a
+...
+D-5 0 9
+F-5 0 9
+; melody B over Bb, A - ends open on A, back to the first tune
+# 15 speed=9
+F-5 0 b
+...
+D-5 0 a
+...
+F-5 0 a
+...
+D-5 0 9
+C-5 0 9
+C#5 0 b
+...
+...
+E-5 0 a
+A-4 0 b
+...
+...
+off
+; THE RESULTS LOOP, speed 12: soft arpeggios (16-19) and a slow melody (35-38).
+; results: arpeggio 8, soft and slow
+# 16 speed=12
+D-4 2 4
+F-4 2 2
+A-4 2 3
+F-4 2 2
+D-4 2 4
+F-4 2 2
+A-4 2 3
+F-4 2 2
+A#3 2 4
+D-4 2 2
+F-4 2 3
+D-4 2 2
+A#3 2 4
+D-4 2 2
+F-4 2 3
+D-4 2 2
+; results: arpeggio 9, soft and slow
+# 17 speed=12
+F-4 2 4
+A-4 2 2
+C-5 2 3
+A-4 2 2
+F-4 2 4
+A-4 2 2
+C-5 2 3
+A-4 2 2
+E-4 2 4
+G-4 2 2
+C-5 2 3
+G-4 2 2
+E-4 2 4
+G-4 2 2
+C-5 2 3
+G-4 2 2
+; results: arpeggio 10, soft and slow
+# 18 speed=12
+G-3 2 4
+A#3 2 2
+D-4 2 3
+A#3 2 2
+G-3 2 4
+A#3 2 2
+D-4 2 3
+A#3 2 2
+F-3 2 4
+A-3 2 2
+D-4 2 3
+A-3 2 2
+F-3 2 4
+A-3 2 2
+D-4 2 3
+A-3 2 2
+; results: arpeggio 11, soft and slow
+# 19 speed=12
+F-3 2 4
+A#3 2 2
+D-4 2 3
+A#3 2 2
+F-3 2 4
+A#3 2 2
+D-4 2 3
+A#3 2 2
+E-3 2 4
+A-3 2 2
+C#4 2 3
+A-3 2 2
+E-3 2 4
+A-3 2 2
+C#4 2 3
+A-3 2 2
+; results melody over Dm, Bb - a slow bell, quiet
+# 35 speed=12
+F-5 0 6
+...
+...
+...
+D-5 0 5
+...
+A-4 0 6
+...
+D-5 0 5
+...
+...
+...
+F-5 0 5
+...
+...
+off
+; results melody over F, C
+# 36 speed=12
+C-5 0 6
+...
+...
+...
+A-4 0 5
+...
+...
+...
+G-4 0 5
+...
+...
+...
+C-5 0 5
+...
+E-5 0 5
+...
+; results melody over Gm, Dm
+# 37 speed=12
+D-5 0 6
+...
+...
+...
+A#4 0 5
+...
+...
+...
+A-4 0 6
+...
+...
+...
+F-4 0 5
+...
+...
+off
+; results melody over Bb, A
+# 38 speed=12
+F-4 0 5
+...
+...
+...
+A#4 0 5
+...
+...
+...
+C#5 0 5
+...
+...
+...
+A-4 0 6
+...
+...
+off
 ; SOUND EFFECTS, always played on channel 3
 ; 20: a disc lands
 # 20 speed=8
@@ -2466,13 +2769,23 @@ C-4 b b
 ; 33: a big capture
 # 33 speed=20
 C-5 8 a
+; 34: a draw - the two skies' notes side by side, left open (no home chord)
+# 34 speed=7
+D-5 6 b
+A-4 6 a
+D-5 6 b
+A-4 6 a
+...
+E-5 6 a
+...
+off
 == order ==
 ; title: full arrangement
 00 04 08 --
 01 05 09 --
 02 06 10 --
 03 07 11 --
-; game: bass and arpeggio first, then the melody joins
+; game: bass and arpeggio first, then the melody, its answer, and a breath
 -- 04 08 --
 -- 05 09 --
 -- 06 10 --
@@ -2481,6 +2794,20 @@ C-5 8 a
 01 05 09 --
 02 06 10 --
 03 07 11 --
+12 04 08 --
+13 05 09 --
+14 06 10 --
+15 07 11 --
+-- 04 08 --
+-- 05 09 --
+-- 06 10 --
+-- 07 11 --
+; results: quiet
+35 -- 16 --
+36 -- 17 --
+37 -- 18 --
+38 -- 19 --
 == songs ==
 0: start=0 end=3 loop=0
-1: start=4 end=11 loop=4
+1: start=4 end=19 loop=8
+2: start=20 end=23 loop=20
