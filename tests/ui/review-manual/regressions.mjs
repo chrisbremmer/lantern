@@ -91,6 +91,21 @@ export default async (page, args = []) => {
   await page.frames(3)
   check((await scrollTop(page)) === 0, 'a contents card opens the tutorial at its top')
 
+  // ── 5b. A change of width keeps the reader on the same text ──────────────
+  if (!phone) {
+    await page.eval(() => document.querySelector('.manual-code--step[data-step="6"]').scrollIntoView({ block: 'start' }))
+    await page.frames(6)
+    const at = () => page.eval(() => Math.round(document.querySelector('.manual-code--step[data-step="6"]').getBoundingClientRect().top - document.querySelector('.manual-main').getBoundingClientRect().top))
+    const was = await at()
+    for (const [w, h] of [[800, 800], [1100, 700], [1280, 800]]) {
+      await page.size(w, h)
+      await page.wait(400) // past the re-render of the headings
+      const now = await at()
+      check(Math.abs(now - was) <= 4, `at ${w} × ${h} step 6 moved from ${was} to ${now} px below the top of the column`)
+    }
+    await page.screenshot(`${OUT}/${tag}-r-after-resize.png`)
+  }
+
   // ── 6. A very long search does not push the page sideways ─────────────────
   if (!phone) {
     await page.eval(() => document.querySelector('.manual-search__field input').focus())

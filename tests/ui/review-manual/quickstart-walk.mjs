@@ -87,9 +87,13 @@ export default async (page) => {
   console.log('the Manual tab returns to', back)
   await page.frames(5)
   await page.screenshot(`${OUT}/qs-back-to-manual.png`)
-  if (back !== '#manual-start') console.log('SOFT: Manual tab lands on', back)
-  await page.goto('#manual-start')
-  await manualReady(page, 'start')
+  // The Manual tab opens the contents (#manual, as the spec says); they lead straight back.
+  if (back !== '#manual-start') {
+    const resume = await page.eval(() => document.querySelector('.manual-resume__link')?.getAttribute('href') ?? null)
+    check(resume === '#manual-start', `the contents offer "Continue reading" back to the quick start (${resume})`)
+    await page.click('.manual-resume__link')
+    await manualReady(page, 'start')
+  }
 
   // "A moving ball"
   await tryExample(page, 'A moving ball')

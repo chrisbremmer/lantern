@@ -147,15 +147,23 @@ export function mount(el, ctx) {
       spyFrame = 0
       markCurrentSection()
       notePlace()
+      reading = readingBlock()
     })
   }
   main.addEventListener('scroll', onScroll, { passive: true })
+
+  // The block at the top of the reading column, so that a change of width (a resized
+  // window, a phone turned round) keeps the reader on the same text. The browser's own
+  // scroll anchoring stands aside when the column itself changes size.
+  /** @type {{ index: number, offset: number } | null} */
+  let reading = null
 
   // Headings in the console font are canvases and cannot re-wrap by themselves.
   let resizeTimer = 0
   const resizeObserver =
     typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => {
+          holdReadingBlock()
           clearTimeout(resizeTimer)
           resizeTimer = setTimeout(() => {
             if (!alive || !book || shownPage === undefined) return
@@ -228,6 +236,7 @@ export function mount(el, ctx) {
     if (moveFocus) main.focus({ preventScroll: true })
     markCurrentSection()
     notePlace()
+    reading = readingBlock()
   }
 
   /** Remember where the reader is on a page (not the contents, not a search). */
@@ -289,7 +298,26 @@ export function mount(el, ctx) {
     if (shownPage === null) renderMissing()
     else if (shownPage === '') renderContents(env)
     else renderManualPage(book.manual.byId.get(shownPage), env)
-    if (keepScroll) main.scrollTop = top
+    if (keepScroll) {
+      main.scrollTop = top
+      holdReadingBlock()
+    }
+  }
+
+  /** The first block of the page that shows at the top of the reading column. */
+  function readingBlock() {
+    if (article.hidden) return null
+    const top = main.getBoundingClientRect().top
+    const blocks = [...article.children]
+    const index = blocks.findIndex((block) => block.getBoundingClientRect().bottom > top)
+    return index < 0 ? null : { index, offset: blocks[index].getBoundingClientRect().top - top }
+  }
+
+  /** Scroll so that the block last seen at the top of the column is there again. */
+  function holdReadingBlock() {
+    const block = reading && !article.hidden ? article.children[reading.index] : null
+    if (!block || main.scrollTop === 0) return
+    main.scrollTop += block.getBoundingClientRect().top - main.getBoundingClientRect().top - reading.offset
   }
 
   function renderManualPage(page, env) {
