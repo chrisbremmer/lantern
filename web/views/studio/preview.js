@@ -130,6 +130,14 @@ export function createPreview({ ui, workspace, onReveal }) {
     return h('li', null, h('div', props, content))
   }
 
+  /** A line under the status: the build's own note, or that the screen is behind the code. */
+  const showNote = () => {
+    const live = runtime.state === 'running' || runtime.state === 'paused'
+    const text = summary.kind === 'error' && live ? 'The screen still runs the cart as it was when it last built.' : summary.note
+    note.hidden = !text
+    note.textContent = text ?? ''
+  }
+
   const showBuild = (result) => {
     if (result === shownResult) return
     shownResult = result
@@ -139,8 +147,7 @@ export function createPreview({ ui, workspace, onReveal }) {
     if (summary.kind !== 'error') status.classList.remove('is-flashing')
     ui.replaceChildren(statusIcon, ui.icon(STATUS_ICONS[summary.kind], { scale: 1 }))
     statusText.textContent = summary.text
-    note.hidden = !summary.note
-    note.textContent = summary.note ?? ''
+    showNote()
     ui.replaceChildren(problemList, summary.problems.map(problemRow))
     problemScroll.hidden = summary.problems.length === 0
     const memory = memoryUsage(result)
@@ -222,6 +229,7 @@ export function createPreview({ ui, workspace, onReveal }) {
     screen.setGlow(state === 'off' ? null : runtime.averageColor(glow))
     showCpu()
     showFault()
+    showNote()
   }
   runtime.addEventListener('frame', onFrame)
   runtime.addEventListener('state', onState)

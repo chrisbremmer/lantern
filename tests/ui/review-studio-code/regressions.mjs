@@ -172,7 +172,8 @@ export default async (page) => {
   await page.wait(300)
   await page.screenshot(`${OUT}/R9-no-draw.png`)
   await page.click('textarea.code-input')
-  await page.type(null, 'fn draw() {\nclear(2)')
+  await page.type(null, 'fn draw() {\nclear(2)\n}')
+  await page.waitFor(`document.querySelector('.studio-preview').dataset.build === 'ok'`, 3000)
   await page.waitFor(`document.querySelector('.studio-status__note').hidden`, 3000)
   await page.screenshot(`${OUT}/R9-with-draw.png`)
 
@@ -197,4 +198,21 @@ export default async (page) => {
   await page.waitFor(`!window.lantern.workspace.dirty`, 4000)
   equal(await code(page), original, 'R10: Start over brings back the library\'s code')
   equal((await studioState(page)).slug, 'hello-lantern', 'R10: and it is still the library game')
+
+  // R11. While the code does not build, a running preview is the cart from the last
+  //      Run; the status says so, and stops saying it when the console stops.
+  await clearToasts(page)
+  await page.click('.studio-preview [data-action=run]')
+  await page.waitFor(`document.querySelector('.studio-preview').dataset.state === 'running'`, 3000)
+  await page.click('textarea.code-input')
+  await page.eval(() => {
+    const ta = document.querySelector('textarea.code-input')
+    ta.setSelectionRange(ta.value.length, ta.value.length)
+  })
+  await page.type(null, '\nzz')
+  await page.waitFor(`document.querySelector('.studio-preview').dataset.build === 'error'`, 4000)
+  await page.waitFor(`/still runs/.test(document.querySelector('.studio-status__note').textContent) && !document.querySelector('.studio-status__note').hidden`, 2000)
+  await page.screenshot(`${OUT}/R11-behind.png`)
+  await page.click('.studio-preview [data-action=stop]')
+  await page.waitFor(`document.querySelector('.studio-status__note').hidden`, 2000)
 }
