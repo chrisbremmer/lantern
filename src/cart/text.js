@@ -161,27 +161,26 @@ export function parseCart(text) {
       }
       continue
     }
-    const like = SECTION_LIKE.exec(line)
+    // Code is verbatim: only an exact section line ends it. Everywhere else a line that
+    // is nearly a section line is a mistake worth naming, not data for the section above.
+    const like = current === 'code' ? null : SECTION_LIKE.exec(line)
     if (like) {
       const meant = like[1].toLowerCase()
       const known = SECTION_NAMES.includes(meant)
-      // Inside code only a known name counts: anything else is left to the compiler.
-      if (known || current !== 'code') {
-        const where = known ? meant : current === '' ? like[1] : current
-        problems.error(
-          lineNo,
-          where,
-          `this looks like a section line, but a section line must be exactly "== ${known ? meant : 'name'} ==": ` +
-            'lower case, one space each side of the name, nothing before or after'
-        )
-        if (known) {
-          enter(meant, lineNo)
-        } else {
-          body = null
-          current = ''
-        }
-        continue
+      const where = known ? meant : current === '' ? like[1] : current
+      problems.error(
+        lineNo,
+        where,
+        `this looks like a section line, but a section line must be exactly "== ${known ? meant : 'name'} ==": ` +
+          'lower case, one space each side of the name, nothing before or after'
+      )
+      if (known) {
+        enter(meant, lineNo)
+      } else {
+        body = null
+        current = ''
       }
+      continue
     }
     if (current === 'header') {
       headerLines.push([line, lineNo])
@@ -1032,8 +1031,7 @@ export function validateCart(cart) {
     const lines = cart.code.split('\n')
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].replace(/\r+$/, '')
-      const like = SECTION_LIKE.exec(line)
-      if (SECTION_LINE.test(line) || (like && SECTION_NAMES.includes(like[1].toLowerCase()))) {
+      if (SECTION_LINE.test(line)) {
         bad('code', `code line ${i + 1} (${quote(line)}) would be read as a section line when the cart is loaded; change or remove it`)
       }
     }

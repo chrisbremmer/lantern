@@ -203,6 +203,14 @@ test('the example cart survives the round trip and its canonical text is a fixed
   assert.ok(!text.includes('== songs =='))
 })
 
+test('code may hold lines that only resemble section lines', () => {
+  const c = emptyCart()
+  c.code = '/*\n  == map ==\n==sprites==\n== a b ==\n*/'
+  c.flags[1] = 1
+  assert.deepEqual(validateCart(c), [])
+  assert.deepEqual(parsed(serializeCart(c)), c)
+})
+
 test('harmless differences are normalised, not refused', () => {
   const c = emptyCart()
   c.code = 'fn init() { }\r\n  x\r\n\r\n   \n\n'
@@ -224,7 +232,6 @@ test('validateCart lists everything the text format cannot hold; serializeCart t
     [(c) => { delete c.audio }, 'audio', /cart\.audio must be a Uint8Array of 3584 bytes/],
     [(c) => { c.code = null }, 'code', /cart\.code must be a string, found null/],
     [(c) => { c.code = 'a\n== sprites ==\nb' }, 'code', /code line 2 \("== sprites =="\) would be read as a section line/],
-    [(c) => { c.code = 'a\n  ==map==  ' }, 'code', /code line 2/],
     [(c) => { c.code = '== anything ==' }, 'code', /code line 1/],
     [(c) => { c.code = '== flags ==\r\n' }, 'code', /code line 1/],
     [(c) => { c.meta = null }, 'header', /cart\.meta must be an object/],

@@ -139,13 +139,19 @@ test('a repeated section is an error; its contents are still checked', () => {
   oneError(cartText('== code ==', 'a', '== code ==', 'b'), 4, 'code', /appears twice/)
 })
 
-test('a section line must be exact: spacing variants are errors, not data', () => {
+test('a section line must be exact: in the header and in data sections, spacing variants are errors', () => {
   for (const line of ['==sprites==', ' == sprites ==', '== sprites == ', '==  sprites  ==', '== SPRITES==', '\t== sprites ==']) {
-    // in the header, in a data section and in the code section
     oneError(cartText(line, '# 1', ...Array(8).fill('........')), 2, 'sprites', /must be exactly "== sprites =="/)
     oneError(cartText('== flags ==', '1: 01', line, '# 1', ...Array(8).fill('........')), 4, 'sprites', /must be exactly "== sprites =="/)
-    oneError(cartText('== code ==', 'fn init() { }', line, '# 1', ...Array(8).fill('........')), 4, 'sprites', /must be exactly "== sprites =="/)
   }
+})
+
+test('a section line must be exact: in code, anything else is code', () => {
+  const body = ['/* notes', '   == map ==', '==sprites==', '== flags == ', '*/', 'fn draw() { }']
+  const c = parsed(cartText('== code ==', ...body, '== flags ==', '1: 01'))
+  assert.equal(c.code, body.join('\n'))
+  assert.equal(c.flags[1], 1)
+  assert.ok(c.map.every((b) => b === 0))
 })
 
 test('in a data section, other lines starting with == are reported as bad section lines', () => {
