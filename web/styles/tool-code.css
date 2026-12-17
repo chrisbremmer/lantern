@@ -1,1 +1,574 @@
-/* Styles for the code tool (web/tools/code.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* The Code tool (web/tools/code.js): toolbar, find bar, the editor with its gutter
+ * and highlighted mirror, the problems list and the status bar.
+ *
+ * The textarea and the mirror behind it must share every font metric: both take
+ * --code-font, --code-size, --code-lh, --code-pad-y/x and tab-size from .code-editor.
+ */
+
+.code {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-bench);
+}
+
+.code-bar {
+  flex: none;
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: var(--border) solid var(--line);
+}
+
+/* ── Find bar ─────────────────────────────────────────────────────────────── */
+
+.code-find {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border-bottom: var(--border) solid var(--line);
+  background: var(--bg-raised);
+}
+
+.code-find[hidden] {
+  display: none;
+}
+
+.code-find__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.code-find__query,
+.code-find__replace {
+  flex: 1 1 200px;
+  min-width: 120px;
+  max-width: 420px;
+}
+
+.code-find__replace {
+  margin-right: var(--sp-1);
+}
+
+/* The kit's field puts an error line under the box; keep the row on one line. */
+.code-find .lt-field__error {
+  display: none;
+}
+
+.code-find__count {
+  min-width: 9ch;
+  padding: 0 var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.code-find__count[data-kind='none'] {
+  color: var(--warn);
+}
+
+.code-find__count[data-kind='error'] {
+  color: var(--danger);
+}
+
+.code-find__option {
+  min-width: var(--ctl-sm);
+  font-family: var(--font-mono);
+  justify-content: center;
+}
+
+/* ── Split: editor over problems ──────────────────────────────────────────── */
+
+.code-split {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.code-split > .lt-split__pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── The editor ───────────────────────────────────────────────────────────── */
+
+.code-editor {
+  --code-font: var(--font-mono);
+  --code-size: 13px;
+  --code-lh: 20px;
+  --code-pad-y: var(--sp-2);
+  --code-pad-x: var(--sp-3);
+  --code-gutter: 48px;
+  --code-ls: 0px; /* set by the editor: see #measureFont in web/tools/code/editor.js */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-well);
+  font-family: var(--code-font);
+  font-size: var(--code-size);
+  line-height: var(--code-lh);
+  letter-spacing: var(--code-ls);
+  tab-size: 4;
+  -moz-tab-size: 4;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+.code-editor:has(.code-input:focus-visible) {
+  outline: var(--border) solid var(--focus);
+  outline-offset: calc(-1 * var(--border));
+}
+
+.code-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.code-sizer {
+  display: flex;
+  min-width: 100%;
+  width: max-content;
+}
+
+.code-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  width: var(--code-gutter);
+  border-right: var(--hair) solid var(--line-soft);
+  background: var(--bg-bench);
+  cursor: default;
+  user-select: none;
+}
+
+.code-numbers {
+  position: relative;
+  height: 100%;
+}
+
+.code-number {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--code-lh);
+  padding-right: var(--sp-2);
+  color: var(--text-dim);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.code-number.is-current {
+  color: var(--text);
+}
+
+/* A problem on the line: a square lamp at the left edge of the gutter. */
+.code-number[data-severity]::before {
+  content: '';
+  position: absolute;
+  left: var(--sp-1);
+  top: calc((var(--code-lh) - 8px) / 2);
+  width: 8px;
+  height: 8px;
+  background: var(--danger);
+  box-shadow: inset 0 0 0 var(--hair) var(--danger-edge);
+}
+
+.code-number[data-severity='warning']::before {
+  background: var(--warn);
+  box-shadow: inset 0 0 0 var(--hair) var(--accent-edge);
+}
+
+.code-number[data-severity] {
+  cursor: help;
+}
+
+.code-body {
+  position: relative;
+  flex: 1 0 auto;
+}
+
+.code-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.code-lines {
+  position: absolute;
+  inset: 0;
+}
+
+.code-line,
+.code-probe {
+  position: absolute;
+  left: var(--code-pad-x);
+  height: var(--code-lh);
+  white-space: pre;
+  color: var(--text-body);
+}
+
+.code-probe {
+  visibility: hidden;
+  top: 0;
+}
+
+.code-current,
+.code-flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--code-lh);
+}
+
+.code-current {
+  background: color-mix(in srgb, var(--c-plum) 55%, transparent);
+}
+
+.code-editor:not(:focus-within) .code-current {
+  background: color-mix(in srgb, var(--c-plum) 30%, transparent);
+}
+
+.code-flash {
+  opacity: 0;
+  background: color-mix(in srgb, var(--c-lavender) 40%, transparent);
+}
+
+.code-flash.is-on {
+  animation: code-flash 900ms var(--ease-out);
+}
+
+@keyframes code-flash {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code-flash.is-on {
+    animation: none;
+  }
+}
+
+.code-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: var(--code-pad-y) var(--code-pad-x);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  overflow: hidden;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  tab-size: inherit;
+  -moz-tab-size: inherit;
+  white-space: pre;
+  overflow-wrap: normal;
+  font-variant-ligatures: inherit;
+  font-feature-settings: inherit;
+}
+
+.code-input::selection {
+  background: color-mix(in srgb, var(--c-sky) 38%, transparent);
+  color: transparent;
+}
+
+.code-line .code-probe {
+  display: none;
+}
+
+/* ── Syntax colours: Lantern-16 without yellow, flame, ember or moss (those mean something) ── */
+
+.code-t-keyword,
+.code-t-atom {
+  color: var(--c-sky);
+}
+
+.code-t-type,
+.code-t-typename {
+  color: var(--c-ice);
+}
+
+.code-t-number,
+.code-t-char {
+  color: color-mix(in srgb, var(--c-clay), var(--c-paper) 30%);
+}
+
+.code-t-string {
+  color: color-mix(in srgb, var(--c-teal), var(--c-paper) 55%);
+}
+
+.code-t-builtin,
+.code-t-def {
+  color: var(--text);
+}
+
+.code-t-call {
+  color: color-mix(in srgb, var(--c-mist), var(--c-paper) 50%);
+}
+
+.code-t-constant {
+  color: color-mix(in srgb, var(--c-lavender), var(--c-paper) 45%);
+}
+
+.code-t-op,
+.code-t-punct {
+  color: var(--text-dim);
+}
+
+.code-t-bracket,
+.code-t-ident {
+  color: var(--text-body);
+}
+
+.code-t-comment {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.code-t-error {
+  color: var(--danger);
+}
+
+/* ── Decorations in the mirror ────────────────────────────────────────────── */
+
+.code-d-match {
+  background: color-mix(in srgb, var(--c-lavender) 45%, transparent);
+}
+
+.code-d-match--current {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 0 0 var(--hair) var(--accent);
+}
+
+.code-d-bracket {
+  box-shadow: inset 0 0 0 var(--hair) var(--line-hover);
+  background: color-mix(in srgb, var(--c-lavender) 25%, transparent);
+}
+
+.code-d-bracket--alone {
+  box-shadow: inset 0 0 0 var(--hair) var(--danger);
+  background: color-mix(in srgb, var(--danger) 25%, transparent);
+}
+
+.code-d-error,
+.code-d-warning {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+
+.code-d-error {
+  text-decoration-color: var(--danger);
+}
+
+.code-d-warning {
+  text-decoration-color: var(--warn);
+}
+
+/* ── Hover message ────────────────────────────────────────────────────────── */
+
+.code-hover {
+  position: absolute;
+  z-index: var(--z-popover);
+  max-width: min(480px, 90%);
+  padding: var(--sp-1) var(--sp-2);
+  border: var(--border) solid var(--danger);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+.code-hover[data-severity='warning'] {
+  border-color: var(--warn);
+}
+
+.code-hover[hidden] {
+  display: none;
+}
+
+/* ── Completion ───────────────────────────────────────────────────────────── */
+
+.code-complete {
+  position: absolute;
+  z-index: 3;
+  min-width: 220px;
+  max-width: 520px;
+  border: var(--border) solid var(--line-strong);
+  background: var(--bg-raised);
+  font-size: var(--fs-sm);
+}
+
+.code-complete[hidden] {
+  display: none;
+}
+
+.code-complete__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: 2px var(--sp-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.code-complete__item[aria-selected='true'] {
+  background: var(--bg-selected);
+  box-shadow: inset var(--border) 0 0 var(--accent);
+}
+
+.code-complete__name {
+  color: var(--text);
+}
+
+.code-complete__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+/* ── Problems ─────────────────────────────────────────────────────────────── */
+
+.code-problems-panel {
+  min-height: 0;
+  border: 0;
+}
+
+.code-problems {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.code-problems > .lt-empty {
+  flex: 1;
+}
+
+.code-problem {
+  display: grid;
+  grid-template-columns: auto 7ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-bottom: var(--hair) solid var(--line-soft);
+  background: transparent;
+  color: var(--text-body);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.code-problem:hover {
+  background: var(--bg-control-hover);
+}
+
+.code-problem[data-severity='error'] > svg {
+  color: var(--danger);
+}
+
+.code-problem[data-severity='warning'] > svg {
+  color: var(--warn);
+}
+
+.code-problem__where,
+.code-problem__code {
+  color: var(--text-dim);
+}
+
+.code-problem__message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Status bar ───────────────────────────────────────────────────────────── */
+
+.code-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  height: var(--ctl-sm);
+  padding: 0 var(--sp-3);
+  border-top: var(--border) solid var(--line);
+  background: var(--bg-raised);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.code-status__where {
+  color: var(--text-body);
+}
+
+.code-status__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-status__sizes {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-status__check::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--sp-1);
+  background: var(--text-faint);
+}
+
+.code-status__check[data-kind='ok']::before {
+  background: var(--ok);
+}
+
+.code-status__check[data-kind='warn']::before {
+  background: var(--warn);
+}
+
+.code-status__check[data-kind='error'] {
+  color: var(--text);
+}
+
+.code-status__check[data-kind='error']::before {
+  background: var(--danger);
+}
