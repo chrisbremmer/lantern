@@ -1,0 +1,2174 @@
+lantern cart v1
+title: Night Market
+author: Lantern Launch Team
+desc: Swap paper lanterns into lines of three; they light up and float away, and chains multiply your sales. Five nights, sixty seconds each.
+genre: Puzzle
+poster: 400
+demo: 0:- 40:A 42:-
+
+== code ==
+// NIGHT MARKET
+//
+// A stall of paper lanterns. Grab one with A and push it into a neighbour with the
+// d-pad; line up three or more of a colour and they light and float away. Lanterns
+// above fall, new ones drop in, and every cascade multiplies the score. Five nights of
+// sixty seconds, each with a sales goal.
+//
+// Four in a line leaves a SPARKLER lantern: when it goes it lights its whole row and
+// column. Five in a line leaves a FESTIVAL lantern: swap it with any lantern to light
+// every lantern of that colour (two festival lanterns light the whole stall).
+//
+// The board is a small state machine (phase): INTRO drop, IDLE, SWAP, UNSWAP (a swap
+// that matched nothing slides back), FLASH (matched lanterns light up), FALL. After
+// every fall the board looks for new lines (a cascade: chain + 1); when it settles it
+// makes sure a move exists and reshuffles if not.
+
+// ------------------------------------------------------------------ layout
+const COLS = 8
+const ROWS = 7
+const NCELL = 56
+const CELL = 16
+const BX = 6                 // the board's top-left pixel
+const BY = 14
+const BW = 128
+const BH = 112
+const HX = 141               // HUD text column
+const HR = 188               // HUD right edge for right-aligned numbers
+
+// ------------------------------------------------------------------ lanterns
+const MOON = 7               // the festival lantern's kind; 1-6 are colours
+const SPARK = 1              // spec[]: a sparkler lantern
+const MAKE_SPARK = 1
+const MAKE_MOON = 2
+var core_col: int[8] = [0, 7, 5, 6, 15, 5, 4, 5]
+var body_col: int[8] = [0, 8, 6, 12, 14, 5, 3, 6]
+var bounce: int[8] = [0, 0, 1, 1, 2, 2, 1, 0]   // lift after landing, by frames left
+
+// ------------------------------------------------------------------ states
+const S_TITLE = 0
+const S_PLAY = 1
+const S_TALLY = 2
+const S_OVER = 3
+const S_WIN = 4
+
+const P_INTRO = 0
+const P_IDLE = 1
+const P_SWAP = 2
+const P_UNSWAP = 3
+const P_FLASH = 4
+const P_FALL = 5
+
+const SWAP_T = 8
+const FLASH_T = 10
+const NIGHT_TIME = 3600
+const NIGHTS = 5
+const TR = 12                // frames of each half of a fade transition
+const SLOT_BEST = 0
+const SLOT_NIGHT = 1
+const GRAV = 0.45
+const MAXV = 7.0
+var goals: int[6] = [0, 600, 900, 1300, 1700, 2200]
+
+// ------------------------------------------------------------------ sound
+// Music is song 0 on channels 0-2; every effect goes to channel 3.
+const SFX_MOVE = 10
+const SFX_GRAB = 11
+const SFX_SWAP = 12
+const SFX_BONK = 13
+const SFX_CHAIN = 14         // 14-18: chain 1-5, each a step higher
+const SFX_MADE = 19
+const SFX_BLAST = 20
+const SFX_FESTIVAL = 21
+const SFX_TICK = 22
+const SFX_CLEARED = 23
+const SFX_CLOSED = 24
+const SFX_SHUFFLE = 25
+const SFX_TIMEUP = 26
+const SFX_GOAL = 27
+const SFX_DROP = 28
+const SFX_PAUSE = 29
+
+// ------------------------------------------------------------------ board
+var kind: int[NCELL]         // 0 empty, 1-6 colour, 7 festival
+var spec: int[NCELL]         // 0 plain, SPARK
+var dy: fix[NCELL]           // falling: pixels above the cell's rest position (<= 0)
+var vy: fix[NCELL]
+var land: int[NCELL]         // frames of the little bounce after landing
+var mark: int[NCELL]         // to clear: 1 in a row, 2 in a column, 4 hit by a blast
+var make: int[NCELL]         // a special lantern to leave here instead of clearing
+var fired: bool[NCELL]
+
+var run_start: int[32]
+var run_step: int[32]        // 1 for a row, COLS for a column
+var run_len: int[32]
+var run_n = 0
+
+var ncolors = 5
+var phase = P_INTRO
+var phase_t = 0
+var sw_a = -1
+var sw_b = -1
+var chain = 0
+var hint_a = 0
+var hint_b = 1
+var idle_t = 0
+var blasts = 0
+var shuffles = 0
+
+// ------------------------------------------------------------------ game
+var state = S_TITLE
+var state_t = 0
+var tick = 0
+var night = 1
+var score = 0                // the whole run
+var night_score = 0
+var goal = 600
+var time_left = 0
+var timeup_t = 0
+var best = 0
+var best_night = 0
+var paused = false
+var goal_hit = false
+var goal_t = 0
+var new_best = false
+var passed = false
+var tally_shown = 0
+var trans_to = -1
+var trans_t = 0
+
+// ------------------------------------------------------------------ cursor
+var cur_c = 3
+var cur_r = 3
+var cur_x = 0.0
+var cur_y = 0.0
+var grabbed = false
+var hold: int[4]
+var a_buf = 0
+var nudge_t = 0
+var nudge_dx = 0
+var nudge_dy = 0
+
+// ------------------------------------------------------------------ effects
+struct Floater { x: fix, y: fix, vy: fix, k: int, life: int, ph: fix }
+const MAX_FLOAT = 28
+var floats: Floater[MAX_FLOAT]
+
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, c: int }
+const MAX_PART = 96
+var parts: Part[MAX_PART]
+
+struct Pop { x: fix, y: fix, v: int, life: int }
+const MAX_POP = 8
+var pops: Pop[MAX_POP]
+
+const MAX_BEAM = 6
+var beam_cell: int[MAX_BEAM]
+var beam_life: int[MAX_BEAM]
+
+var shake = 0
+var freeze = 0
+var flash = 0
+var banner_t = 0
+var banner_chain = 0
+var shuffle_t = 0
+
+// palette: the default read once, each frame derived from it (fades and flashes)
+const PAL = 0x7100
+var base: byte[48]
+var fade = 1.0
+
+// stars for the title and end screens
+const NSTARS = 40
+var star_x: byte[NSTARS]
+var star_y: byte[NSTARS]
+
+// big lettering: words printed once in init, their lit pixels kept
+const MAX_LIT = 900
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var word_at: int[6]
+var word_w: int[6]
+const W_NIGHT = 0
+const W_MARKET = 1
+const W_CLOSED = 2
+const W_DAWN = 3
+const W_TIME = 4
+
+// ================================================================== entry points
+
+fn init() {
+  for i in 0..48 { base[i] = peek(PAL + i) }
+  capture(W_NIGHT, "NIGHT")
+  capture(W_MARKET, "MARKET")
+  capture(W_CLOSED, "CLOSED")
+  capture(W_DAWN, "DAWN")
+  capture(W_TIME, "TIME!")
+  word_at[5] = lit_n
+  for i in 0..NSTARS {
+    star_x[i] = rnd(SCREEN_W)
+    star_y[i] = rnd(SCREEN_H)
+  }
+  best = load(SLOT_BEST)
+  best_night = load(SLOT_NIGHT)
+  music(0)
+}
+
+fn update() {
+  tick += 1
+  if trans_to >= 0 {
+    trans_t += 1
+    if trans_t < TR {
+      fade = 1.0 - fix(trans_t) / TR
+      return
+    }
+    if trans_t == TR { enter(trans_to) }
+    fade = fix(trans_t - TR) / TR
+    if trans_t >= TR * 2 {
+      trans_to = -1
+      fade = 1.0
+    }
+  }
+  state_t += 1
+  if state == S_TITLE { update_title() }
+  else if state == S_PLAY { update_play() }
+  else if state == S_TALLY { update_tally() }
+  else { update_end() }
+}
+
+fn draw() {
+  apply_palette()
+  if state == S_TITLE { draw_title() }
+  else if state == S_PLAY { draw_play() }
+  else if state == S_TALLY {
+    draw_play()
+    draw_tally()
+  } else { draw_end() }
+}
+
+// ================================================================== states
+
+fn transition(s: int) {
+  if trans_to < 0 {
+    trans_to = s
+    trans_t = 0
+  }
+}
+
+fn can_act() -> bool { return trans_to < 0 }
+
+// Called in the middle of a transition, when the screen is black.
+fn enter(s: int) {
+  state = s
+  state_t = 0
+  clear_fx()
+  if s == S_PLAY { start_night() }
+  if s == S_TITLE { music(0) }
+}
+
+fn update_title() {
+  update_fx()
+  if state_t % 34 == 1 { title_lantern() }
+  if can_act() && state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    night = 1
+    score = 0
+    new_best = false
+    play(SFX_GRAB, 3)
+    transition(S_PLAY)
+  }
+}
+
+fn update_tally() {
+  update_fx()
+  if tally_shown < night_score {
+    let gap = max(night_score / 40, 7)
+    tally_shown = min(tally_shown + gap, night_score)
+    if state_t % 3 == 0 { play(SFX_TICK, 3) }
+    if tally_shown == night_score {
+      if passed { play(SFX_CLEARED, 0) } else { play(SFX_CLOSED, 0) }
+    }
+  }
+  if can_act() && state_t > 50 && (pressed(BTN_A) || pressed(BTN_START)) {
+    if tally_shown < night_score {
+      tally_shown = night_score
+      return
+    }
+    if passed {
+      night += 1
+      if night > NIGHTS {
+        finish_run()
+        transition(S_WIN)
+      } else {
+        transition(S_PLAY)
+      }
+    } else {
+      finish_run()
+      transition(S_OVER)
+    }
+  }
+}
+
+fn finish_run() {
+  let reached = night - 1
+  if !passed { reached = night - 1 }
+  if reached > best_night {
+    best_night = reached
+    save(SLOT_NIGHT, best_night)
+  }
+  if score > best {
+    best = score
+    new_best = true
+    save(SLOT_BEST, best)
+  }
+}
+
+fn update_end() {
+  update_fx()
+  if state_t % 30 == 1 { title_lantern() }
+  if can_act() && state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) {
+    play(SFX_DROP, 3)
+    transition(S_TITLE)
+  }
+}
+
+fn start_night() {
+  if night <= 2 { ncolors = 5 } else { ncolors = 6 }
+  goal = goals[clamp(night, 1, NIGHTS)]
+  night_score = 0
+  tally_shown = 0
+  time_left = NIGHT_TIME
+  timeup_t = 0
+  goal_hit = false
+  goal_t = 0
+  paused = false
+  grabbed = false
+  chain = 0
+  shuffles = 0
+  cur_c = 3
+  cur_r = 3
+  cur_x = fix(BX + cur_c * CELL)
+  cur_y = fix(BY + cur_r * CELL)
+  fill_board()
+  drop_in()
+  music(0)
+}
+
+// ================================================================== play
+
+fn update_play() {
+  if can_act() && time_left > 0 && pressed(BTN_START) {
+    paused = !paused
+    play(SFX_PAUSE, 3)
+    if paused { music() } else { music(0) }
+  }
+  if paused { return }
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  update_fx()
+  if goal_t > 0 { goal_t -= 1 }
+  if phase != P_INTRO && time_left > 0 {
+    time_left -= 1
+    if time_left <= 600 && time_left % 60 == 0 && time_left > 0 { play(SFX_TICK, 3) }
+    if time_left == 0 {
+      grabbed = false
+      a_buf = 0
+      play(SFX_TIMEUP, 3)
+    }
+  }
+  update_cursor()
+  update_board()
+  if time_left == 0 && phase == P_IDLE {
+    timeup_t += 1
+    if timeup_t == 80 {
+      passed = night_score >= goal
+      music()
+      transition(S_TALLY)
+    }
+  }
+}
+
+// A direction with key repeat: fires on the press, then after 14 frames every 5.
+fn rep(b: int) -> bool {
+  if !held(b) {
+    hold[b] = 0
+    return false
+  }
+  hold[b] += 1
+  if hold[b] == 1 { return true }
+  return hold[b] >= 14 && (hold[b] - 14) % 5 == 0
+}
+
+fn update_cursor() {
+  let live = can_act() && time_left > 0 && phase != P_INTRO
+  for b in 0..4 {
+    let fire = rep(b)
+    if fire && live { on_dir(b) }
+  }
+  if live && pressed(BTN_A) { a_buf = 10 }
+  if a_buf > 0 {
+    a_buf -= 1
+    if phase == P_IDLE {
+      a_buf = 0
+      on_a()
+    }
+  }
+  if live && pressed(BTN_B) && grabbed {
+    grabbed = false
+    play(SFX_DROP, 3)
+  }
+  if nudge_t > 0 { nudge_t -= 1 }
+  cur_x = lerp(cur_x, fix(BX + cur_c * CELL), 0.5)
+  cur_y = lerp(cur_y, fix(BY + cur_r * CELL), 0.5)
+}
+
+fn on_dir(b: int) {
+  let dx = 0
+  let dyy = 0
+  if b == BTN_LEFT { dx = -1 }
+  if b == BTN_RIGHT { dx = 1 }
+  if b == BTN_UP { dyy = -1 }
+  if b == BTN_DOWN { dyy = 1 }
+  let nc = cur_c + dx
+  let nr = cur_r + dyy
+  let inside = nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS
+  if grabbed {
+    if phase != P_IDLE { return }
+    if !inside {
+      bump(dx, dyy)
+      return
+    }
+    grabbed = false
+    start_swap(cur_r * COLS + cur_c, nr * COLS + nc)
+    cur_c = nc
+    cur_r = nr
+    return
+  }
+  if !inside {
+    bump(dx, dyy)
+    return
+  }
+  cur_c = nc
+  cur_r = nr
+  idle_t = 0
+  play(SFX_MOVE, 3)
+}
+
+fn bump(dx: int, dyy: int) {
+  nudge_t = 6
+  nudge_dx = dx
+  nudge_dy = dyy
+  play(SFX_BONK, 3)
+}
+
+fn on_a() {
+  if grabbed {
+    grabbed = false
+    play(SFX_DROP, 3)
+    return
+  }
+  if kind[cur_r * COLS + cur_c] != 0 {
+    grabbed = true
+    idle_t = 0
+    play(SFX_GRAB, 3)
+  }
+}
+
+fn start_swap(a: int, b: int) {
+  sw_a = a
+  sw_b = b
+  phase = P_SWAP
+  phase_t = 0
+  idle_t = 0
+  play(SFX_SWAP, 3)
+}
+
+fn swap_cells(a: int, b: int) {
+  let k = kind[a]
+  kind[a] = kind[b]
+  kind[b] = k
+  let s = spec[a]
+  spec[a] = spec[b]
+  spec[b] = s
+}
+
+fn update_board() {
+  phase_t += 1
+  for i in 0..NCELL {
+    if land[i] > 0 { land[i] -= 1 }
+  }
+  if phase == P_INTRO {
+    if !update_fall() { settle() }
+  } else if phase == P_IDLE {
+    idle_t += 1
+  } else if phase == P_SWAP {
+    if phase_t >= SWAP_T {
+      swap_cells(sw_a, sw_b)
+      if kind[sw_a] == MOON || kind[sw_b] == MOON {
+        festival(sw_a, sw_b)
+      } else {
+        chain = 1
+        if find_matches() > 0 {
+          begin_clear()
+        } else {
+          swap_cells(sw_a, sw_b)
+          phase = P_UNSWAP
+          phase_t = 0
+          play(SFX_BONK, 3)
+        }
+      }
+    }
+  } else if phase == P_UNSWAP {
+    if phase_t >= SWAP_T {
+      phase = P_IDLE
+      sw_a = -1
+      sw_b = -1
+    }
+  } else if phase == P_FLASH {
+    if phase_t >= FLASH_T {
+      finish_clear()
+      compact()
+      phase = P_FALL
+      phase_t = 0
+    }
+  } else if phase == P_FALL {
+    if !update_fall() { settle() }
+  }
+}
+
+// Gravity for every cell that is above its place. Returns true while any still moves.
+fn update_fall() -> bool {
+  let moving = false
+  for i in 0..NCELL {
+    if dy[i] < 0 {
+      let v = min(vy[i] + GRAV, MAXV)
+      vy[i] = v
+      dy[i] += v
+      if dy[i] >= 0 {
+        dy[i] = 0.0
+        vy[i] = 0.0
+        land[i] = 7
+      } else {
+        moving = true
+      }
+    }
+  }
+  return moving
+}
+
+// The board has come to rest: a cascade, or the player's turn.
+fn settle() {
+  sw_a = -1
+  sw_b = -1
+  if phase != P_INTRO && find_matches() > 0 {
+    chain += 1
+    begin_clear()
+    return
+  }
+  chain = 0
+  if !find_move() {
+    shuffle_board()
+    return
+  }
+  phase = P_IDLE
+  phase_t = 0
+  idle_t = 0
+}
+
+// ================================================================== matching
+
+fn add_run(start: int, stride: int, n: int) {
+  if run_n >= 32 { return }
+  run_start[run_n] = start
+  run_step[run_n] = stride
+  run_len[run_n] = n
+  run_n += 1
+}
+
+// Marks every lantern in a line of three or more and decides which special lanterns
+// the lines leave behind. Returns how many lanterns are marked.
+fn find_matches() -> int {
+  for i in 0..NCELL {
+    mark[i] = 0
+    make[i] = 0
+    fired[i] = false
+  }
+  run_n = 0
+  for r in 0..ROWS {
+    let c = 0
+    while c < COLS {
+      let k = kind[r * COLS + c]
+      let e = c + 1
+      if k >= 1 && k <= 6 {
+        while e < COLS && kind[r * COLS + e] == k { e += 1 }
+        if e - c >= 3 {
+          for j in c..e { mark[r * COLS + j] |= 1 }
+          add_run(r * COLS + c, 1, e - c)
+        }
+      }
+      c = e
+    }
+  }
+  for c in 0..COLS {
+    let r = 0
+    while r < ROWS {
+      let k = kind[r * COLS + c]
+      let e = r + 1
+      if k >= 1 && k <= 6 {
+        while e < ROWS && kind[e * COLS + c] == k { e += 1 }
+        if e - r >= 3 {
+          for j in r..e { mark[j * COLS + c] |= 2 }
+          add_run(r * COLS + c, COLS, e - r)
+        }
+      }
+      r = e
+    }
+  }
+  // a corner or a cross of two lines leaves a sparkler where they meet
+  for i in 0..NCELL {
+    if mark[i] == 3 && spec[i] == 0 { make[i] = MAKE_SPARK }
+  }
+  for q in 0..run_n {
+    let n = run_len[q]
+    if n >= 4 {
+      let made = -1
+      for j in 0..n {
+        let i = run_start[q] + j * run_step[q]
+        if make[i] != 0 { made = i }
+      }
+      if n >= 5 {
+        if made < 0 { made = special_cell(q) }
+        if made >= 0 { make[made] = MAKE_MOON }
+      } else if made < 0 {
+        made = special_cell(q)
+        if made >= 0 { make[made] = MAKE_SPARK }
+      }
+    }
+  }
+  let count = 0
+  for i in 0..NCELL {
+    if mark[i] != 0 { count += 1 }
+  }
+  return count
+}
+
+// Where a line leaves its special lantern: where the player moved, else its middle,
+// never on a lantern that is already special.
+fn special_cell(q: int) -> int {
+  let n = run_len[q]
+  let first = -1
+  for j in 0..n {
+    let i = run_start[q] + j * run_step[q]
+    if spec[i] == 0 && make[i] == 0 {
+      if i == sw_a || i == sw_b { return i }
+      if first < 0 || j == n / 2 { first = i }
+    }
+  }
+  return first
+}
+
+// Does the lantern at i stand in a line of three? (used to look for moves)
+fn in_line(i: int) -> bool {
+  let k = kind[i]
+  if k < 1 || k > 6 { return false }
+  let c = i % COLS
+  let r = i / COLS
+  let n = 1
+  let x = c - 1
+  while x >= 0 && kind[r * COLS + x] == k {
+    n += 1
+    x -= 1
+  }
+  x = c + 1
+  while x < COLS && kind[r * COLS + x] == k {
+    n += 1
+    x += 1
+  }
+  if n >= 3 { return true }
+  n = 1
+  let y = r - 1
+  while y >= 0 && kind[y * COLS + c] == k {
+    n += 1
+    y -= 1
+  }
+  y = r + 1
+  while y < ROWS && kind[y * COLS + c] == k {
+    n += 1
+    y += 1
+  }
+  return n >= 3
+}
+
+fn try_swap(a: int, b: int) -> bool {
+  if kind[a] == MOON || kind[b] == MOON {
+    hint_a = a
+    hint_b = b
+    return true
+  }
+  let k = kind[a]
+  kind[a] = kind[b]
+  kind[b] = k
+  let ok = in_line(a) || in_line(b)
+  kind[b] = kind[a]
+  kind[a] = k
+  if ok {
+    hint_a = a
+    hint_b = b
+  }
+  return ok
+}
+
+// Is there a move? Remembers one in hint_a / hint_b, starting from a random cell so
+// that the hint is not always in the same corner.
+fn find_move() -> bool {
+  let start = rnd(NCELL)
+  for j in 0..NCELL {
+    let i = (start + j) % NCELL
+    if i % COLS < COLS - 1 && try_swap(i, i + 1) { return true }
+    if i / COLS < ROWS - 1 && try_swap(i, i + COLS) { return true }
+  }
+  return false
+}
+
+// ================================================================== clearing
+
+// Sparklers caught in the clear light their row and column, which may catch more.
+fn spread_blasts() {
+  blasts = 0
+  let again = true
+  while again {
+    again = false
+    for i in 0..NCELL {
+      if mark[i] != 0 && make[i] == 0 && spec[i] == SPARK && !fired[i] {
+        fired[i] = true
+        again = true
+        blasts += 1
+        let c = i % COLS
+        let r = i / COLS
+        for x in 0..COLS { mark[r * COLS + x] |= 4 }
+        for y in 0..ROWS { mark[y * COLS + c] |= 4 }
+        add_beam(i)
+      }
+    }
+  }
+}
+
+fn begin_clear() {
+  spread_blasts()
+  let n = 0
+  let sx = 0
+  let sy = 0
+  let made = 0
+  for i in 0..NCELL {
+    if mark[i] != 0 && make[i] == 0 {
+      n += 1
+      sx += i % COLS
+      sy += i / COLS
+    }
+    if make[i] != 0 { made += 1 }
+  }
+  if n == 0 { n = 1 }
+  let pts = (n * 10 + max(0, n - 3) * 10) * chain + made * 30
+  add_points(pts)
+  add_pop(BX + sx * CELL / n + 4, BY + sy * CELL / n + 4, pts)
+  play(SFX_CHAIN + clamp(chain - 1, 0, 4), 3)
+  if made > 0 { play(SFX_MADE, 2) }
+  if blasts > 0 {
+    play(SFX_BLAST, 3)
+    shake = 10
+    freeze = 5
+    flash = 4
+  }
+  if chain >= 2 {
+    banner_t = 50
+    banner_chain = chain
+  }
+  if chain >= 4 && flash < 3 { flash = 3 }
+  phase = P_FLASH
+  phase_t = 0
+}
+
+// Swapping a festival lantern: every lantern of the other one's colour lights up.
+fn festival(a: int, b: int) {
+  let other = a
+  if kind[a] == MOON { other = b }
+  let k = kind[other]
+  for i in 0..NCELL {
+    mark[i] = 0
+    make[i] = 0
+    fired[i] = false
+    if k == MOON || kind[i] == k { mark[i] = 4 }
+  }
+  mark[a] = 4
+  mark[b] = 4
+  chain = 1
+  play(SFX_FESTIVAL, 2)
+  shake = 14
+  freeze = 8
+  flash = 8
+  begin_clear()
+}
+
+fn add_points(pts: int) {
+  night_score += pts
+  score += pts
+  if !goal_hit && night_score >= goal {
+    goal_hit = true
+    goal_t = 90
+    play(SFX_GOAL, 2)
+  }
+}
+
+// The lit lanterns float away; specials are left behind; then the holes are filled.
+fn finish_clear() {
+  for i in 0..NCELL {
+    let x = BX + (i % COLS) * CELL
+    let y = BY + (i / COLS) * CELL
+    if make[i] == MAKE_MOON {
+      kind[i] = MOON
+      spec[i] = 0
+      burst(x + 8, y + 8, 5, 12)
+    } else if make[i] == MAKE_SPARK {
+      spec[i] = SPARK
+      burst(x + 8, y + 8, 6, 10)
+    } else if mark[i] != 0 && kind[i] != 0 {
+      add_float(x, y, kind[i])
+      burst(x + 8, y + 8, core_col[kind[i]], 3)
+      kind[i] = 0
+      spec[i] = 0
+    }
+    mark[i] = 0
+    make[i] = 0
+  }
+}
+
+// Lanterns fall into the holes below them; new ones drop in from above the board.
+fn compact() {
+  for c in 0..COLS {
+    let w = ROWS - 1
+    for r in (ROWS - 1)..-1 step -1 {
+      let i = r * COLS + c
+      if kind[i] != 0 {
+        if w != r {
+          let j = w * COLS + c
+          kind[j] = kind[i]
+          spec[j] = spec[i]
+          dy[j] = dy[i] - (w - r) * CELL
+          vy[j] = vy[i]
+          kind[i] = 0
+          spec[i] = 0
+          dy[i] = 0.0
+          vy[i] = 0.0
+        }
+        w -= 1
+      }
+    }
+    let holes = w + 1
+    for r in 0..holes {
+      let i = r * COLS + c
+      kind[i] = 1 + rnd(ncolors)
+      spec[i] = 0
+      dy[i] = fix(-holes * CELL - 4 - c * 2)
+      vy[i] = 0.0
+    }
+  }
+}
+
+// ================================================================== board set-up
+
+// A fresh board with no lines in it and at least one move.
+fn fill_board() {
+  for attempt in 0..50 {
+    for i in 0..NCELL {
+      let c = i % COLS
+      let r = i / COLS
+      let k = 1 + rnd(ncolors)
+      for t in 0..8 {
+        let bad = (c >= 2 && kind[i - 1] == k && kind[i - 2] == k) || (r >= 2 && kind[i - COLS] == k && kind[i - 2 * COLS] == k)
+        if !bad { break }
+        k = k % ncolors + 1
+      }
+      kind[i] = k
+      spec[i] = 0
+      land[i] = 0
+    }
+    if find_move() { return }
+  }
+}
+
+// Every lantern starts above the board and drops in, bottom rows first.
+fn drop_in() {
+  for i in 0..NCELL {
+    let c = i % COLS
+    let r = i / COLS
+    dy[i] = fix(-BH - 10 - (ROWS - 1 - r) * 6 - c * 3)
+    vy[i] = 0.0
+  }
+  phase = P_INTRO
+  phase_t = 0
+}
+
+// No move left: mix the lanterns (specials too) until there is one, and drop them in.
+fn shuffle_board() {
+  let ok = false
+  for attempt in 0..40 {
+    for i in 0..NCELL {
+      let j = i + rnd(NCELL - i)
+      swap_cells(i, j)
+    }
+    let clean = true
+    for i in 0..NCELL {
+      if in_line(i) { clean = false }
+    }
+    if clean && find_move() {
+      ok = true
+      break
+    }
+  }
+  if !ok { fill_board() }
+  drop_in()
+  shuffles += 1
+  shuffle_t = 70
+  play(SFX_SHUFFLE, 3)
+}
+
+// ================================================================== effects
+
+fn clear_fx() {
+  for i in 0..MAX_FLOAT { floats[i].life = 0 }
+  for i in 0..MAX_PART { parts[i].life = 0 }
+  for i in 0..MAX_POP { pops[i].life = 0 }
+  for i in 0..MAX_BEAM { beam_life[i] = 0 }
+  shake = 0
+  freeze = 0
+  flash = 0
+  banner_t = 0
+  shuffle_t = 0
+}
+
+fn add_float(x: int, y: int, k: int) {
+  for i in 0..MAX_FLOAT {
+    let f = &floats[i]
+    if f.life <= 0 {
+      f.x = fix(x)
+      f.y = fix(y)
+      f.vy = -0.4 - rndf() * 0.4
+      f.k = k
+      f.life = 120
+      f.ph = rndf()
+      return
+    }
+  }
+}
+
+fn title_lantern() {
+  add_float(8 + rnd(SCREEN_W - 24), SCREEN_H + 4, 1 + rnd(6))
+}
+
+fn burst(x: int, y: int, c: int, n: int) {
+  for k in 0..n {
+    for i in 0..MAX_PART {
+      let p = &parts[i]
+      if p.life <= 0 {
+        let a = rndf()
+        let v = 0.6 + rndf() * 1.6
+        p.x = fix(x)
+        p.y = fix(y)
+        p.vx = cos(a) * v
+        p.vy = sin(a) * v - 0.8
+        p.life = 16 + rnd(14)
+        p.c = c
+        break
+      }
+    }
+  }
+}
+
+fn add_pop(x: int, y: int, v: int) {
+  for i in 0..MAX_POP {
+    let p = &pops[i]
+    if p.life <= 0 {
+      p.x = fix(x)
+      p.y = fix(y)
+      p.v = v
+      p.life = 40
+      return
+    }
+  }
+}
+
+fn add_beam(i: int) {
+  for b in 0..MAX_BEAM {
+    if beam_life[b] <= 0 {
+      beam_cell[b] = i
+      beam_life[b] = 14
+      return
+    }
+  }
+}
+
+fn update_fx() {
+  for i in 0..MAX_FLOAT {
+    let f = &floats[i]
+    if f.life > 0 {
+      f.life -= 1
+      f.vy = max(f.vy - 0.05, -2.5)
+      f.y += f.vy
+      f.ph += 0.02
+      if f.y < -20 { f.life = 0 }
+    }
+  }
+  for i in 0..MAX_PART {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += 0.08
+      p.vx = p.vx * 0.96
+    }
+  }
+  for i in 0..MAX_POP {
+    let p = &pops[i]
+    if p.life > 0 {
+      p.life -= 1
+      if p.life > 25 { p.y -= 0.6 }
+    }
+  }
+  for b in 0..MAX_BEAM {
+    if beam_life[b] > 0 { beam_life[b] -= 1 }
+  }
+  if shake > 0 { shake -= 1 }
+  if flash > 0 { flash -= 1 }
+  if banner_t > 0 { banner_t -= 1 }
+  if shuffle_t > 0 { shuffle_t -= 1 }
+}
+
+// ================================================================== drawing helpers
+
+fn apply_palette() {
+  let w = 0.0
+  if flash > 0 { w = fix(flash) / 14 }
+  for i in 0..16 {
+    let r = fix(base[i * 3])
+    let g = fix(base[i * 3 + 1])
+    let b = fix(base[i * 3 + 2])
+    if flash > 0 {
+      r = lerp(r, 255.0, w)
+      g = lerp(g, 255.0, w)
+      b = lerp(b, 255.0, w)
+    }
+    if state == S_WIN && i == 0 {
+      r = 40.0
+      g = 22.0
+      b = 52.0
+    }
+    palette(i, int(r * fade), int(g * fade), int(b * fade))
+  }
+}
+
+fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
+fn smooth(t: fix) -> fix { return t * t * (3.0 - 2.0 * t) }
+fn back(t: fix) -> fix {
+  let u = t - 1.0
+  return 1.0 + u * u * (2.7 * u + 1.7)
+}
+
+fn digits(n: int) -> int {
+  let d = 1
+  while n >= 10 {
+    n = n / 10
+    d += 1
+  }
+  return d
+}
+
+fn print_right(n: int, xr: int, y: int, c: int) {
+  print(n, xr - 6 * digits(n), y, c)
+}
+
+// Text with a dark outline, for reading over the board.
+fn print_o(s: str, x: int, y: int, c: int) {
+  print(s, x - 1, y, 0)
+  print(s, x + 1, y, 0)
+  print(s, x, y - 1, 0)
+  print(s, x, y + 1, 0)
+  print(s, x + 1, y + 1, 0)
+  print(s, x, y, c)
+}
+
+fn print_center(s: str, cx: int, y: int, c: int) {
+  print(s, cx - 3 * len(s), y, c)
+}
+
+fn print_center_o(s: str, cx: int, y: int, c: int) {
+  print_o(s, cx - 3 * len(s), y, c)
+}
+
+// Print a word at the top-left of a cleared screen and keep its lit pixels.
+fn capture(w: int, s: str) {
+  clear(0)
+  print(s, 0, 0, 1)
+  word_at[w] = lit_n
+  word_w[w] = 6 * len(s) - 1
+  for y in 0..8 {
+    for x in 0..6 * len(s) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+// A captured word drawn in blocks of size x size, with a two-step shadow, a colour
+// ramp from top to bottom (four colours, one per two font rows) and a gentle wave.
+fn draw_big(w: int, cx: int, y0: int, size: int, c0: int, c1: int, c2: int, c3: int, sh: int, wave: bool) {
+  let x0 = cx - (word_w[w] * size) / 2
+  let a = word_at[w]
+  let b = word_at[w + 1]
+  for i in a..b {
+    let x = x0 + lit_x[i] * size
+    let y = y0 + lit_y[i] * size
+    if wave { y += int(sin(fix(tick) / 90 + fix(lit_x[i]) / 40) * 2.5) }
+    fill(x + 1, y + size, size, size, 0)
+    fill(x + 1, y + 1, size, size, sh)
+  }
+  for i in a..b {
+    let x = x0 + lit_x[i] * size
+    let ly = lit_y[i]
+    let y = y0 + ly * size
+    if wave { y += int(sin(fix(tick) / 90 + fix(lit_x[i]) / 40) * 2.5) }
+    let c = c3
+    if ly < 2 { c = c0 } else if ly < 4 { c = c1 } else if ly < 6 { c = c2 }
+    fill(x, y, size, size, c)
+  }
+}
+
+fn draw_stars(ymax: int) {
+  for i in 0..NSTARS {
+    let y = star_y[i]
+    if y < ymax {
+      let tw = (tick / 8 + i * 5) % 23
+      let c = 2
+      if tw == 0 { c = 5 } else if tw < 3 { c = 4 } else if i % 3 == 0 { c = 3 }
+      plot(star_x[i], y, c)
+    }
+  }
+}
+
+fn draw_floats() {
+  for i in 0..MAX_FLOAT {
+    let f = &floats[i]
+    if f.life > 0 {
+      let x = f.x + sin(f.ph) * 3
+      sprite(32 + (f.k - 1) * 2, x, f.y, 0, 2, 2)
+      if (tick / 4 + i) % 2 == 0 { plot(x + 7, f.y + 16, 6) } else { plot(x + 8, f.y + 16, 7) }
+    }
+  }
+}
+
+fn draw_parts() {
+  for i in 0..MAX_PART {
+    let p = &parts[i]
+    if p.life > 0 {
+      if p.life > 18 { fill(p.x, p.y, 2, 2, p.c) } else { plot(p.x, p.y, p.c) }
+    }
+  }
+}
+
+// ================================================================== the play screen
+
+fn cell_x(i: int) -> int { return BX + (i % COLS) * CELL }
+fn cell_y(i: int) -> int { return BY + (i / COLS) * CELL }
+
+// A lantern of kind k at (x, y), with its sparkler or festival marks.
+fn draw_lantern(k: int, sp: int, x: fix, y: fix) {
+  if k == MOON {
+    sprite(12, x, y, 0, 2, 2)
+    let a = fix(tick) / 50
+    for n in 0..3 {
+      let t = a + fix(n) / 3
+      plot(x + 8 + cos(t) * 8, y + 8 + sin(t) * 8, 5 + n)
+    }
+    return
+  }
+  sprite((k - 1) * 2, x, y, 0, 2, 2)
+  if sp == SPARK {
+    let a = fix(tick) / 45
+    let fl = 0
+    if (tick / 3) % 2 == 0 { fl = 1 }
+    sprite(67, x + 5 + cos(a) * 6, y + 5 + sin(a) * 6, fl)
+    sprite(67, x + 5 - cos(a) * 6, y + 5 - sin(a) * 6, 1 - fl)
+  }
+}
+
+fn draw_awning() {
+  for s in 0..12 {
+    let c = 9
+    if s % 2 == 1 { c = 4 }
+    fill(s * 16, 0, 16, 8, c)
+    disc(s * 16 + 7, 8, 7, c)
+    fill(s * 16, 0, 16, 2, 1)
+  }
+  line(0, 2, SCREEN_W - 1, 2, 10)
+}
+
+fn draw_board() {
+  // the stall: a wooden frame round a dark cloth
+  fill(BX - 3, BY - 3, BW + 6, BH + 5, 10)
+  line(BX - 3, BY - 3, BX + BW + 2, BY - 3, 11)
+  line(BX - 3, BY - 3, BX - 3, BY + BH + 1, 11)
+  fill(BX, BY, BW, BH, 0)
+  for i in 0..NCELL {
+    if ((i % COLS) + (i / COLS)) % 2 == 0 { fill(cell_x(i) + 1, cell_y(i) + 1, 14, 14, 1) }
+  }
+  clip(BX, BY, BW, BH)
+  for b in 0..MAX_BEAM {
+    if beam_life[b] > 0 {
+      let i = beam_cell[b]
+      let wd = beam_life[b] / 2
+      let c = 6
+      if beam_life[b] > 9 { c = 5 }
+      fill(BX, cell_y(i) + 8 - wd, BW, wd * 2, c)
+      fill(cell_x(i) + 8 - wd, BY, wd * 2, BH, c)
+    }
+  }
+  let hinting = phase == P_IDLE && !grabbed && time_left > 0 && idle_t > hint_delay()
+  let lit = phase == P_FLASH
+  for i in 0..NCELL {
+    let k = kind[i]
+    if k == 0 { continue }
+    if (phase == P_SWAP || phase == P_UNSWAP) && (i == sw_a || i == sw_b) { continue }
+    let x = fix(cell_x(i))
+    let y = cell_y(i) + dy[i]
+    if land[i] > 0 { y -= bounce[land[i]] }
+    if grabbed && i == cur_r * COLS + cur_c {
+      y -= 2.0 + sin(fix(tick) / 30) * 1.5
+      if nudge_t > 0 {
+        x += nudge_dx * (nudge_t % 3)
+        y += nudge_dy * (nudge_t % 3)
+      }
+    }
+    if hinting && (i == hint_a || i == hint_b) {
+      let other = hint_b
+      if i == hint_b { other = hint_a }
+      let pull = max(sin(fix(idle_t) / 40), 0.0) * 2.5
+      x += sgn(cell_x(other) - cell_x(i)) * pull
+      y += sgn(cell_y(other) - cell_y(i)) * pull
+    }
+    if lit && mark[i] != 0 && make[i] == 0 {
+      if phase_t < 4 {
+        for c in 1..16 { remap(c, 5) }
+        sprite((k - 1) * 2, x, y, 0, 2, 2)
+        remap()
+      } else {
+        let jig = 0
+        if phase_t % 2 == 0 { jig = 1 }
+        if k == MOON { sprite(12, x, y - jig, 0, 2, 2) } else { sprite(32 + (k - 1) * 2, x, y - jig, 0, 2, 2) }
+      }
+    } else if lit && make[i] != 0 {
+      if phase_t % 4 < 2 { for c in 1..16 { remap(c, 6) } }
+      draw_lantern(k, spec[i], x, y)
+      remap()
+    } else {
+      draw_lantern(k, spec[i], x, y)
+    }
+  }
+  // the pair being swapped, on top, along little arcs
+  if phase == P_SWAP || phase == P_UNSWAP {
+    let e = smooth(fix(phase_t) / SWAP_T)
+    let from_a = sw_a
+    let to_a = sw_b
+    if phase == P_UNSWAP {
+      from_a = sw_b
+      to_a = sw_a
+    }
+    let arc = sin(e / 2) * 4
+    let ax = lerp(fix(cell_x(from_a)), fix(cell_x(to_a)), e)
+    let ay = lerp(fix(cell_y(from_a)), fix(cell_y(to_a)), e)
+    let bx = lerp(fix(cell_x(to_a)), fix(cell_x(from_a)), e)
+    let by = lerp(fix(cell_y(to_a)), fix(cell_y(from_a)), e)
+    let horiz = sw_b - sw_a == 1 || sw_a - sw_b == 1
+    if horiz {
+      draw_lantern(kind[sw_b], spec[sw_b], bx, by + arc)
+      draw_lantern(kind[sw_a], spec[sw_a], ax, ay - arc)
+    } else {
+      draw_lantern(kind[sw_b], spec[sw_b], bx + arc, by)
+      draw_lantern(kind[sw_a], spec[sw_a], ax - arc, ay)
+    }
+  }
+  clip()
+}
+
+fn hint_delay() -> int {
+  if night == 1 { return 150 }
+  return 330
+}
+
+fn draw_cursor() {
+  if time_left == 0 || phase == P_INTRO { return }
+  let x = int(cur_x)
+  let y = int(cur_y)
+  let o = 0
+  if (tick / 20) % 2 == 0 { o = 1 }
+  if grabbed {
+    o = 0
+    remap(5, 6)
+  }
+  sprite(64, x - 2 - o, y - 2 - o, 0)
+  sprite(64, x + 10 + o, y - 2 - o, 1)
+  sprite(64, x - 2 - o, y + 10 + o, 2)
+  sprite(64, x + 10 + o, y + 10 + o, 3)
+  remap()
+  if grabbed {
+    let b = int(max(sin(fix(tick) / 24), 0.0) * 2)
+    if cur_c < COLS - 1 { sprite(65, x + 17 + b, y + 4) }
+    if cur_c > 0 { sprite(65, x - 9 - b, y + 4, 1) }
+    if cur_r < ROWS - 1 { sprite(66, x + 4, y + 17 + b) }
+    if cur_r > 0 { sprite(66, x + 4, y - 9 - b, 2) }
+  }
+}
+
+fn draw_pops() {
+  for i in 0..MAX_POP {
+    let p = &pops[i]
+    if p.life > 0 {
+      let c = 6
+      if p.life < 10 { c = 7 }
+      let x = int(p.x)
+      let y = int(p.y)
+      let w = 6 * (digits(p.v) + 1)
+      x = clamp(x - w / 2 + 4, 1, SCREEN_W - w - 1)
+      print("+", x + 1, y + 1, 0)
+      print(p.v, x + 7, y + 1, 0)
+      let e = print("+", x, y, c)
+      print(p.v, e, y, c)
+    }
+  }
+}
+
+fn draw_hud() {
+  fill(137, 11, 55, 117, 1)
+  rect(137, 11, 55, 117, 10)
+  line(138, 12, 190, 12, 11)
+  // night and the five-night trail of little lanterns
+  let e = print("NIGHT", HX, 15, 4)
+  print(night, e + 4, 15, 6)
+  for n in 1..NIGHTS + 1 {
+    let x = HX + (n - 1) * 10
+    let c = 2
+    if n < night { c = 6 } else if n == night { c = 7 }
+    if n == night && (tick / 16) % 2 == 0 { c = 8 }
+    fill(x + 2, 25, 4, 5, c)
+    plot(x + 3, 24, 10)
+    plot(x + 4, 24, 10)
+  }
+  // sales this night, and the goal bar
+  print("SOLD", HX, 35, 3)
+  let sc = 5
+  if goal_t > 0 && (goal_t / 4) % 2 == 0 { sc = 6 }
+  print_right(night_score, HR, 44, sc)
+  rect(HX, 54, 47, 7, 2)
+  let wbar = 45 * min(night_score, goal) / max(goal, 1)
+  let bc = 7
+  if goal_hit { bc = 6 }
+  if wbar > 0 { fill(HX + 1, 55, wbar, 5, bc) }
+  if goal_hit { print("GOAL!", HX + 9, 63, 6) } else {
+    print("GOAL", HX, 63, 2)
+    print_right(goal, HR, 63, 4)
+  }
+  // time: a candle that burns down, and the seconds
+  let secs = (time_left + 59) / 60
+  let h = 3 + 34 * time_left / NIGHT_TIME
+  fill(HX + 3, 123 - h, 7, h, 5)
+  fill(HX + 8, 123 - h, 2, h, 4)
+  fill(HX + 1, 123, 11, 2, 11)
+  line(HX + 6, 122 - h, HX + 6, 120 - h, 10)
+  if time_left > 0 {
+    let fl = 0
+    if (tick / 5) % 2 == 0 { fl = 1 }
+    sprite(68, HX + 2, 114 - h, fl)
+  }
+  print("TIME", HX + 20, 92, 3)
+  let tc = 5
+  if time_left <= 600 && (tick / 8) % 2 == 0 { tc = 8 }
+  print_right(secs, HR, 104, tc)
+}
+
+fn draw_play() {
+  clear(0)
+  let sx = 0
+  let sy = 0
+  if shake > 0 {
+    let a = shake / 4 + 1
+    sx = rnd(a * 2 + 1) - a
+    sy = rnd(a * 2 + 1) - a
+  }
+  draw_awning()
+  camera(sx, sy)
+  draw_board()
+  draw_cursor()
+  draw_floats()
+  draw_parts()
+  draw_pops()
+  camera()
+  draw_hud()
+  if banner_t > 0 && state == S_PLAY {
+    let t = 50 - banner_t
+    let y = 58
+    if t < 12 { y = int(lerp(74.0, 58.0, back(fix(t) / 12))) }
+    if banner_t < 10 { y -= 10 - banner_t }
+    let c = 6
+    if (tick / 3) % 2 == 0 { c = 5 }
+    let x = BX + 64 - 27
+    let e = print("CHAIN", x, y, 0)
+    print_o("CHAIN", x, y, c)
+    print_o("x", e + 6, y, c)
+    print(banner_chain, e + 13, y + 1, 0)
+    print(banner_chain, e + 12, y, c)
+  }
+  if shuffle_t > 0 && state == S_PLAY {
+    print_center_o("NO MOVES", BX + 64, 52, 4)
+    print_center_o("SHUFFLE!", BX + 64, 62, 6)
+  }
+  if time_left == 0 && state == S_PLAY && phase != P_INTRO {
+    let t = clamp(timeup_t, 0, 14)
+    let y = int(lerp(-24.0, 50.0, back(fix(t) / 14)))
+    fill(BX, y - 4, BW, 30, 1)
+    line(BX, y - 4, BX + BW - 1, y - 4, 6)
+    line(BX, y + 25, BX + BW - 1, y + 25, 6)
+    draw_big(W_TIME, BX + 64, y, 3, 5, 6, 7, 8, 9, false)
+  }
+  if paused {
+    fill(BX + 24, 46, 80, 34, 1)
+    rect(BX + 24, 46, 80, 34, 6)
+    print_center("PAUSED", BX + 64, 52, 6)
+    print_center("START: GO ON", BX + 64, 66, 4)
+  }
+}
+
+fn draw_tally() {
+  let t = clamp(state_t, 0, 16)
+  let y0 = int(lerp(130.0, 24.0, back(fix(t) / 16)))
+  fill(BX + 6, y0, 116, 84, 1)
+  rect(BX + 6, y0, 116, 84, 6)
+  rect(BX + 8, y0 + 2, 112, 80, 10)
+  let e = print("NIGHT ", BX + 34, y0 + 8, 4)
+  e = print(night, e, y0 + 8, 6)
+  print(" OVER", e, y0 + 8, 4)
+  print("SOLD", BX + 16, y0 + 24, 3)
+  print_right(tally_shown, BX + 112, y0 + 24, 5)
+  print("GOAL", BX + 16, y0 + 34, 3)
+  print_right(goal, BX + 112, y0 + 34, 4)
+  print("TOTAL", BX + 16, y0 + 44, 3)
+  print_right(score - night_score + tally_shown, BX + 112, y0 + 44, 4)
+  if tally_shown >= night_score {
+    if passed {
+      if night >= NIGHTS { print_center("ALL NIGHTS SOLD!", BX + 64, y0 + 58, 6) } else { print_center("GOAL REACHED!", BX + 64, y0 + 58, 6) }
+    } else {
+      print_center("SHORT OF GOAL", BX + 64, y0 + 58, 8)
+    }
+    if state_t > 50 && (tick / 20) % 2 == 0 { print_center("PRESS A", BX + 64, y0 + 70, 5) }
+  }
+}
+
+// ================================================================== title and endings
+
+fn draw_garland(y0: int) {
+  // a string sagging across the top with small lanterns swinging on it
+  let last = y0
+  for x in 0..SCREEN_W + 1 step 8 {
+    let u = fix(x % 64) / 64
+    let y = y0 + int(u * (1.0 - u) * 24)
+    if x > 0 { line(x - 8, last, x, y, 2) }
+    last = y
+  }
+  for n in 0..12 {
+    let x = n * 16 + 8
+    let u = fix(x % 64) / 64
+    let y = y0 + int(u * (1.0 - u) * 24)
+    let sw = sin(fix(tick) / 120 + fix(n) / 5) * 1.5
+    line(x, y, x + sw, y + 3, 2)
+    sprite(80 + n % 5, x - 4 + sw, y + 2)
+  }
+}
+
+fn draw_title() {
+  clear(0)
+  draw_stars(128)
+  draw_floats()
+  draw_garland(1)
+  draw_big(W_NIGHT, 96, 26, 4, 5, 6, 7, 8, 9, true)
+  draw_big(W_MARKET, 96, 60, 3, 5, 6, 7, 8, 9, true)
+  print_center("LINE UP 3 LANTERNS OF A COLOUR", 96, 92, 4)
+  print_center("A GRAB   D-PAD SWAP", 96, 101, 3)
+  if best > 0 {
+    let e = print("BEST ", 46, 112, 3)
+    e = print(best, e, 112, 6)
+    e = print("  NIGHT ", e, 112, 3)
+    print(max(best_night, 1), e, 112, 6)
+  }
+  if (tick / 24) % 2 == 0 || state_t < 20 {
+    let y = 120
+    if best == 0 { y = 114 }
+    print_center_o("PRESS A", 96, y, 5)
+  }
+}
+
+fn draw_end() {
+  clear(0)
+  if state == S_WIN {
+    // dawn: bands of warm light at the bottom and the sun coming up
+    fill(0, 96, SCREEN_W, 32, 9)
+    fill(0, 106, SCREEN_W, 22, 8)
+    fill(0, 114, SCREEN_W, 14, 7)
+    disc(96, 128, 22, 6)
+    disc(96, 128, 15, 5)
+    draw_stars(60)
+  } else {
+    draw_stars(128)
+  }
+  draw_floats()
+  if state == S_WIN {
+    draw_big(W_DAWN, 96, 12, 4, 5, 6, 7, 8, 9, true)
+    print_center_o("FIVE NIGHTS, ALL SOLD!", 96, 48, 6)
+  } else {
+    draw_big(W_CLOSED, 96, 12, 4, 4, 3, 3, 2, 1, false)
+    let e = print("STALL CLOSED ON NIGHT ", 18, 48, 4)
+    print(night, e, 48, 6)
+  }
+  print("SCORE", 50, 62, 3)
+  print_right(score, 142, 62, 5)
+  print("BEST", 50, 72, 3)
+  print_right(best, 142, 72, 6)
+  if new_best && (tick / 10) % 2 == 0 { print_center_o("NEW BEST!", 96, 84, 6) }
+  if state_t > 60 && (tick / 24) % 2 == 0 { print_center_o("PRESS A", 96, 100, 5) }
+}
+== sprites ==
+; 1: red globe
+# 0 2x2
+.......11.......
+......1aa1......
+.....1baaa1.....
+...1199999911...
+..196888888991..
+.19999999999991.
+.19888777788891.
+.19887777778891.
+.19998888889991.
+.19888777788891.
+.19888877888891.
+..199999999991..
+...1199999911...
+.....1baaa1.....
+......1881......
+.......11.......
+; 2: gold tall
+# 2 2x2
+.......11.......
+...1111aa1111...
+..1bbbbaaaaaa1..
+...1777777771...
+...1756666771...
+...1777777771...
+...1766556671...
+...1665555671...
+...1776666771...
+...1665555671...
+...1766556671...
+...1777777771...
+...1777777771...
+..1bbbbaaaaaa1..
+...1111771111...
+.......11.......
+; 3: green drum
+# 4 2x2
+................
+.......11.......
+......1aa1......
+.....11aa11.....
+..111bbaaaa111..
+.1dddddddddddd1.
+1dfddccccccdddd1
+1dccdc6666cdccd1
+1dccd666666dccd1
+1dccd666666dccd1
+1ddcdccccccdcdd1
+.1dddddddddddd1.
+..111bbaaaa111..
+.....11cc11.....
+......1cc1......
+.......11.......
+; 4: blue diamond
+# 6 2x2
+.......11.......
+......1aa1......
+......1dd1......
+.....1e5ed1.....
+....1eeeeed1....
+...1eeeeeeed1...
+..1eeeffffeed1..
+.1deeffffffeed1.
+.1deeffffffeed1.
+..1deffffffed1..
+...1deffffed1...
+....1deeeed1....
+.....1deed1.....
+......1dd1......
+......1ee1......
+.......11.......
+; 5: white bell
+# 8 2x2
+.......11.......
+......1aa1......
+.....1baaa1.....
+.....144441.....
+....15555541....
+....15555541....
+...1555555541...
+...1555555541...
+..155555555541..
+..155555555541..
+.14555555555541.
+.14455555555441.
+.14444444444441.
+.1bbbbbaaaaaaa1.
+..111114411111..
+.......11.......
+; 6: purple box
+# 10 2x2
+.......11.......
+..11111aa11111..
+.1bbbbbaaaaaaa1.
+..122222222221..
+..125233332221..
+..123233332321..
+..123244442321..
+..133244442321..
+..122233332221..
+..123244442321..
+..123234432321..
+..122233332221..
+..122222222221..
+.1bbbbbaaaaaaa1.
+..111113311111..
+.......11.......
+; 7: the festival lantern (made by matching five): every colour
+# 12 2x2
+.......11.......
+......1aa1......
+.....1baaa1.....
+...1188888911...
+..185888888891..
+.17777777777781.
+.16666666666671.
+.16666555566671.
+.1cccc5555cccd1.
+.1cccc5555cccd1.
+.1deeeeeeeeeed1.
+..1ddeeeeeedd1..
+...1122222211...
+.....1baaa1.....
+......1661......
+.......11.......
+; 1 lit: floating away
+# 32 2x2
+.......11.......
+......1aa1......
+.....1baaa1.....
+...1188888811...
+..185777777881..
+.18888888888881.
+.18777555577781.
+.18775555557781.
+.18887777778881.
+.18777555577781.
+.18777755777781.
+..188888888881..
+...1188888811...
+.....1baaa1.....
+......1881......
+.......11.......
+; 2 lit: floating away
+# 34 2x2
+.......11.......
+...1111aa1111...
+..1bbbbaaaaaa1..
+...1666666661...
+...1655555661...
+...1655555561...
+...1655555561...
+...1555555561...
+...1555555561...
+...1555555561...
+...1655555561...
+...1655555561...
+...1666666661...
+..1bbbbaaaaaa1..
+...1111661111...
+.......11.......
+; 3 lit: floating away
+# 36 2x2
+................
+.......11.......
+......1aa1......
+.....11aa11.....
+..111bbaaaa111..
+.1cccccccccccc1.
+1c5cc666666cccc1
+1c66c655556c66c1
+1c66c555555c66c1
+1c66c555555c66c1
+1cc6c666666c6cc1
+.1cccccccccccc1.
+..111bbaaaa111..
+.....11cc11.....
+......1cc1......
+.......11.......
+; 4 lit: floating away
+# 38 2x2
+.......11.......
+......1aa1......
+......1ee1......
+.....1f5fe1.....
+....1fffffe1....
+...1fffffffe1...
+..1fff5555ffe1..
+.1eff555555ffe1.
+.1eff555555ffe1.
+..1ef555555fe1..
+...1ef5555fe1...
+....1effffe1....
+.....1effe1.....
+......1ee1......
+......1ee1......
+.......11.......
+; 5 lit: floating away
+# 40 2x2
+.......11.......
+......1aa1......
+.....1baaa1.....
+.....155551.....
+....15555551....
+....15555551....
+...1555555551...
+...1555555551...
+..155555555551..
+..155555555551..
+.15555555555551.
+.15555555555551.
+.15555555555551.
+.1bbbbbaaaaaaa1.
+..111115511111..
+.......11.......
+; 6 lit: floating away
+# 42 2x2
+.......11.......
+..11111aa11111..
+.1bbbbbaaaaaaa1.
+..133333333331..
+..135344443331..
+..134344443431..
+..134355553431..
+..144355553431..
+..133344443331..
+..134355553431..
+..134345543431..
+..133344443331..
+..133333333331..
+.1bbbbbaaaaaaa1.
+..111113311111..
+.......11.......
+; cursor corner (flipped for the other three)
+# 64
+11111...
+155551..
+151111..
+151.....
+151.....
+111.....
+........
+........
+; arrow right (flip for left)
+# 65
+........
+11......
+161.....
+1661....
+16661...
+1661....
+161.....
+11......
+; arrow down (flip for up)
+# 66
+........
+1111111.
+1666661.
+.16661..
+..161...
+...1....
+........
+........
+; spark: the mark of a sparkler lantern
+# 67
+...6....
+...6....
+..656...
+6655566.
+..656...
+...6....
+...6....
+........
+; candle flame (flipped every few frames)
+# 68
+....6...
+...66...
+...656..
+..6556..
+..6557..
+..7557..
+...77...
+...a....
+; mini lantern 0 for garlands
+# 80
+..1aa1..
+.1baaa1.
+18778991
+18778891
+18888891
+.1baaa1.
+..1891..
+...11...
+; mini lantern 1 for garlands
+# 81
+..1aa1..
+.1baaa1.
+16556771
+16556671
+16666671
+.1baaa1.
+..1671..
+...11...
+; mini lantern 2 for garlands
+# 82
+..1aa1..
+.1baaa1.
+1c66cdd1
+1c66ccd1
+1cccccd1
+.1baaa1.
+..1cd1..
+...11...
+; mini lantern 3 for garlands
+# 83
+..1aa1..
+.1baaa1.
+1effedd1
+1effeed1
+1eeeeed1
+.1baaa1.
+..1ed1..
+...11...
+; mini lantern 4 for garlands
+# 84
+..1aa1..
+.1baaa1.
+13443221
+13443321
+13333321
+.1baaa1.
+..1321..
+...11...
+== instruments ==
+; N: wave attack decay sustain release vibrato vibspeed sweep
+; MUSIC
+; 0: lead — 25% pulse, a plucked start that settles, a little vibrato like a reed
+0: wave=1 attack=1 decay=6 sustain=7 release=5 vibrato=2 vibspeed=5
+; 1: bass — triangle, short decay so repeated notes stay apart
+1: wave=3 attack=0 decay=10 sustain=6 release=4
+; 2: kick — noise swept down hard
+2: wave=5 attack=0 decay=5 sustain=0 release=1 sweep=-48
+; 3: wood block — a short dry knock
+3: wave=5 attack=0 decay=3 sustain=0 release=1
+; 4: hat — a tick of noise
+4: wave=5 attack=0 decay=2 sustain=0 release=1
+; SOUND EFFECTS (all release >= 1)
+; 6: cursor blip
+6: wave=1 attack=0 decay=3 sustain=0 release=1
+; 7: grab — a triangle that slides up: the lantern is lifted
+7: wave=3 attack=0 decay=6 sustain=0 release=2 sweep=24
+; 8: swap — a thin pulse sliding down
+8: wave=0 attack=0 decay=6 sustain=0 release=2 sweep=-24
+; 9: bonk — a falling saw: no
+9: wave=4 attack=0 decay=8 sustain=0 release=2 sweep=-20
+; 10: chime — triangle bell for lanterns lighting
+10: wave=3 attack=0 decay=12 sustain=0 release=4
+; 11: sparkle — pulse with a fast wobble
+11: wave=1 attack=0 decay=4 sustain=5 release=5 vibrato=10 vibspeed=12
+; 12: boom — long noise falling
+12: wave=5 attack=0 decay=30 sustain=0 release=8 sweep=-6
+; 13: clock tick
+13: wave=2 attack=0 decay=2 sustain=0 release=1
+; 14: fanfare — square with a held body
+14: wave=2 attack=1 decay=6 sustain=8 release=6
+; 15: put down — triangle sliding down
+15: wave=3 attack=0 decay=5 sustain=0 release=2 sweep=-24
+== patterns ==
+; THE SONG "Lantern Row": D major, pentatonic melody, 16 rows a pattern at speed 8
+; (128 ticks a pattern, about 8.5 s for the four order rows). Chords per half pattern:
+;   row 0  D  Bm     row 1  G  A     row 2  D  Bm     row 3  G  A (A leads back to D)
+; Lead on channel 0, bass on 1, drums on 2; channel 3 is left for the effects.
+;
+; 0: melody over D, Bm
+# 0 speed=8
+F#5 0 c
+...
+A-5 0 c
+F#5 0 b
+E-5 0 b
+...
+D-5 0 c
+...
+B-4 0 c
+...
+D-5 0 b
+F#5 0 c
+E-5 0 b
+D-5 0 b
+B-4 0 c
+off
+; 1: melody over G, A
+# 1 speed=8
+D-5 0 c
+...
+B-4 0 b
+D-5 0 b
+G-5 0 c
+...
+F#5 0 b
+E-5 0 b
+E-5 0 c
+...
+C#5 0 b
+E-5 0 b
+A-5 0 c
+...
+...
+off
+; 2: melody over D, Bm, climbing higher
+# 2 speed=8
+A-5 0 c
+...
+F#5 0 b
+A-5 0 b
+B-5 0 c
+A-5 0 b
+F#5 0 b
+...
+F#5 0 c
+E-5 0 b
+D-5 0 b
+E-5 0 b
+F#5 0 c
+...
+D-5 0 b
+off
+; 3: melody over G, A, settling back toward D
+# 3 speed=8
+B-4 0 c
+D-5 0 b
+G-5 0 c
+...
+F#5 0 b
+E-5 0 b
+D-5 0 c
+...
+E-5 0 c
+...
+A-4 0 b
+C#5 0 b
+E-5 0 c
+...
+...
+off
+; 4: bass under D, Bm — root and fifth
+# 4 speed=8
+D-3 1 d
+...
+A-3 1 a
+...
+D-3 1 c
+...
+A-3 1 a
+...
+B-2 1 d
+...
+F#3 1 a
+...
+B-2 1 c
+...
+F#3 1 a
+...
+; 5: bass under G, A
+# 5 speed=8
+G-2 1 d
+...
+D-3 1 a
+...
+G-2 1 c
+...
+D-3 1 a
+...
+A-2 1 d
+...
+E-3 1 a
+...
+A-2 1 c
+...
+E-3 1 a
+...
+; 6: drums — kick, hat, block, a skip on the second kick
+# 6 speed=8
+C-3 2 e
+...
+C-7 4 4
+...
+C-6 3 9
+...
+C-7 4 4
+...
+C-3 2 e
+...
+C-3 2 a
+...
+C-6 3 9
+...
+C-7 4 4
+...
+; 7: drums, busier for the second half of the loop
+# 7 speed=8
+C-3 2 e
+...
+C-7 4 4
+C-7 4 3
+C-6 3 9
+...
+C-7 4 4
+...
+C-3 2 e
+...
+C-7 4 4
+C-3 2 a
+C-6 3 a
+...
+C-6 3 7
+C-6 3 5
+; SOUND EFFECTS
+; 10: cursor move
+# 10 speed=2
+E-6 6 5
+; 11: grab a lantern
+# 11 speed=4
+G-5 7 b
+; 12: swap
+# 12 speed=6
+D-5 8 a
+; 13: bonk (no match, or the edge of the stall)
+# 13 speed=4
+E-3 9 c
+C-3 9 a
+; 14-18: lanterns light; each link of a chain a step higher (D pentatonic)
+# 14 speed=3
+D-5 a c
+F#5 a c
+A-5 a c
+# 15 speed=3
+E-5 a c
+A-5 a c
+B-5 a c
+# 16 speed=3
+F#5 a d
+A-5 a d
+D-6 a d
+# 17 speed=3
+A-5 a d
+B-5 a d
+E-6 a d
+# 18 speed=3
+B-5 a e
+D-6 a e
+F#6 a e
+A-6 a e
+; 19: a special lantern is made
+# 19 speed=2
+D-6 b b
+F#6 b b
+A-6 b b
+D-7 b b
+; 20: a sparkler goes off
+# 20 speed=20
+C-4 c f
+; 21: a festival lantern goes off
+# 21 speed=40
+G-3 c f
+; 22: clock tick (last ten seconds, tally count)
+# 22 speed=3
+C-6 d 8
+; 23: night cleared fanfare
+# 23 speed=6
+D-5 e c
+F#5 e c
+A-5 e c
+D-6 e d
+...
+A-5 e c
+D-6 e d
+...
+...
+off
+; 24: stall closed
+# 24 speed=10
+A-4 e c
+F#4 e b
+E-4 e b
+D-4 e b
+...
+off
+; 25: shuffle
+# 25 speed=2
+D-5 b a
+E-5 b a
+F#5 b a
+A-5 b a
+B-5 b a
+D-6 b a
+; 26: time up — two bell strokes
+# 26 speed=8
+D-6 a f
+D-5 a f
+...
+; 27: goal reached
+# 27 speed=3
+A-5 b c
+D-6 b c
+F#6 b c
+A-6 b c
+; 28: put a lantern down
+# 28 speed=4
+G-4 f a
+; 29: pause
+# 29 speed=3
+A-5 6 9
+E-5 6 9
+== order ==
+00 04 06 --
+01 05 06 --
+02 04 07 --
+03 05 07 --
+== songs ==
+0: start=0 end=3 loop=0
