@@ -1111,190 +1111,189 @@ export class Machine {
    * @returns {number} the result cell (0 for void syscalls)
    */
   _sys(id, base) {
-    try {
-      return this._syscall(id, base) | 0
-    } catch (err) {
-      this._hostError = err === null || err === undefined ? new Error('unknown error') : err
-      return 0
-    }
-  }
-
-  _syscall(id, base) {
     const s = this._stack
     const ram = this.ram
     const gpu = this.gpu
     const a0 = s[base]
     const a1 = s[base + 1]
     const a2 = s[base + 2]
-    switch (id) {
-      // ---- graphics ----
-      case 0: // clear(c)
-        gpu.clear(a0)
-        return 0
-      case 1: // plot(x, y, c)
-        gpu.plot(coord(a0), coord(a1), a2)
-        return 0
-      case 2: // point(x, y)
-        return gpu.point(coord(a0), coord(a1))
-      case 3: // line(x0, y0, x1, y1, c)
-        gpu.line(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
-        return 0
-      case 4: // rect(x, y, w, h, c)
-        gpu.rect(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
-        return 0
-      case 5: // fill(x, y, w, h, c)
-        gpu.fill(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
-        return 0
-      case 6: // ring(x, y, r, c)
-        gpu.ring(coord(a0), coord(a1), coord(a2), s[base + 3])
-        return 0
-      case 7: // disc(x, y, r, c)
-        gpu.disc(coord(a0), coord(a1), coord(a2), s[base + 3])
-        return 0
-      case 8: // sprite(n, x, y, flip, w, h)
-        gpu.sprite(a0, coord(a1), coord(a2), s[base + 3], s[base + 4], s[base + 5])
-        return 0
-      case 9: // tiles(mx, my, x, y, w, h, mask)
-        gpu.tiles(a0, a1, coord(a2), coord(s[base + 3]), s[base + 4], s[base + 5], s[base + 6])
-        return 0
-      case 10: // tile(mx, my)
-        return gpu.tile(a0, a1)
-      case 11: // tile_set(mx, my, t)
-        gpu.tileSet(a0, a1, a2)
-        return 0
-      case 12: // flag(n)
-        return gpu.flag(a0)
-      case 13: // flag_set(n, v)
-        gpu.flagSet(a0, a1)
-        return 0
-      case 14: // print_str(v, x, y, c)
-        return gpu.print(this._readString(a0), coord(a1), coord(a2), s[base + 3])
-      case 15: // print_int(v, x, y, c)
-        return gpu.print(String(a0), coord(a1), coord(a2), s[base + 3])
-      case 16: // print_fix(v, x, y, c)
-        return gpu.print(formatFix(a0, 2), coord(a1), coord(a2), s[base + 3])
-      case 17: // camera(x, y)
-        gpu.camera(coord(a0), coord(a1))
-        return 0
-      case 18: // clip(x, y, w, h)
-        gpu.clip(a0, a1, a2, s[base + 3])
-        return 0
-      case 19: // remap(from, to)
-        gpu.remap(a0, a1)
-        return 0
-      case 20: // key(c)
-        gpu.key(a0)
-        return 0
-      case 21: // palette(i, r, g, b)
-        gpu.palette(a0, a1, a2, s[base + 3])
-        return 0
+    try {
+      switch (id) {
+        // ---- graphics ----
+        case 0: // clear(c)
+          gpu.clear(a0)
+          return 0
+        case 1: // plot(x, y, c)
+          gpu.plot(coord(a0), coord(a1), a2)
+          return 0
+        case 2: // point(x, y)
+          return gpu.point(coord(a0), coord(a1)) | 0
+        case 3: // line(x0, y0, x1, y1, c)
+          gpu.line(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
+          return 0
+        case 4: // rect(x, y, w, h, c)
+          gpu.rect(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
+          return 0
+        case 5: // fill(x, y, w, h, c)
+          gpu.fill(coord(a0), coord(a1), coord(a2), coord(s[base + 3]), s[base + 4])
+          return 0
+        case 6: // ring(x, y, r, c)
+          gpu.ring(coord(a0), coord(a1), coord(a2), s[base + 3])
+          return 0
+        case 7: // disc(x, y, r, c)
+          gpu.disc(coord(a0), coord(a1), coord(a2), s[base + 3])
+          return 0
+        case 8: // sprite(n, x, y, flip, w, h)
+          gpu.sprite(a0, coord(a1), coord(a2), s[base + 3], s[base + 4], s[base + 5])
+          return 0
+        case 9: // tiles(mx, my, x, y, w, h, mask)
+          gpu.tiles(a0, a1, coord(a2), coord(s[base + 3]), s[base + 4], s[base + 5], s[base + 6])
+          return 0
+        case 10: // tile(mx, my)
+          return gpu.tile(a0, a1) | 0
+        case 11: // tile_set(mx, my, t)
+          gpu.tileSet(a0, a1, a2)
+          return 0
+        case 12: // flag(n)
+          return gpu.flag(a0) | 0
+        case 13: // flag_set(n, v)
+          gpu.flagSet(a0, a1)
+          return 0
+        case 14: // print_str(v, x, y, c)
+          return gpu.print(this._readString(a0), coord(a1), coord(a2), s[base + 3]) | 0
+        case 15: // print_int(v, x, y, c)
+          return gpu.print(String(a0), coord(a1), coord(a2), s[base + 3]) | 0
+        case 16: // print_fix(v, x, y, c)
+          return gpu.print(formatFix(a0, 2), coord(a1), coord(a2), s[base + 3]) | 0
+        case 17: // camera(x, y)
+          gpu.camera(coord(a0), coord(a1))
+          return 0
+        case 18: // clip(x, y, w, h)
+          gpu.clip(a0, a1, a2, s[base + 3])
+          return 0
+        case 19: // remap(from, to)
+          gpu.remap(a0, a1)
+          return 0
+        case 20: // key(c)
+          gpu.key(a0)
+          return 0
+        case 21: // palette(i, r, g, b)
+          gpu.palette(a0, a1, a2, s[base + 3])
+          return 0
 
-      // ---- input ----
-      case 22: // held(b, p)
-        if (a0 < 0 || a0 > 6 || a1 < 0 || a1 > 1) return 0
-        return (ram[REG.BTN0 + a1] >> a0) & 1
-      case 23: // pressed(b, p)
-        if (a0 < 0 || a0 > 6 || a1 < 0 || a1 > 1) return 0
-        return ((ram[REG.BTN0 + a1] & ~ram[REG.BTN0_PREV + a1]) >> a0) & 1
-      case 24: // released(b, p)
-        if (a0 < 0 || a0 > 6 || a1 < 0 || a1 > 1) return 0
-        return ((~ram[REG.BTN0 + a1] & ram[REG.BTN0_PREV + a1]) >> a0) & 1
+        // ---- input ----
+        case 22: // held(b, p)
+          if (a0 < 0 || a0 > 6 || a1 < 0 || a1 > 1) return 0
+          return (ram[REG.BTN0 + a1] >> a0) & 1
+        case 23: // pressed(b, p)
+          if (a0 < 0 || a0 > 6 || a1 < 0 || a1 > 1) return 0
+          return ((ram[REG.BTN0 + a1] & ~ram[REG.BTN0_PREV + a1]) >> a0) & 1
+        case 24: // released(b, p)
+          if (a0 < 0 || a0 > 6 || a1 < 0 || a1 > 1) return 0
+          return ((~ram[REG.BTN0 + a1] & ram[REG.BTN0_PREV + a1]) >> a0) & 1
 
-      // ---- sound ----
-      case 25: // play(pattern, channel)
-        this.apu.play(a0, a1)
-        return 0
-      case 26: // music(song)
-        this.apu.music(a0)
-        return 0
-      case 27: // silence(channel)
-        this.apu.silence(a0)
-        return 0
+        // ---- sound ----
+        case 25: // play(pattern, channel)
+          this.apu.play(a0, a1)
+          return 0
+        case 26: // music(song)
+          this.apu.music(a0)
+          return 0
+        case 27: // silence(channel)
+          this.apu.silence(a0)
+          return 0
 
-      // ---- math ----
-      case 28: // sin(t)
-        return fsin(a0)
-      case 29: // cos(t)
-        return fcos(a0)
-      case 30: // atan2(dy, dx)
-        return fatan2(a0, a1)
-      case 31: // sqrt(x)
-        return fsqrt(a0)
-      case 32: // abs(x)
-        return a0 < 0 ? -a0 : a0
-      case 33: // min(a, b)
-        return a0 < a1 ? a0 : a1
-      case 34: // max(a, b)
-        return a0 > a1 ? a0 : a1
-      case 35: { // clamp(x, lo, hi) = max(lo, min(x, hi))
-        const m = a0 < a2 ? a0 : a2
-        return a1 > m ? a1 : m
+        // ---- math ----
+        case 28: // sin(t)
+          return fsin(a0)
+        case 29: // cos(t)
+          return fcos(a0)
+        case 30: // atan2(dy, dx)
+          return fatan2(a0, a1)
+        case 31: // sqrt(x)
+          return fsqrt(a0)
+        case 32: // abs(x)
+          return a0 < 0 ? -a0 : a0
+        case 33: // min(a, b)
+          return a0 < a1 ? a0 : a1
+        case 34: // max(a, b)
+          return a0 > a1 ? a0 : a1
+        case 35: { // clamp(x, lo, hi) = max(lo, min(x, hi))
+          const m = a0 < a2 ? a0 : a2
+          return a1 > m ? a1 : m
+        }
+        case 36: // sgn(x)
+          return a0 > 0 ? 1 : a0 < 0 ? -1 : 0
+        case 37: // floor(x)
+          return a0 >> 16
+        case 38: // ceil(x)
+          return (a0 + 65535) >> 16
+        case 39: // round(x)
+          return (a0 + 32768) >> 16
+        case 40: { // rnd(n)
+          const x = xorshift32(this._read32(REG.RNG))
+          this._write32(REG.RNG, x)
+          if (a0 <= 0) return 0
+          // Unsigned 32-bit modulo; written so the JIT keeps it in integer registers.
+          const r = (x >>> 0) % (a0 >>> 0)
+          return r | 0
+        }
+        case 41: { // rndf()
+          const x = xorshift32(this._read32(REG.RNG))
+          this._write32(REG.RNG, x)
+          return x >>> 16
+        }
+        case 42: // srand(seed)
+          this._write32(REG.RNG, a0 === 0 ? DEFAULT_SEED : a0)
+          return 0
+        case 43: // lerp(a, b, t) = a + MULF(b − a, t)
+          return a0 + mulf((a1 - a0) | 0, a2)
+
+        // ---- memory ----
+        case 44: // peek(addr)
+          return ram[a0 & 0xffff]
+        case 45: // poke(addr, v)
+          ram[a0 & 0xffff] = a1
+          return 0
+        case 46: // peek32(addr)
+          return this._read32(a0 & 0xffff)
+        case 47: // poke32(addr, v)
+          this._write32(a0 & 0xffff, a1)
+          return 0
+        case 48: // memcpy(dst, src, n)
+          this._memcpy(a0 & 0xffff, a1 & 0xffff, a2)
+          return 0
+        case 49: // memset(dst, v, n)
+          this._memset(a0 & 0xffff, a1 & 0xff, a2)
+          return 0
+
+        // ---- system ----
+        case 50: // frame()
+          return this._read32(REG.FRAME)
+        case 51: // trace_int(v)
+          this._trace(String(a0))
+          return 0
+        case 52: // trace_fix(v)
+          this._trace(formatFix(a0, 4))
+          return 0
+        case 53: // trace_str(v)
+          this._trace(this._readString(a0))
+          return 0
+        case 54: // len(s)
+          return this._stringLength(a0 & 0xffff)
+        case 55: // char_at(s, i)
+          return (a0 & 0xffff) === 0 ? 0 : ram[(a0 + a1) & 0xffff]
+        case 56: // save(slot, v)
+          if (a0 >= 0 && a0 < SAVE_SLOTS) this._write32(REG.SAVE + a0 * 4, a1)
+          return 0
+        case 57: // load(slot)
+          return a0 >= 0 && a0 < SAVE_SLOTS ? this._read32(REG.SAVE + a0 * 4) : 0
+        default:
+          throw new Error(`syscall ${id} (${SYS_NAME[id]}) is in the table but has no implementation`)
       }
-      case 36: // sgn(x)
-        return a0 > 0 ? 1 : a0 < 0 ? -1 : 0
-      case 37: // floor(x)
-        return a0 >> 16
-      case 38: // ceil(x)
-        return (a0 + 65535) >> 16
-      case 39: // round(x)
-        return (a0 + 32768) >> 16
-      case 40: { // rnd(n)
-        const x = xorshift32(this._read32(REG.RNG))
-        this._write32(REG.RNG, x)
-        return a0 <= 0 ? 0 : x % a0
-      }
-      case 41: { // rndf()
-        const x = xorshift32(this._read32(REG.RNG))
-        this._write32(REG.RNG, x)
-        return x >>> 16
-      }
-      case 42: // srand(seed)
-        this._write32(REG.RNG, a0 === 0 ? DEFAULT_SEED : a0)
-        return 0
-      case 43: // lerp(a, b, t) = a + MULF(b − a, t)
-        return a0 + mulf((a1 - a0) | 0, a2)
-
-      // ---- memory ----
-      case 44: // peek(addr)
-        return ram[a0 & 0xffff]
-      case 45: // poke(addr, v)
-        ram[a0 & 0xffff] = a1
-        return 0
-      case 46: // peek32(addr)
-        return this._read32(a0 & 0xffff)
-      case 47: // poke32(addr, v)
-        this._write32(a0 & 0xffff, a1)
-        return 0
-      case 48: // memcpy(dst, src, n)
-        this._memcpy(a0 & 0xffff, a1 & 0xffff, a2)
-        return 0
-      case 49: // memset(dst, v, n)
-        this._memset(a0 & 0xffff, a1 & 0xff, a2)
-        return 0
-
-      // ---- system ----
-      case 50: // frame()
-        return this._read32(REG.FRAME)
-      case 51: // trace_int(v)
-        this._trace(String(a0))
-        return 0
-      case 52: // trace_fix(v)
-        this._trace(formatFix(a0, 4))
-        return 0
-      case 53: // trace_str(v)
-        this._trace(this._readString(a0))
-        return 0
-      case 54: // len(s)
-        return this._stringLength(a0 & 0xffff)
-      case 55: // char_at(s, i)
-        return (a0 & 0xffff) === 0 ? 0 : ram[(a0 + a1) & 0xffff]
-      case 56: // save(slot, v)
-        if (a0 >= 0 && a0 < SAVE_SLOTS) this._write32(REG.SAVE + a0 * 4, a1)
-        return 0
-      case 57: // load(slot)
-        return a0 >= 0 && a0 < SAVE_SLOTS ? this._read32(REG.SAVE + a0 * 4) : 0
-      default:
-        throw new Error(`syscall ${id} (${SYS_NAME[id]}) is in the table but has no implementation`)
+    } catch (err) {
+      this._hostError = err === null || err === undefined ? new Error('unknown error') : err
+      return 0
     }
   }
 
