@@ -24,6 +24,13 @@ const AHEAD = '240px'
 const PRIORITY_LIT = -1
 const PRIORITY_OFFSCREEN = 100000
 
+/**
+ * Where the shelf was left: coming back to it (Back from a game, or the Library tab)
+ * finds the same place, and the keyboard on the card that was opened. Kept for the
+ * life of the page only.
+ */
+const shelfMemory = { slug: /** @type {string | null} */ (null), scrollTop: 0, width: 0 }
+
 function matches(query) {
   try {
     return typeof matchMedia === 'function' && matchMedia(query).matches
@@ -287,6 +294,36 @@ export function mount(el, ctx) {
   const onScroll = () => spotlight()
   if (noHover) scroller?.addEventListener('scroll', onScroll, { passive: true })
 
+  // ── coming back ───────────────────────────────────────────────────────────────
+  // The card whose Play or Open in studio was used is the one to come back to.
+  const onShelfClick = (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+    const card = link && cardOf.get(link.closest('.library-cart'))
+    if (card) shelfMemory.slug = card.slug
+  }
+  shelf.addEventListener('click', onShelfClick)
+
+  let restored = false
+  const restorePlace = () => {
+    if (restored) return
+    restored = true
+    const { slug, scrollTop, width } = shelfMemory
+    shelfMemory.slug = null
+    const card = slug ? cards.find((c) => c.slug === slug) : null
+    if (scroller) {
+      // The same width lays the shelf out the same way; otherwise find the card itself.
+      if (width === root.clientWidth && scrollTop > 0) scroller.scrollTop = scrollTop
+      else if (card) card.el.scrollIntoView({ block: 'center' })
+    }
+    if (!card) return
+    // After the shell has put the focus on the view (it does so once mount returns).
+    requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (!alive || !(active === null || active === document.body || active === scroller)) return
+      card.el.querySelector('.library-cart__play')?.focus({ preventScroll: true })
+    })
+  }
+
   // ── the shelf ─────────────────────────────────────────────────────────────────
   const retry = (card) => {
     games.forget(card.slug)
@@ -324,6 +361,7 @@ export function mount(el, ctx) {
         )
     )
     root.dataset.state = 'ready'
+    restorePlace()
   }
 
   const showFailure = (error) => {
@@ -365,6 +403,10 @@ export function mount(el, ctx) {
 
   return {
     unmount() {
+      if (root.dataset.state === 'ready' && scroller) {
+        shelfMemory.scrollTop = scroller.scrollTop
+        shelfMemory.width = root.clientWidth
+      }
       alive = false
       clearTimeout(spotlightTimer)
       if (previewFrame) cancelAnimationFrame(previewFrame)
@@ -372,6 +414,7 @@ export function mount(el, ctx) {
       observer?.disconnect()
       resizeObserver?.disconnect()
       scroller?.removeEventListener('scroll', onScroll)
+      shelf.removeEventListener('click', onShelfClick)
       for (const card of cards) card.destroy()
       cards = []
       cardOf.clear()
