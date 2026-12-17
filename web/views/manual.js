@@ -92,10 +92,10 @@ export function mount(el, ctx) {
       event.stopPropagation()
       clearSearch()
     } else if (event.key === 'ArrowDown') {
-      const first = results.querySelector('a.manual-result')
+      const first = /** @type {HTMLElement | null} */ (results.querySelector('a.manual-result'))
       if (first) {
         event.preventDefault()
-        /** @type {HTMLElement} */ (first).focus()
+        first.focus()
       }
     }
   })
@@ -119,12 +119,10 @@ export function mount(el, ctx) {
     const link = /** @type {HTMLElement | null} */ (event.target instanceof Element ? event.target.closest('a[href^="#manual"]') : null)
     if (!link) return
     const hadQuery = query !== ''
-    if (hadQuery) clearSearch({ render: false })
+    if (hadQuery) clearSearch()
     if (link.getAttribute('href') === location.hash) {
       event.preventDefault()
       show({ moveFocus: hadQuery })
-    } else if (hadQuery) {
-      showArticle()
     }
   })
 
@@ -421,10 +419,10 @@ export function mount(el, ctx) {
     article.hidden = false
   }
 
-  function clearSearch({ render = true, focus = false } = {}) {
+  function clearSearch({ focus = false } = {}) {
     query = ''
     searchField.set('')
-    if (render) showArticle()
+    showArticle()
     if (focus) searchField.focus()
   }
 
@@ -446,7 +444,7 @@ export function mount(el, ctx) {
     if (workspace.dirty) {
       const title = workspace.cart?.meta?.title || 'Your cart'
       const replace = await ui.confirmDialog({
-        title: 'Replace the cart you are working on?',
+        title: 'Replace your cart?',
         body: `"${title}" has changes that are not saved to a file. Opening this example puts it in the workspace instead, and those changes are lost.`,
         confirmLabel: 'Open the example',
         cancelLabel: 'Keep my cart',

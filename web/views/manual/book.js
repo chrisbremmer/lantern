@@ -255,7 +255,8 @@ function buildPage(info, group, source, ctx) {
       if (block.entry) section.entry = block.entry
       sections.push(section)
       texts.push([])
-    } else if (block !== first) {
+    } else if (block !== first && !block.compact) {
+      // (A parameter table repeats the signature; it would only clutter search snippets.)
       texts[texts.length - 1].push(blockText(block))
     }
   }

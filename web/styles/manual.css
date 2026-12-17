@@ -139,6 +139,11 @@
   font-family: var(--font-mono);
 }
 
+/* While searching, the results are not "this page". */
+.manual[data-search] .manual-outline {
+  visibility: hidden;
+}
+
 /* ── The reading column ────────────────────────────────────────────────── */
 
 .manual-main {
