@@ -3,8 +3,8 @@ title: Glow Worm
 author: Lantern Launch Team
 desc: You are the only light in the cave. Eat fireflies to glow brighter, then find the way out.
 genre: Arcade
-poster: 900
-demo: 0:- 40:A 42:-
+poster: 600
+demo: 0:- 40:A 41:- 281:DOWN 282:- 311:RIGHT 312:- 331:UP 332:- 396:LEFT 397:- 411:UP 412:- 441:LEFT 442:- 501:DOWN 502:- 561:RIGHT 562:- 1038:DOWN 1039:- 1068:RIGHT 1069:- 1078:DOWN 1079:- 1108:LEFT 1109:- 1118:DOWN 1119:- 1128:RIGHT 1129:- 1168:UP 1169:- 1178:LEFT 1179:- 1208:UP 1209:- 1288:LEFT 1289:- 1408:DOWN 1409:- 1488:RIGHT 1489:- 1668:UP 1669:- 1698:RIGHT 1699:- 2044:UP 2045:- 2062:RIGHT 2063:- 2071:DOWN 2072:- 2089:RIGHT 2090:- 2134:DOWN 2135:- 2161:RIGHT 2162:- 2170:UP 2171:- 2242:RIGHT 2243:- 2269:DOWN 2270:- 2314:LEFT 2315:- 2449:UP 2450:- 2458:LEFT 2459:- 2467:DOWN 2468:- 2530:RIGHT 2531:- 2638:DOWN 2639:- 2647:RIGHT 2648:- 2656:DOWN 2657:- 2975:UP 2976:- 3011:RIGHT 3012:- 3146:DOWN 3147:- 3182:RIGHT 3183:- 3209:DOWN 3210:- 3254:LEFT 3255:- 3416:UP 3417:- 3461:LEFT 3462:- 3479:UP 3480:- 3515:RIGHT 3516:-
 
 == code ==
 // GLOW WORM
@@ -174,6 +174,14 @@ var parts: Part[MAX_PARTS]
 struct Pop { x: int, y: int, val: int, life: int }
 var pops: Pop[MAX_POPS]
 
+var seg_px: int[MAX_LEN]
+var seg_py: int[MAX_LEN]
+var conn_r: int[4] = [3, 2, 2, 1]
+var conn_c: int[4] = [7, 7, 8, 9]
+var eat_flash = 0
+var win_bead: int[7] = [0, 0, 0, 1, 1, 2, 3]
+var flash_warm = false
+
 var shake = 0
 var freeze = 0
 var flash = 0
@@ -240,9 +248,15 @@ fn draw() {
     fill(0, 64 - h, SCREEN_W, h * 2, 0)
   }
   if flash > 0 {
-    // a flash of light lifts the darkest colours for a frame or two
-    palette(0, 74, 58, 112)
-    palette(1, 120, 100, 160)
+    // a flash lifts the darkest colours for a frame or two: warm when you die,
+    // pale for a flare or the exit opening
+    if flash_warm {
+      palette(0, 60, 22, 34)
+      palette(1, 96, 40, 52)
+    } else {
+      palette(0, 58, 48, 92)
+      palette(1, 104, 88, 146)
+    }
   }
 }
 
@@ -554,7 +568,8 @@ fn die(kind: int) {
   go_phase(P_DYING)
   freeze = 10
   shake = 16
-  flash = 4
+  flash = 3
+  flash_warm = true
   flare_t = 0
   popped = 0
   play(SFX_DIE)
@@ -568,6 +583,7 @@ fn eat(f: int) {
   let py = TOP + fl.cy * 8 + 4
   burst(px, py, 14, 15, 14)
   boost = 14
+  eat_flash = 5
   if state != S_PLAY {
     play(SFX_EAT + rnd(3))
     return
@@ -575,7 +591,7 @@ fn eat(f: int) {
   eaten += 1
   grow += 2
   glow = glow_max
-  let pts = 10 * (cave + 1)
+  let pts = 25 * (cave + 1)
   score += pts
   add_pop(px, py - 6, pts)
   play(SFX_EAT + min(eaten - 1, 4))
@@ -583,6 +599,7 @@ fn eat(f: int) {
     exit_open = true
     exit_t = 0
     flash = 2
+    flash_warm = false
     play(SFX_OPEN)
   }
 }
@@ -608,6 +625,7 @@ fn use_flare() {
   flares -= 1
   flare_t = 1
   flash = 3
+  flash_warm = false
   play(SFX_FLARE)
   burst(head_px, head_py, 16, 6, 7)
 }
@@ -795,6 +813,7 @@ fn update_play() {
     return
   }
   phase_t += 1
+  if eat_flash > 0 { eat_flash -= 1 }
   update_parts()
   update_pops()
   if phase == P_ENTER {
@@ -874,7 +893,7 @@ fn tally_tick() {
       tally_left = 0
       play(SFX_TICK)
     } else {
-      let d = min(tally_left, 10)
+      let d = min(tally_left, 15)
       score += d
       tally_left -= d
       if phase_t % 4 == 0 { play(SFX_TICK) }
@@ -883,7 +902,7 @@ fn tally_tick() {
     return
   }
   let waited = phase_t - tally_end
-  if waited > 120 || (waited > 20 && (pressed(BTN_A) || pressed(BTN_START))) { next_cave() }
+  if waited > 75 || (waited > 15 && (pressed(BTN_A) || pressed(BTN_START))) { next_cave() }
 }
 
 fn flare_radius() -> int {
@@ -932,6 +951,7 @@ fn mark_seen() {
 // --- title ----------------------------------------------------------------------------
 
 fn update_title() {
+  if eat_flash > 0 { eat_flash -= 1 }
   update_parts()
   update_flies()
   step_t += 1
@@ -1030,9 +1050,9 @@ fn draw_title() {
   clip()
   draw_logo(15, 12)
   outline_centre("EAT FIREFLIES, FIND THE EXIT", 46, 4)
-  let x = 30
   if best > 0 || deepest > 0 {
-    x = outline_print("BEST ", 24, 100, 3)
+    let w = 6 * (5 + digits(best) + 10 + digits(deepest))
+    let x = outline_print("BEST ", (SCREEN_W - w) / 2, 100, 3)
     x = outline_num(best, x, 100, 6)
     x = outline_print("  DEEPEST ", x, 100, 3)
     outline_num(deepest, x, 100, 6)
@@ -1126,32 +1146,48 @@ fn light_circle(hx: int, hy: int, r: int, kind: int) {
   }
 }
 
+fn bead_size(i: int) -> int {
+  if i == wlen - 1 && wlen > 2 { return 3 }
+  if i * 3 >= wlen * 2 { return 2 }
+  if i * 2 >= wlen { return 1 }
+  return 0
+}
+
 fn draw_worm() {
   let inside_ok = phase == P_EXIT || phase == P_TALLY
-  for i in wlen - 1..0 step -1 {
-    if i < popped { continue }
+  for i in popped..wlen {
+    seg_px[i] = seg_x(i)
+    seg_py[i] = seg_y(i)
+  }
+  if eat_flash > 0 {
+    for c in 6..10 { remap(c, 5) }
+  }
+  // the body between the beads, so the worm reads as one creature
+  for i in popped..wlen - 1 {
+    if inside_ok && hidden_in_exit(i + 1) { continue }
+    let sz = bead_size(i + 1)
+    let mx = (seg_px[i] + seg_px[i + 1]) / 2
+    let my = (seg_py[i] + seg_py[i + 1]) / 2
+    disc(mx, my, conn_r[sz], conn_c[sz])
+  }
+  for i in wlen - 1..popped - 1 step -1 {
     if inside_ok && hidden_in_exit(i) { continue }
-    let spr = SPR_BEAD
-    if i == wlen - 1 && wlen > 2 {
-      spr = SPR_BEAD + 3
-    } else if i * 3 >= wlen * 2 {
-      spr = SPR_BEAD + 2
-    } else if i * 3 >= wlen {
-      spr = SPR_BEAD + 1
-    }
+    if i == 0 { continue }
     // a pulse of light runs down the body
-    let wave = (state_t / 3 - i) % 24 == 0
+    let wave = eat_flash == 0 && (state_t / 3 - i) % 24 == 0
     if wave {
       remap(6, 5)
       remap(7, 6)
       remap(8, 7)
       remap(9, 8)
     }
-    sprite(spr, seg_x(i) - 4, seg_y(i) - 4)
+    sprite(SPR_BEAD + bead_size(i), seg_px[i] - 4, seg_py[i] - 4)
     if wave { remap() }
   }
-  if popped > 0 { return }
-  if inside_ok && hidden_in_exit(0) { return }
+  if popped > 0 || (inside_ok && hidden_in_exit(0)) {
+    remap()
+    return
+  }
   let face = dir
   if qn > 0 { face = qdir[0] }
   let hx = seg_x(0) - 4
@@ -1171,6 +1207,7 @@ fn draw_worm() {
   } else {
     sprite(SPR_HEAD_U + blink, hx, hy, 2)
   }
+  remap()
 }
 
 fn hidden_in_exit(i: int) -> bool {
@@ -1281,8 +1318,14 @@ fn draw_cave_name() {
 }
 
 fn draw_death() {
-  let y = 54
-  fill(0, y - 3, SCREEN_W, 14, 0)
+  let y = 50
+  fill(0, y - 3, SCREEN_W, 24, 0)
+  // the lives left, the one being lost blinking out
+  let n = lives
+  let x = (SCREEN_W - n * 9) / 2
+  for i in 0..n {
+    if i < n - 1 || phase_t < 40 || (phase_t / 6) % 2 == 0 { sprite(SPR_LIFE, x + i * 9, y + 11) }
+  }
   if death_kind == D_DARK {
     centre("YOUR LIGHT WENT OUT", y, 8)
   } else if death_kind == D_TAIL {
@@ -1343,16 +1386,17 @@ fn draw_over() {
   } else if state_t % 40 < 20 {
     plot(96, 34, 9)
   }
-  centre("THE LIGHT GOES OUT", 54, 4)
-  let x = print("SCORE ", 60, 70, 3)
-  print(score, x, 70, 6)
-  x = print("REACHED CAVE ", 48, 80, 3)
-  print(cave + 1, x, 80, 6)
+  centre("THE LIGHT GOES OUT", 50, 4)
+  print_right("SCORE", 92, 66, 3)
+  print(score, 98, 66, 6)
+  print_right("CAVE", 92, 76, 3)
+  print(cave + 1, 98, 76, 6)
+  centre(cave_names[cave], 85, 2)
   if new_best {
-    if state_t % 30 < 20 { centre("NEW BEST!", 92, 7) }
+    if state_t % 30 < 20 { centre("NEW BEST!", 98, 7) }
   } else {
-    x = print("BEST ", 66, 92, 2)
-    print(best, x, 92, 3)
+    print_right("BEST", 92, 98, 2)
+    print(best, 98, 98, 3)
   }
   if state_t > 60 && state_t % 60 < 40 { centre("PRESS A", 112, 5) }
 }
@@ -1366,6 +1410,10 @@ fn draw_win() {
   fill(0, 54, SCREEN_W, 18, 9)
   fill(0, 72, SCREEN_W, 14, 8)
   fill(0, 86, SCREEN_W, 12, 7)
+  sky_dither(30, 2)
+  sky_dither(54, 3)
+  sky_dither(72, 9)
+  sky_dither(86, 8)
   disc(150, sun_y, 15, 7)
   disc(150, sun_y, 12, 6)
   disc(150, sun_y, 8, 5)
@@ -1376,11 +1424,17 @@ fn draw_win() {
   draw_parts()
   // the worm, basking on the hill top
   let wy0 = 91
-  for i in 0..6 {
-    let bob = int(sin(fix(state_t * 2 + i * 20) / 120) * 1.5)
-    sprite(SPR_BEAD + min(i / 2, 2), 92 - i * 7, wy0 + bob)
+  for i in 0..7 {
+    seg_px[i] = 100 - i * 7
+    seg_py[i] = wy0 + 4 + int(sin(fix(state_t * 2 + i * 20) / 120) * 1.5)
   }
-  sprite(SPR_HEAD_R, 99, wy0 - 1)
+  for i in 0..6 {
+    disc((seg_px[i] + seg_px[i + 1]) / 2, (seg_py[i] + seg_py[i + 1]) / 2, conn_r[win_bead[i + 1]], conn_c[win_bead[i + 1]])
+  }
+  for i in 6..0 step -1 { sprite(SPR_BEAD + win_bead[i], seg_px[i] - 4, seg_py[i] - 4) }
+  let blink = 0
+  if state_t % 170 < 7 { blink = 1 }
+  sprite(SPR_HEAD_R + blink, seg_px[0] - 4, seg_py[0] - 5)
   outline_centre("YOU REACHED THE SURFACE", 10, 5)
   let x = outline_print("SCORE ", 60, 26, 4)
   outline_num(score, x, 26, 6)
@@ -1391,6 +1445,14 @@ fn draw_win() {
     outline_num(best, x, 38, 5)
   }
   if state_t > 60 && state_t % 60 < 40 { outline_centre("PRESS A", 116, 5) }
+}
+
+// Two rows of checkerboard where one band of sky meets the next.
+fn sky_dither(y: int, c: int) {
+  for x in 0..SCREEN_W / 2 {
+    plot(x * 2, y, c)
+    plot(x * 2 + 1, y + 1, c)
+  }
 }
 
 // --- text and maths helpers ------------------------------------------------------------
@@ -1406,6 +1468,10 @@ fn digits(n: int) -> int {
     count += 1
   }
   return count
+}
+
+fn print_right(s: str, x_right: int, y: int, c: int) {
+  print(s, x_right - len(s) * 6, y, c)
 }
 
 fn centre(s: str, y: int, c: int) {
