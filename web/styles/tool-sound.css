@@ -1,1 +1,741 @@
-/* Styles for the sound tool (web/tools/sound.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* The Sound tool (web/tools/sound.js): the bar with the three areas and the transport,
+ * then one area at a time: Instruments, Patterns (the tracker), Songs (the order list).
+ * Tokens only (docs/web-style-guide.md); every class starts with sound-.
+ */
+
+.sound {
+  container: sound / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-bench);
+  color: var(--text-body);
+  font-size: var(--fs-md);
+}
+
+/* ── The bar ──────────────────────────────────────────────────────────────── */
+
+.sound-bar {
+  flex: none;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border-bottom: var(--border) solid var(--line);
+  min-height: var(--ctl-lg);
+}
+
+.sound-tabs {
+  align-self: stretch;
+  flex: none;
+}
+
+.sound-where {
+  min-width: 5ch;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
+.sound-level {
+  flex: none;
+  width: 72px;
+}
+
+.sound-lamp {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.sound-lamp::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--line-strong);
+}
+
+.sound-lamp[data-state='on']::before {
+  background: var(--ok);
+}
+
+.sound-lamp[data-state='off']::before,
+.sound-lamp[data-state='muted']::before {
+  background: var(--warn);
+}
+
+.sound-bar [data-action='sound-play'] {
+  min-width: 15ch;
+}
+
+.sound-bar [hidden] {
+  display: none;
+}
+
+/* ── Areas ────────────────────────────────────────────────────────────────── */
+
+.sound-areas {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+}
+
+.sound-area {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+
+.sound-area[hidden] {
+  display: none;
+}
+
+.sound-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: var(--border) solid var(--line);
+  background: var(--bg-bench);
+}
+
+.sound-side__title,
+.sound-group__label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.sound-side__title {
+  flex: none;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--hair) solid var(--line-soft);
+}
+
+.sound-side__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.sound-main {
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.sound-caption {
+  font-size: var(--fs-sm);
+}
+
+.sound-hint {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+.sound-status {
+  min-height: calc(var(--fs-sm) * 3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.sound-editbar {
+  gap: var(--sp-1);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Narrow (the studio at 900 px, or a wide preview): the lists on the left give way;
+ * the steppers at the top choose instead. */
+@container sound (max-width: 640px) {
+  .sound-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sound-side,
+  .sound-keys {
+    display: none;
+  }
+
+  .sound-inst-editor {
+    padding: var(--sp-2) var(--sp-3) var(--sp-4);
+  }
+
+  .sound-sliders--three {
+    grid-template-columns: repeat(2, minmax(150px, 1fr));
+  }
+}
+
+/* ── Instruments ──────────────────────────────────────────────────────────── */
+
+.sound-inst-list {
+  padding: var(--sp-1) 0;
+  outline-offset: -2px;
+}
+
+.sound-inst-list__item {
+  display: grid;
+  grid-template-columns: 2ch 12px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  cursor: pointer;
+}
+
+.sound-inst-list__num {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sound-inst-list__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: var(--lh-tight);
+}
+
+.sound-inst-list__name {
+  color: var(--text-body);
+}
+
+.sound-inst-list__sub {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sound-inst-list__item.is-unused .sound-inst-list__name,
+.sound-inst-list__item.is-unused .lt-icon {
+  color: var(--text-dim);
+}
+
+.sound-inst-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4) var(--sp-5);
+  max-width: 980px;
+}
+
+.sound-inst-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.sound-inst-title,
+.sound-pat-title,
+.sound-song-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.sound-copy-from {
+  width: 160px;
+}
+
+.sound-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: var(--hair) solid var(--line-soft);
+}
+
+.sound-wave-row,
+.sound-env-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-4);
+}
+
+.sound-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+
+.sound-figure--env {
+  flex: 1 1 300px;
+}
+
+.sound-wave,
+.sound-env {
+  display: block;
+  width: 100%;
+  background: var(--bg-well);
+  border: var(--border) solid var(--line);
+  image-rendering: pixelated;
+}
+
+.sound-wave {
+  height: 56px;
+}
+
+.sound-env {
+  height: 132px;
+}
+
+.sound-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: var(--sp-2) var(--sp-4);
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.sound-sliders--three {
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+}
+
+/* The on-screen piano: white keys in a row, black keys laid over the gaps. */
+.sound-piano {
+  --key-w: 30px;
+  position: relative;
+  width: calc(var(--whites) * var(--key-w));
+  max-width: 100%;
+  height: 120px;
+  user-select: none;
+  touch-action: none;
+}
+
+.sound-piano__whites {
+  display: flex;
+  height: 100%;
+}
+
+.sound-key {
+  appearance: none;
+  margin: 0;
+  padding: 0 0 var(--sp-1);
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  border: var(--border) solid var(--line-strong);
+  cursor: pointer;
+}
+
+.sound-key--white {
+  flex: 0 0 var(--key-w);
+  height: 100%;
+  margin-right: -2px;
+  background: var(--c-mist);
+  color: var(--c-dusk);
+  border-bottom-width: 6px;
+}
+
+.sound-key--black {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) * (var(--key-w) - 2px) - 11px);
+  width: 22px;
+  height: 62%;
+  background: var(--c-night);
+  color: var(--text-dim);
+  border-color: var(--line-strong);
+  border-bottom-width: 5px;
+  z-index: 1;
+}
+
+.sound-key__label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1;
+}
+
+.sound-key__name {
+  font-size: 9px;
+  line-height: 1;
+  color: var(--c-lavender);
+}
+
+.sound-key--white:hover {
+  background: var(--c-paper);
+}
+
+.sound-key--black:hover {
+  background: var(--c-plum);
+}
+
+.sound-key.is-down {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-bottom-width: var(--border);
+  border-color: var(--accent-edge);
+}
+
+.sound-key:focus-visible {
+  outline: var(--border) solid var(--focus);
+  outline-offset: 0;
+  z-index: 2;
+}
+
+.sound-key:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+/* ── Patterns ─────────────────────────────────────────────────────────────── */
+
+.sound-picker {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 2px;
+  padding: var(--sp-3);
+  outline-offset: -2px;
+}
+
+.sound-picker__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 26px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  background: var(--bg-well);
+  border: var(--border) solid transparent;
+  cursor: pointer;
+}
+
+.sound-picker__cell:hover {
+  border-color: var(--line-hover);
+}
+
+.sound-picker__cell.is-used {
+  color: var(--text);
+  background: var(--bg-control);
+}
+
+.sound-picker__cell.is-ordered::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  background: var(--c-sky);
+}
+
+.sound-picker__cell[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.sound-picker:focus-visible .sound-picker__cell[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.sound-picker-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-3) var(--sp-3);
+  font-size: var(--fs-xs);
+}
+
+.sound-picker-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.sound-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+
+.sound-swatch--used {
+  background: var(--bg-control);
+  border: var(--hair) solid var(--line-strong);
+}
+
+.sound-swatch--ordered {
+  width: 4px;
+  height: 4px;
+  margin: 0 3px;
+  background: var(--c-sky);
+}
+
+.sound-pat-main,
+.sound-songs-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sound-pat-head,
+.sound-song-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--border) solid var(--line);
+  background: var(--bg-bench);
+}
+
+.sound-pat-head .lt-field,
+.sound-song-head .lt-field {
+  margin: 0;
+}
+
+.sound-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+/* Inline steppers in a column: labels in one column, boxes lined up in the next. */
+.sound-entry > .lt-field {
+  display: grid;
+  grid-template-columns: 10ch auto;
+  align-items: center;
+}
+
+.sound-pat-body {
+  flex: 1 1 auto;
+  display: flex;
+  gap: var(--sp-4);
+  min-height: 0;
+  padding: var(--sp-2) 0 0 var(--sp-3);
+}
+
+.sound-tracker-scroll,
+.sound-order-scroll {
+  flex: none;
+  min-height: 0;
+  padding-bottom: var(--sp-3);
+}
+
+.sound-pat-aside {
+  flex: 1 1 200px;
+  min-width: 120px;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-1) var(--sp-3) var(--sp-3) 0;
+  overflow: auto;
+}
+
+.sound-keys__list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--sp-3);
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+}
+
+.sound-keys__list dt {
+  font-family: var(--font-mono);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.sound-keys__list dd {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+/* The tracker: one row per line, monospace cells. */
+.sound-tracker,
+.sound-order {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-size: var(--fs-md);
+  line-height: 20px;
+  background: var(--bg-well);
+  border: var(--border) solid var(--line);
+  outline: none;
+}
+
+.sound-tracker:focus-visible,
+.sound-order:focus-visible {
+  border-color: var(--focus);
+}
+
+.sound-trow,
+.sound-orow {
+  display: grid;
+  border-left: 4px solid transparent;
+}
+
+.sound-trow {
+  grid-template-columns: 4ch 6ch 3.5ch 3.5ch;
+}
+
+.sound-trow--head,
+.sound-orow--head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-raised);
+  border-bottom: var(--hair) solid var(--line);
+}
+
+.sound-trow--head .sound-tcell,
+.sound-orow--head .sound-ocell {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.sound-tcell,
+.sound-ocell {
+  padding: 0 var(--sp-1);
+  white-space: pre;
+  color: var(--text);
+  cursor: default;
+}
+
+.sound-tcell--num,
+.sound-ocell--num {
+  color: var(--text-dim);
+  text-align: right;
+  padding-right: var(--sp-2);
+}
+
+.sound-trow.is-beat .sound-tcell--num,
+.sound-orow.is-beat .sound-ocell--num {
+  color: var(--text-body);
+}
+
+.sound-trow.is-empty .sound-tcell:not(.sound-tcell--num) {
+  color: var(--text-faint);
+}
+
+.sound-trow.is-off .sound-tcell:not(.sound-tcell--num) {
+  color: var(--warn);
+}
+
+.sound-trow.is-beyond {
+  background: var(--bg-bench);
+}
+
+.sound-trow.is-beyond .sound-tcell {
+  color: var(--text-faint);
+  opacity: 0.55;
+}
+
+.sound-trow.is-cursor-row,
+.sound-orow.is-cursor-row {
+  background: var(--bg-raised);
+}
+
+.sound-trow.is-selected {
+  background: var(--bg-selected);
+}
+
+.sound-tcell.is-cursor,
+.sound-ocell.is-cursor {
+  outline: var(--border) solid var(--line-hover);
+  outline-offset: -2px;
+}
+
+.sound-tracker:focus .sound-tcell.is-cursor,
+.sound-order:focus .sound-ocell.is-cursor {
+  outline-color: var(--accent);
+  background: var(--bg-control);
+}
+
+/* The row that is being heard. */
+.sound-trow.is-playing,
+.sound-orow.is-playing {
+  border-left-color: var(--accent);
+  background: var(--bg-control-hover);
+}
+
+.sound-trow.is-playing .sound-tcell--num,
+.sound-orow.is-playing .sound-ocell--num {
+  color: var(--accent);
+}
+
+/* ── Songs ────────────────────────────────────────────────────────────────── */
+
+.sound-song-list {
+  padding: var(--sp-1) 0;
+  outline-offset: -2px;
+}
+
+.sound-song-list__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: var(--sp-1) var(--sp-3);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+}
+
+.sound-song-list__name {
+  color: var(--text);
+}
+
+.sound-song-list__item.is-unused .sound-song-list__name {
+  color: var(--text-dim);
+}
+
+.sound-song-list__sub {
+  font-size: var(--fs-xs);
+}
+
+.sound-song-info {
+  margin: 0;
+}
+
+.sound-orow {
+  grid-template-columns: 4.5ch 4ch repeat(4, 5ch) 6ch;
+}
+
+.sound-ocell--mark {
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  padding: 0 0 0 var(--sp-1);
+}
+
+.sound-ocell--len {
+  font-size: var(--fs-xs);
+  text-align: right;
+}
+
+.sound-ocell.is-none {
+  color: var(--text-faint);
+}
+
+.sound-ocell.is-hollow {
+  color: var(--warn);
+}
+
+.sound-orow.is-in-song .sound-ocell--num {
+  color: var(--text);
+}
+
+.sound-orow.is-in-song {
+  border-left-color: var(--line-strong);
+}
+
+.sound-orow.is-playing {
+  border-left-color: var(--accent);
+}
