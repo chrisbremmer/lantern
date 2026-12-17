@@ -133,6 +133,8 @@ var goal_hit = false
 var goal_t = 0
 var new_best = false
 var passed = false
+var next_night = false       // the tally was passed: the night number goes up when the
+                             // next night begins, so the fading tally keeps its own
 var tally_shown = 0
 var trans_to = -1
 var trans_t = 0
@@ -144,7 +146,7 @@ var cur_x = 0.0
 var cur_y = 0.0
 var grabbed = false
 var hold: int[4]
-var a_buf = 0
+var push = -1                // a push asked for while the board still moves (a BTN_ value)
 var nudge_t = 0
 var nudge_dx = 0
 var nudge_dy = 0
@@ -265,7 +267,11 @@ fn enter(s: int) {
   state = s
   state_t = 0
   clear_fx()
-  if s == S_PLAY { start_night() }
+  if s == S_PLAY {
+    if next_night { night += 1 }
+    next_night = false
+    start_night()
+  }
   if s == S_TITLE { music(0) }
 }
 
@@ -275,6 +281,7 @@ fn update_title() {
   if can_act() && state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
     srand(frame())
     night = 1
+    next_night = false
     score = 0
     new_best = false
     play(SFX_GRAB, 3)
@@ -297,25 +304,23 @@ fn update_tally() {
       tally_shown = night_score
       return
     }
-    if passed {
-      night += 1
-      if night > NIGHTS {
-        finish_run()
-        transition(S_WIN)
-      } else {
-        transition(S_PLAY)
-      }
+    if passed && night >= NIGHTS {
+      finish_run(NIGHTS + 1)
+      transition(S_WIN)
+    } else if passed {
+      next_night = true
+      transition(S_PLAY)
     } else {
-      finish_run()
+      finish_run(night)
       transition(S_OVER)
     }
   }
 }
 
 // The run is over: keep the best score and the furthest night (6 means dawn).
-fn finish_run() {
-  if night > best_night {
-    best_night = night
+fn finish_run(reached: int) {
+  if reached > best_night {
+    best_night = reached
     save(SLOT_NIGHT, best_night)
   }
   if score > best {
@@ -345,6 +350,7 @@ fn start_night() {
   goal_t = 0
   paused = false
   grabbed = false
+  push = -1
   chain = 0
   shuffles = 0
   cur_c = 3
@@ -376,7 +382,7 @@ fn update_play() {
     if time_left <= 600 && time_left % 60 == 0 && time_left > 0 { play(SFX_TICK, 3) }
     if time_left == 0 {
       grabbed = false
-      a_buf = 0
+      push = -1
       play(SFX_TIMEUP, 3)
     }
   }
@@ -409,17 +415,18 @@ fn update_cursor() {
     let fire = rep(b)
     if fire && live { on_dir(b) }
   }
-  if live && pressed(BTN_A) { a_buf = 10 }
-  if a_buf > 0 {
-    a_buf -= 1
-    if phase == P_IDLE {
-      a_buf = 0
-      on_a()
-    }
-  }
+  // A lifts at once, even while a cascade runs; a push made then waits for the board
+  if live && pressed(BTN_A) { on_a() }
   if live && pressed(BTN_B) && grabbed {
     grabbed = false
+    push = -1
     play(SFX_DROP, 3)
+  }
+  if !grabbed { push = -1 }
+  if push >= 0 && phase == P_IDLE && live {
+    let b = push
+    push = -1
+    on_dir(b)
   }
   if nudge_t > 0 { nudge_t -= 1 }
   cur_x = lerp(cur_x, fix(BX + cur_c * CELL), 0.5)
@@ -437,9 +444,13 @@ fn on_dir(b: int) {
   let nr = cur_r + dyy
   let inside = nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS
   if grabbed {
-    if phase != P_IDLE { return }
     if !inside {
       bump(dx, dyy)
+      return
+    }
+    if phase != P_IDLE {
+      push = b
+      play(SFX_MOVE, 3)
       return
     }
     grabbed = false
@@ -468,6 +479,7 @@ fn bump(dx: int, dyy: int) {
 fn on_a() {
   if grabbed {
     grabbed = false
+    push = -1
     play(SFX_DROP, 3)
     return
   }
@@ -519,6 +531,9 @@ fn update_board() {
           phase = P_UNSWAP
           phase_t = 0
           play(SFX_BONK, 3)
+          // the cursor rides back with the lantern, ready for another try
+          cur_c = sw_a % COLS
+          cur_r = sw_a / COLS
         }
       }
     }
@@ -784,7 +799,8 @@ fn begin_clear() {
     flash = 4
   }
   if chain >= 2 {
-    banner_t = 50
+    // the sign drops in once per cascade; later links just change its number
+    if banner_t > 0 { banner_t = 40 } else { banner_t = 50 }
     banner_chain = chain
   }
   if chain >= 4 && flash < 3 { flash = 3 }
@@ -1356,11 +1372,18 @@ fn draw_cursor() {
   sprite(64, x + 10 + o, y + 10 + o, 3)
   remap()
   if grabbed {
+    // arrows to the neighbours it can be pushed into; a push waiting for the board to
+    // rest shows as that one arrow, pressed against its neighbour
     let b = int(max(sin(fix(tick) / 24), 0.0) * 2)
-    if cur_c < COLS - 1 { sprite(65, x + 17 + b, y + 4) }
-    if cur_c > 0 { sprite(65, x - 9 - b, y + 4, 1) }
-    if cur_r < ROWS - 1 { sprite(66, x + 4, y + 17 + b) }
-    if cur_r > 0 { sprite(66, x + 4, y - 9 - b, 2) }
+    if push >= 0 {
+      b = 3
+      remap(6, 5)
+    }
+    if cur_c < COLS - 1 && (push < 0 || push == BTN_RIGHT) { sprite(65, x + 17 + b, y + 4) }
+    if cur_c > 0 && (push < 0 || push == BTN_LEFT) { sprite(65, x - 9 - b, y + 4, 1) }
+    if cur_r < ROWS - 1 && (push < 0 || push == BTN_DOWN) { sprite(66, x + 4, y + 17 + b) }
+    if cur_r > 0 && (push < 0 || push == BTN_UP) { sprite(66, x + 4, y - 9 - b, 2) }
+    remap()
   }
 }
 
@@ -1373,7 +1396,7 @@ fn draw_pops() {
       let x = int(p.x)
       let y = int(p.y)
       let w = 6 * (digits(p.v) + 1)
-      x = clamp(x - w / 2 + 4, 1, SCREEN_W - w - 1)
+      x = clamp(x - w / 2 + 4, BX + 1, BX + BW - w - 1)
       print("+", x + 1, y + 1, 0)
       print(p.v, x + 7, y + 1, 0)
       let e = print("+", x, y, c)
@@ -1442,28 +1465,13 @@ fn draw_play() {
   draw_awning()
   camera(sx, sy)
   draw_board()
-  draw_cursor()
   draw_floats()
   draw_parts()
   draw_pops()
+  draw_cursor()
   camera()
   draw_hud()
-  if banner_t > 0 && state == S_PLAY {
-    let t = 50 - banner_t
-    let y = 58
-    if t < 12 { y = int(lerp(74.0, 58.0, back(fix(t) / 12))) }
-    if banner_t < 10 { y -= 10 - banner_t }
-    let c = 6
-    if (tick / 3) % 2 == 0 { c = 5 }
-    let x = BX + 64 - 27
-    fill(x - 6, y - 4, 66, 15, 1)
-    rect(x - 6, y - 4, 66, 15, c)
-    let e = print("CHAIN", x, y, 0)
-    print_o("CHAIN", x, y, c)
-    print_o("x", e + 6, y, c)
-    print(banner_chain, e + 13, y + 1, 0)
-    print(banner_chain, e + 12, y, c)
-  }
+  if banner_t > 0 && state == S_PLAY { draw_chain_sign() }
   if shuffle_t > 0 && state == S_PLAY {
     print_center_o("NO MOVES", BX + 64, 52, 4)
     print_center_o("SHUFFLE!", BX + 64, 62, 6)
@@ -1482,6 +1490,25 @@ fn draw_play() {
     print_center("PAUSED", BX + 64, 52, 6)
     print_center("START: GO ON", BX + 64, 66, 4)
   }
+}
+
+// The chain count hangs on a little wooden sign that drops over the awning, above the
+// board, so it never covers a lantern or the cursor.
+fn draw_chain_sign() {
+  let t = 50 - banner_t
+  let y = 1
+  if t < 10 { y = int(lerp(-12.0, 1.0, back(fix(t) / 10))) }
+  if banner_t < 8 { y -= 8 - banner_t }
+  let c = 6
+  if (tick / 3) % 2 == 0 { c = 5 }
+  let w = 6 * (7 + digits(banner_chain)) + 6
+  let x = BX + 64 - w / 2
+  line(x + 6, 0, x + 6, y, 11)
+  line(x + w - 7, 0, x + w - 7, y, 11)
+  fill(x, y, w, 11, 10)
+  rect(x, y, w, 11, 11)
+  let e = print("CHAIN x", x + 4, y + 2, c)
+  print(banner_chain, e + 1, y + 2, c)
 }
 
 fn draw_tally() {
