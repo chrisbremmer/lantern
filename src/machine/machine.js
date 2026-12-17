@@ -353,19 +353,33 @@ export class Machine {
    * firmware work — latching input (with the buttons of the last tick), starting the
    * next entry, presenting a finished frame — is done around it. On a ROM with nothing
    * left to run (no update and no draw) a step presents one frame instead.
+   *
+   * 07-interfaces.md §1 only says "execute exactly one instruction (debugger); returns
+   * false if not running"; the firmware work around the instruction is the reading
+   * settled in notes/issues/machine-reconcile.md.
    * @returns {boolean} false if the machine is halted or faulted (nothing was done)
    */
   step() {
     if (this.state !== 'running') return false
     try {
-      let presented = false
+      // 01-machine.md §3: "If no entry is in progress, start the next one in the
+      // sequence … Absent entries are skipped."
+      const nothingToRun = this._entryUpdate === NO_ENTRY && this._entryDraw === NO_ENTRY
       while (!this._inEntry) {
-        if (this._phase === PHASE_PRESENT && presented) return true
-        if (this._firmware()) presented = true
+        // With neither update nor draw there is never an instruction to execute once
+        // init is done: the frame presented here is the whole step. (It must stop
+        // right at the present, or the next frame's input would be latched early.)
+        if (this._firmware() && nothingToRun) return true
       }
       this._skipBreak = false
       this._run(1, false)
-      if (this.state === 'running' && !this._inEntry && this._phase === PHASE_PRESENT) this._firmware()
+      // The frame is finished as soon as its last instruction has run: draw's final
+      // RET, or update's when draw is absent ("Absent entries are skipped"). Present
+      // it now, so a debugger shows the frame the moment it is complete.
+      if (this.state === 'running' && !this._inEntry) {
+        if (this._phase === PHASE_DRAW && this._entryDraw === NO_ENTRY) this._phase = PHASE_PRESENT
+        if (this._phase === PHASE_PRESENT) this._firmware()
+      }
     } catch (err) {
       this._internalFault(err)
     }

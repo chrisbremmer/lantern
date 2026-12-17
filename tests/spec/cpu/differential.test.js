@@ -1,11 +1,14 @@
 // Differential tests: generated programs run on the machine and on RefMachine (the
 // spec model in ./refmachine.js); after every tick everything observable must agree —
 // state, fault, cycle count, trace log, RAM, the front buffer, and (when an entry is
-// suspended or the machine has halted) the CPU registers and the data stack.
+// suspended or the machine has halted or faulted) the CPU registers and the data stack.
 //
-// The generator is seeded, so every run tests the same programs. It only produces
-// behaviour the spec pins down: no graphics or sound calls, no reads of the sound
-// registers, and none of the corner cases listed in notes/issues/spec-cpu.md.
+// The generator is seeded, so every run tests the same programs. It produces no
+// graphics or sound calls and no reads of the sound registers. The corners the spec
+// leaves open are compared too, under the readings settled in
+// notes/issues/machine-reconcile.md: what a faulting instruction leaves behind (it is
+// not counted in cycles, its operands stay on the stack, PC stays on it), ceil/round
+// and lerp with sums that wrap, and CALL with more arguments than the stack holds.
 //
 // When a program disagrees, its assembly is written to out/spec-cpu/ (git-ignored)
 // and the failure message says where.
@@ -100,12 +103,12 @@ function generate(seed) {
     if (kind < 42) return `${e()}\n${rng.pick(UNARY)}`
     if (kind < 46) return rng.pick([`${e()}\nDUP\nMUL`, `${e()}\n${e()}\nSWAP\nSUB`, `${e()}\n${e()}\nOVER\nADD\nADD`, `${e()}\n${e()}\nDROP`, `${e()}\nNOP`])
     if (kind < 50) return `${e()}\n${rng.pick(['sin', 'cos', 'sqrt', 'abs', 'sgn', 'floor', 'rnd'].map((n) => `SYS ${n}`))}`
-    // ceil and round: keep raw + 65535 inside 32 bits (see notes/issues/spec-cpu.md)
-    if (kind < 52) return `${e()}\nPUSH32 0x3FFFFFFF\nAND\nSYS ${rng.pick(['ceil', 'round'])}`
+    // ceil and round over the whole range: raw + 65535 and raw + 32768 wrap to 32 bits
+    if (kind < 52) return `${e()}\nSYS ${rng.pick(['ceil', 'round'])}`
     if (kind < 56) return `${e()}\n${e()}\nSYS ${rng.pick(['atan2', 'min', 'max'])}`
     if (kind < 58) return `${e()}\n${e()}\n${e()}\nSYS clamp`
-    // lerp: keep b - a inside 32 bits
-    if (kind < 60) return `${e()}\nPUSH32 0x3FFFFFFF\nAND\n${e()}\nPUSH32 0x3FFFFFFF\nAND\n${e()}\nSYS lerp`
+    // lerp over the whole range: b - a wraps like SUB and the final sum like ADD
+    if (kind < 60) return `${e()}\n${e()}\n${e()}\nSYS lerp`
     if (kind < 62) return 'SYS rndf'
     if (kind < 64) return 'SYS frame'
     if (kind < 68) return `${push(rng.between(-1, 7))}\n${push(rng.between(-1, 2))}\nSYS ${rng.pick(['held', 'pressed', 'released'])}`
@@ -147,6 +150,8 @@ function generate(seed) {
       'HALT',
       `${label('deep')}:\nPUSH8 1\nJMP ${`deep_${labels - 1}`}`, // stack overflow
       `CALL endless 0\nDROP`, // call overflow
+      `CALL endless 9\nDROP`, // more arguments than an entry ever has on its stack: underflow
+      'DROP\nDROP\nDROP\nDROP', // an entry has at most 3 locals: underflow
     ])
     // only on one particular frame, so the fault can land in init, update or draw
     return `SYS frame\n${push(rng.below(3))}\nEQ\nJZ ${skip}\n${what}\n${skip}:`
@@ -234,16 +239,17 @@ function generate(seed) {
 // --- running and comparing ----------------------------------------------------------
 
 function observe(m, presented) {
-  const midEntry = m.state === 'halted' || (m.state === 'running' && !presented)
+  // registers are only meaningful while an entry is in progress; halted and faulted
+  // machines are frozen inside one
+  const midEntry = m.state !== 'running' || !presented
   return {
     presented,
     state: m.state,
     fault: m.fault && { name: m.fault.name, code: m.fault.code, pc: m.fault.pc },
-    // a faulting instruction may or may not be counted; everything else is exact
-    cycles: m.state === 'fault' ? 'n/a' : m.cpu.cycles,
+    // settled: a faulting instruction is not counted (HALT is)
+    cycles: m.cpu.cycles,
     traces: m.traceLog.length,
     lastTraces: m.traceLog.slice(-5),
-    // registers are only meaningful while an entry is in progress
     cpu: midEntry
       ? { pc: m.state === 'halted' ? 'n/a' : m.cpu.pc, sp: m.cpu.sp, fp: m.cpu.fp, depth: m.cpu.callDepth }
       : null,
@@ -338,7 +344,7 @@ describe('generated programs: machine versus spec model', () => {
     assert.ok(outcomes.running > total / 2, `only ${outcomes.running} of ${total} programs ran to the end`)
     assert.ok(outcomes.fault >= 20, `only ${outcomes.fault} programs faulted`)
     assert.ok(outcomes.halted >= 1, 'no program halted')
-    for (const name of ['DIV_ZERO', 'BOUNDS', 'BAD_OPCODE', 'BAD_SYSCALL', 'BAD_PC', 'STACK_OVERFLOW', 'CALL_OVERFLOW']) {
+    for (const name of ['DIV_ZERO', 'BOUNDS', 'BAD_OPCODE', 'BAD_SYSCALL', 'BAD_PC', 'STACK_OVERFLOW', 'STACK_UNDERFLOW', 'CALL_OVERFLOW']) {
       assert.ok(faultsSeen.has(name), `no generated program produced ${name}`)
     }
     assert.ok(instructions > 1_000_000, `only ${instructions} instructions were executed`)
@@ -362,11 +368,6 @@ describe('generated programs, single-stepped in lockstep', () => {
         real.step()
         const where = `program ${seed}, after step ${step + 1}`
         assert.equal(real.state, model.state, where)
-        if (model.state === 'fault') {
-          // what a faulting instruction leaves on the stack is not specified
-          assert.deepEqual({ name: real.fault?.name, pc: real.fault?.pc }, { name: model.fault.name, pc: model.fault.pc }, where)
-          break
-        }
         const view = (m) => ({
           cycles: m.cpu.cycles,
           depth: m.cpu.callDepth,
@@ -374,6 +375,15 @@ describe('generated programs, single-stepped in lockstep', () => {
           fp: m.cpu.fp,
           top: m.cpu.sp > 0 ? m.cpu.stack[m.cpu.sp - 1] : null,
         })
+        if (model.state === 'fault') {
+          // settled: the faulting instruction is not counted, pops nothing and keeps PC
+          assert.deepEqual(
+            { name: real.fault?.name, pc: real.fault?.pc, ...view(real), at: real.cpu.pc },
+            { name: model.fault.name, pc: model.fault.pc, ...view(model), at: model.fault.pc },
+            where
+          )
+          break
+        }
         // once init has returned (or halted) the pc no longer means anything
         const entryOver = model.state === 'halted' || model._inEntry === false
         const got = view(real)

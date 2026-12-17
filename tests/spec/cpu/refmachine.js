@@ -11,6 +11,9 @@
 // every check spelled out, BigInt wherever 32 bits are not enough. Graphics and sound
 // syscalls are NOT modelled (they pop their arguments and push 0); the tests that use
 // this model never rely on them.
+//
+// Where the spec leaves a corner open, the model follows the reading settled in
+// notes/issues/machine-reconcile.md; each such place is marked "settled:" below.
 import {
   OPCODES,
   SYSCALLS,
@@ -86,6 +89,7 @@ export class RefMachine {
     this._inEntry = false
     this._next = 'init'
     this._skipBreakAt = -1
+    this._buttons = [0, 0]
   }
 
   // --- boot -----------------------------------------------------------------
@@ -150,6 +154,7 @@ export class RefMachine {
     this._inEntry = false
     this._next = 'init'
     this._skipBreakAt = -1
+    this._buttons = [0, 0]
   }
 
   // --- memory helpers -------------------------------------------------------
@@ -186,7 +191,10 @@ export class RefMachine {
 
   tick(buttons0 = 0, buttons1 = 0) {
     let presented = false
-    if (this.state === 'running' && !this.paused) presented = this._cpuWork(buttons0, buttons1)
+    if (this.state === 'running' && !this.paused) {
+      this._buttons = [buttons0, buttons1] // step() latches with these (settled: see step)
+      presented = this._cpuWork(buttons0, buttons1)
+    }
     // step 4, the sound chip, is not modelled
     return { presented }
   }
@@ -260,20 +268,43 @@ export class RefMachine {
 
   // --- debugger -------------------------------------------------------------
 
+  // 07-interfaces.md §1: "step() — execute exactly one instruction (debugger); returns
+  // false if not running". Settled (the interface says nothing about the firmware work
+  // around that instruction):
+  //   - work that is due before the instruction is done first: a pending present, the
+  //     input latch — with the buttons of the last tick() that did CPU work, since
+  //     step() takes none — and the start of the next entry;
+  //   - the frame is presented by the step that executes its last instruction (the RET
+  //     of draw, or of update when draw is absent), so a debugger sees it at once;
+  //   - a ROM with neither update nor draw has nothing to execute after init: each
+  //     step then presents exactly one frame and returns true.
   step() {
     if (this.state !== 'running') return false
-    for (let guard = 0; !this._inEntry; guard++) {
-      if (guard > 16) return false // a ROM with no entries has nothing to step
-      this._firmware(0, 0)
+    const [b0, b1] = this._buttons
+    const absent = (addr) => addr === NO_ENTRY || addr === undefined
+    const { update, draw } = this.rom.entries
+    while (!this._inEntry) {
+      const presented = this._firmware(b0, b1)
+      if (presented && absent(update) && absent(draw)) return true
     }
     this._skipBreakAt = -1
     this._execute()
+    if (this.state === 'running' && !this._inEntry) {
+      if (this._next === 'draw' && absent(draw)) this._next = 'present'
+      if (this._next === 'present') this._firmware(b0, b1)
+    }
     return true
   }
 
+  // 07-interfaces.md §1: "paused — true after tick() hit a breakpoint; cleared by
+  // resume()". Settled: resume() without a pause does nothing, and the instruction that
+  // is not stopped on again is the one the machine is suspended at — if stepping has
+  // already finished the entry there is no such instruction (a breakpoint on the first
+  // instruction of the next entry still stops).
   resume() {
+    if (!this.paused) return
     this.paused = false
-    this._skipBreakAt = this.cpu.pc
+    this._skipBreakAt = this._inEntry ? this.cpu.pc : -1
   }
 
   callStack() {
@@ -285,10 +316,16 @@ export class RefMachine {
   _execute() {
     const cpu = this.cpu
     const at = cpu.pc
+    const cyclesBefore = cpu.cycles
     try {
       this._instruction(at)
     } catch (e) {
       if (!(e instanceof Trap)) throw e
+      // 01-machine.md §2: "cycles (instructions executed since boot)" and "The PC
+      // reported is the address of the faulting instruction." Settled: an instruction
+      // that faults has not executed — it is not counted, it leaves its operands on the
+      // stack (every check below comes before any change) and PC stays on it.
+      cpu.cycles = cyclesBefore
       cpu.pc = at
       this.state = 'fault'
       this.fault = { code: FAULTS[e.faultName], name: e.faultName, pc: at, message: e.message }
@@ -495,6 +532,8 @@ export class RefMachine {
       case 'CALL': {
         const [addr, nargs] = args
         if (this._calls.length >= CALL_DEPTH) throw new Trap('CALL_OVERFLOW', `CALL at ${at} nests too deeply`)
+        // Settled: "FP = SP - nargs" must not go below the stack, so nargs > SP is
+        // STACK_UNDERFLOW (the arguments are not there).
         need(nargs)
         this._calls.push({ pc: cpu.pc, fp: cpu.fp })
         cpu.callDepth = this._calls.length
@@ -507,7 +546,15 @@ export class RefMachine {
         for (let i = 0; i < args[0]; i++) push(0)
         return
       case 'RET': {
+        // Settled: "RET ( v -- )" needs its value even at entry level, so RET with
+        // SP = 0 is STACK_UNDERFLOW ("Pop with SP = 0") whether or not the call stack
+        // is empty.
         need(1)
+        // "set SP = FP; … push v" with FP = 4096 (a zero-argument call made on a full
+        // stack) has no cell for v: "Data stack would exceed 4,096 cells".
+        if (this._calls.length > 0 && cpu.fp >= STACK_CELLS) {
+          throw new Trap('STACK_OVERFLOW', `RET at ${at} has no room for the return value`)
+        }
         const v = pop()
         if (this._calls.length === 0) {
           cpu.sp = 0
@@ -546,6 +593,9 @@ export class RefMachine {
 
   // --- system calls (05-syscalls.md) ----------------------------------------
 
+  // 05-syscalls.md: "The trace log keeps at most 10,000 entries; further traces are
+  // discarded." 07 §1: "onTrace — called for each trace". Settled: the limit is on
+  // traceLog only; onTrace still hears every trace.
   _trace(text) {
     if (this.traceLog.length < TRACE_LIMIT) this.traceLog.push(text)
     if (typeof this.onTrace === 'function') this.onTrace(text)
@@ -600,6 +650,8 @@ export class RefMachine {
         return a[0] < 0 ? -1 : a[0] > 0 ? 1 : 0
       case 'floor':
         return a[0] >> 16
+      // Settled: "(raw + 65535) >> 16" and "(raw + 32768) >> 16" are 32-bit sums like
+      // ADD, so they wrap: ceil(32767.5) is -32768.
       case 'ceil':
         return ((a[0] + 65535) | 0) >> 16
       case 'round':
