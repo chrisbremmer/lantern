@@ -24,6 +24,7 @@ import {
   releasedEnvelope,
   levelOf,
   vibratoOffset,
+  vibratoIsBorderline,
   pitchOf,
   hertz,
   signedByte,
@@ -51,6 +52,8 @@ export class RefApu {
       sweepOffset: 0,
       level: 0,
       freq: 0,
+      triggered: false, // since reset
+      borderline: false, // the last vibrato value sat on a rounding boundary
     }))
     this._music = [null, null, null, null]
     this._sfx = [null, null, null, null]
@@ -115,6 +118,7 @@ export class RefApu {
     v.age = 0
     v.released = false
     v.sweepOffset = 0
+    v.triggered = true
   }
 
   _noteOff(ch) {
@@ -122,7 +126,53 @@ export class RefApu {
     if (!v.active || v.released) return
     v.released = true
     v.relAge = 0
-    v.relStart = heldEnvelope(v.age, this._ins(v.instrument)) // reading R1
+    v.relStart = this._heldEnv(v.age, this._ins(v.instrument)) // reading R1
+  }
+
+  // The formulas, as methods so that teeth.test.js can break them one at a time.
+  _heldEnv(age, ins) {
+    return heldEnvelope(age, ins)
+  }
+
+  _relEnv(relStart, relAge, release) {
+    return releasedEnvelope(relStart, relAge, release)
+  }
+
+  _level(volume, env) {
+    return levelOf(volume, env)
+  }
+
+  _vib(age, ins) {
+    return vibratoOffset(age, ins.vibrato, ins.vibspeed)
+  }
+
+  _hertz(note, sweepOffset, vib) {
+    return hertz(pitchOf(note, sweepOffset, vib))
+  }
+
+  /** True when music events on this channel must be ignored. */
+  _overridden(ch) {
+    return this._sfx[ch] !== null
+  }
+
+  /** Channels in the order play(-1) tries them. */
+  _autoOrder() {
+    return [3, 2, 1, 0]
+  }
+
+  /** Channels in the order they are considered for the lead pattern. */
+  _leadOrder() {
+    return [0, 1, 2, 3]
+  }
+
+  /** Mirror byte 5 for a busy slot (reading R2). */
+  _mirrorRow(slot) {
+    return slot.lastRow
+  }
+
+  /** Mirror bytes 2–3 for an active voice. */
+  _mirrorFreq(f) {
+    return Math.round(f) & 0xffff
   }
 
   _applyRow(ch, slot) {
@@ -150,7 +200,7 @@ export class RefApu {
     let ch = channel
     if (ch === -1) {
       ch = 3
-      for (const c of [3, 2, 1, 0]) {
+      for (const c of this._autoOrder()) {
         if (!this._sfx[c]) {
           ch = c
           break
@@ -184,16 +234,12 @@ export class RefApu {
 
   _enterRow(row) {
     this._orderRow = row
-    let lead = -1
     for (let ch = 0; ch < CH; ch++) {
       const p = this.ram[AUDIO.ORDER + row * 4 + ch]
-      if (p >= AUDIO.PATTERN_COUNT || this._patLength(p) === 0) {
-        this._music[ch] = null
-      } else {
-        this._music[ch] = { pattern: p, row: 0, tick: 0, lastRow: 0 }
-        if (lead < 0) lead = ch
-      }
+      if (p >= AUDIO.PATTERN_COUNT || this._patLength(p) === 0) this._music[ch] = null
+      else this._music[ch] = { pattern: p, row: 0, tick: 0, lastRow: 0 }
     }
+    const lead = this._leadOrder().find((ch) => this._music[ch] !== null) ?? -1
     if (lead < 0) {
       this._stopSong()
       return
@@ -206,7 +252,7 @@ export class RefApu {
     this._song = -1
     for (let ch = 0; ch < CH; ch++) {
       this._music[ch] = null
-      if (!this._sfx[ch]) this._noteOff(ch)
+      if (!this._overridden(ch)) this._noteOff(ch)
     }
   }
 
@@ -222,11 +268,11 @@ export class RefApu {
         if (!slot) continue
         if (slot.tick === 0) {
           slot.lastRow = slot.row
-          if (!this._sfx[ch]) this._applyRow(ch, slot)
+          if (!this._overridden(ch)) this._applyRow(ch, slot)
         }
         if (this._advance(slot)) {
           this._music[ch] = null
-          if (!this._sfx[ch]) this._noteOff(ch)
+          if (!this._overridden(ch)) this._noteOff(ch)
         }
       }
       this._rowLeft -= 1
@@ -264,7 +310,7 @@ export class RefApu {
       if (v.active) {
         let env
         if (v.released) {
-          const e = releasedEnvelope(v.relStart, v.relAge, ins.release)
+          const e = this._relEnv(v.relStart, v.relAge, ins.release)
           if (e === null) {
             v.active = false
             env = 0
@@ -272,12 +318,13 @@ export class RefApu {
             env = e
           }
         } else {
-          env = heldEnvelope(v.age, ins)
+          env = this._heldEnv(v.age, ins)
         }
         if (v.active) {
-          v.level = levelOf(v.volume, env)
-          const vib = vibratoOffset(v.age, ins.vibrato, ins.vibspeed)
-          v.freq = hertz(pitchOf(v.note, v.sweepOffset, vib))
+          v.level = this._level(v.volume, env)
+          const vib = this._vib(v.age, ins)
+          v.borderline = vibratoIsBorderline(v.age, ins.vibrato, ins.vibspeed)
+          v.freq = this._hertz(v.note, v.sweepOffset, vib)
           v.age += 1
           v.sweepOffset += ins.sweep
           if (v.released) v.relAge += 1
@@ -290,13 +337,13 @@ export class RefApu {
 
       const slot = this._sfx[ch] ?? this._music[ch]
       const m = REG.APU_STATUS + 8 * ch
-      const f = v.active ? Math.round(v.freq) & 0xffff : 0
+      const f = v.active ? this._mirrorFreq(v.freq) : 0
       ram[m] = ins.wave
       ram[m + 1] = v.active ? v.level : 0
       ram[m + 2] = f & 255
       ram[m + 3] = f >> 8
       ram[m + 4] = slot ? slot.pattern : AUDIO.NONE
-      ram[m + 5] = slot ? slot.lastRow : 0
+      ram[m + 5] = slot ? this._mirrorRow(slot) : 0
       ram[m + 6] = v.instrument
       ram[m + 7] = (v.active ? 1 : 0) | (this._sfx[ch] ? 2 : 0)
     }
@@ -360,5 +407,16 @@ export class RefApu {
   /** Unrounded frequency of an active voice, for tolerant comparison. */
   exactFreq(ch) {
     return this._voice[ch].active ? this._voice[ch].freq : 0
+  }
+
+  /** True when the voice has been triggered at least once since the last reset. */
+  everTriggered(ch) {
+    return this._voice[ch].triggered
+  }
+
+  /** True when the reported frequency should not be compared (rounding boundary or beyond 16 bits). */
+  freqUncertain(ch) {
+    const v = this._voice[ch]
+    return v.active && (v.borderline || v.freq >= 65000)
   }
 }
