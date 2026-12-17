@@ -179,6 +179,7 @@ var menu = false
 var mopt = 0              // 0 left, 1 up, 2 right, 3 down
 var menu_t = 0
 var deny_t = 0
+var sell_arm = false      // put out was chosen once; a second A confirms
 var last_kind = K_TORCH
 var built_any = false
 var title_spawn = 0
@@ -476,6 +477,7 @@ fn handle_input() {
     menu = true
     menu_t = 0
     if towers[sel].kind == K_NONE { mopt = last_kind - 1 } else { mopt = 1 }
+    sell_arm = false
     play(SFX_BLIP, 3)
   } else if pressed(BTN_B) {
     fast = !fast
@@ -532,6 +534,7 @@ fn pick_option(o: int) {
   } else if o == 1 || o == 3 {
     if mopt != o { play(SFX_BLIP, 3) }
     mopt = o
+    sell_arm = false
   }
 }
 
@@ -565,7 +568,9 @@ fn confirm() {
     burst(cx, cy - 4.0, 10, 1)
   } else if mopt == 1 {
     if t.lvl >= 2 {
-      deny()
+      // nothing left to raise: A just closes the menu, no deny
+      menu = false
+      play(SFX_BLIP, 3)
       return
     }
     let cost = tw_cost[(t.kind - 1) * 3 + t.lvl + 1]
@@ -581,6 +586,14 @@ fn confirm() {
     play(SFX_UPGRADE, 3)
     burst(cx, cy - 6.0, 14, 1)
   } else if mopt == 3 {
+    if !sell_arm {
+      // putting out a fire takes a second A, so a stray press cannot cost one
+      sell_arm = true
+      menu_t = 0
+      play(SFX_BLIP, 3)
+      return
+    }
+    sell_arm = false
     let refund = t.spent / 2
     kindling += refund
     add_floater(int(cx), cy - 10.0, refund)
@@ -1376,10 +1389,18 @@ fn draw_bottom() {
         print(t.lvl + 2, x + 6, 120, 5)
       }
     } else if mopt == 3 {
-      let x = print("PUT OUT", 2, 120, 6)
+      let x = 0
+      if sell_arm { x = print("PUT OUT?", 2, 120, 8) } else { x = print("PUT OUT", 2, 120, 6) }
       sprite(80, x + 3, 120)
       x = print("+", x + 12, 120, 5)
-      print(t.spent / 2, x, 120, 5)
+      x = print(t.spent / 2, x, 120, 5)
+      if sell_arm {
+        let ac = 7
+        if (menu_t >> 3) & 1 == 1 { ac = 6 }
+        print("A again", x + 8, 120, ac)
+      } else {
+        print("press A twice", x + 8, 120, 3)
+      }
     }
     return
   }
@@ -1441,6 +1462,7 @@ fn menu_box(x: int, y: int, icon: int, o: int, ok: bool) {
   fill(bx, by, 12, 12, 13)
   let c = 2
   if chosen { c = 6 }
+  if chosen && o == 3 && sell_arm { c = 8 }
   rect(bx, by, 12, 12, c)
   if chosen && (state_t >> 3) & 1 == 1 { rect(bx - 1, by - 1, 14, 14, 7) }
   if !ok {
