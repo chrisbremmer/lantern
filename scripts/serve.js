@@ -135,7 +135,13 @@ export function createStaticServer(opts = {}) {
       stat = statOrNull(file)
       if (!stat) return text(404, `Not found: ${resolved.pathname} has no index.html.`)
     }
-    if (!stat || !stat.isFile()) return text(404, `Not found: ${resolved.pathname}`)
+    if (!stat || !stat.isFile()) {
+      // Browsers ask for /favicon.ico on their own. Without one, "no content" keeps a
+      // 404 out of the page's console (scripts/browser.js answers the same way, and
+      // docs/browser-harness.md promises that it behaves "as on the plain dev server").
+      if (resolved.pathname === '/favicon.ico') return finish(204, {})
+      return text(404, `Not found: ${resolved.pathname}`)
+    }
 
     // A symbolic link must not lead outside the served folder either.
     let real

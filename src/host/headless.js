@@ -87,6 +87,7 @@ export function toRom(source) {
  * @throws {CartBuildError} when the cart has errors; Error for a bad input script
  */
 export function runCart(source, opts = {}) {
+  opts = opts ?? {}
   const rom = toRom(source)
   const ticks = opts.ticks ?? 60
   if (!Number.isInteger(ticks) || ticks < 0) {

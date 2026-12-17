@@ -123,6 +123,31 @@ test('missing files are 404 with a readable message', async () => {
   assert.match(res.headers['cache-control'], /no-store/)
 })
 
+// Browsers ask for /favicon.ico unprompted, and a 404 shows up as an error in the page's
+// console. docs/browser-harness.md: "A missing /favicon.ico is answered with 204 so it
+// never counts as an error", and the harness behaves "as on the plain dev server".
+test('a missing /favicon.ico is 204 No Content, not an error; a real one is served', async () => {
+  const missing = await request('/favicon.ico')
+  assert.equal(missing.status, 204)
+  assert.equal(missing.body.length, 0)
+  assert.match(missing.headers['cache-control'], /no-store/)
+  assert.equal((await request('/favicon.ico?v=2')).status, 204)
+  assert.equal((await request('/favicon.ico', 'HEAD')).status, 204)
+  // only the root one: anything else that is missing is still a 404
+  assert.equal((await request('/web/favicon.ico')).status, 404)
+  assert.equal((await request('/favicon.png')).status, 404)
+
+  fs.writeFileSync(path.join(root, 'favicon.ico'), Buffer.from([0, 0, 1, 0]))
+  try {
+    const real = await request('/favicon.ico')
+    assert.equal(real.status, 200)
+    assert.equal(real.headers['content-type'], 'image/x-icon')
+    assert.deepEqual([...real.body], [0, 0, 1, 0])
+  } finally {
+    fs.rmSync(path.join(root, 'favicon.ico'))
+  }
+})
+
 test('query strings and fragments are ignored; %20 is decoded', async () => {
   assert.equal((await request('/web/app.js?v=123')).status, 200)
   assert.equal((await request('/web/a%20b.txt')).body.toString(), 'spaced')

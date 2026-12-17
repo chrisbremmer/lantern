@@ -58,6 +58,25 @@ test('comments, blank lines, tabs and CRLF line ends', () => {
   assert.equal(at.lastTick, 90)
 })
 
+// 07-interfaces §8: "whitespace-separated tokens … Lines starting with `#` are comments."
+// A carriage return on its own ends a line as well, so a comment stops there and the
+// tokens after it count (found at reconcile time: they used to vanish into the comment).
+test('a lone carriage return ends a line, and so ends a comment', () => {
+  const at = parseInputScript('# walk right\r0:-\r30:RIGHT\r# then jump\r90:RIGHT+A')
+  assert.deepEqual(at.segments.map((s) => s.tick), [0, 30, 90])
+  assert.deepEqual(at(30), [RIGHT, 0])
+  assert.deepEqual(at(90), [RIGHT | A, 0])
+  // the line number in an error counts such lines too
+  assert.throws(() => parseInputScript('0:-\r5:FIRE'), /input script line 2, token "5:FIRE"/)
+  // mixed line ends: CR LF is one line break, not two
+  assert.throws(() => parseInputScript('0:-\r\n# c\r\n5:FIRE'), /input script line 3, token "5:FIRE"/)
+})
+
+test('a # in the middle of a line does not start a comment', () => {
+  // "Lines starting with `#` are comments": only whole lines are.
+  assert.throws(() => parseInputScript('0:A # hold it'), /input script line 1, token "#"/)
+})
+
 test('button names are accepted in any letter case', () => {
   const at = parseInputScript('0:right+a 3:2.Start')
   assert.deepEqual(at(0), [RIGHT | A, 0])

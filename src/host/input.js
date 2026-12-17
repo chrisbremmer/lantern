@@ -38,7 +38,10 @@ export function parseInputScript(text) {
   }
   /** @type {{ tick: number, pads: [number, number] }[]} */
   const segments = []
-  const lines = text.split('\n')
+  // 07-interfaces §8: "whitespace-separated tokens … Lines starting with `#` are
+  // comments." A lone CR ends a line too (as CR LF and LF do), so that a script saved
+  // with old-style line ends is not swallowed whole by a comment on its first line.
+  const lines = text.split(/\r\n|\r|\n/)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim()
     if (line === '' || line.startsWith('#')) continue

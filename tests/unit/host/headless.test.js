@@ -61,6 +61,26 @@ test('defaults: 60 ticks, no input, no shots, no audio', () => {
   assert.equal(r.audio, null)
 })
 
+// 07-interfaces §8: runCart → { machine, presentedFrames, shots: Map, fault, traces }.
+test('the result has every field the interface names, also with no options at all', () => {
+  for (const r of [runCart(HELLO), runCart(HELLO, undefined), runCart(HELLO, null), runCart(HELLO, {})]) {
+    assert.equal(r.machine.constructor.name, 'Machine')
+    assert.equal(r.presentedFrames, 60)
+    assert.ok(r.shots instanceof Map)
+    assert.equal(r.fault, null)
+    assert.deepEqual(r.traces, [])
+    assert.equal(r.machine.front.length, 192 * 128)
+  }
+})
+
+test('shots that the run never reaches, or that are not tick counts, are simply absent', () => {
+  const r = runCart(HELLO, { ticks: 3, shots: [2, 3, 4, 99, -1, 1.5] })
+  assert.deepEqual([...r.shots.keys()], [2, 3])
+  // each entry is { front, palette } with the sizes toRGBA expects
+  assert.equal(r.shots.get(3).front.length, 192 * 128)
+  assert.equal(r.shots.get(3).palette.length, 48)
+})
+
 test('shot n is the screen after n ticks; 0 is the blank screen at boot', () => {
   const code = `
 var n = 0
