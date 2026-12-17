@@ -50,6 +50,7 @@ const STAR_FUEL = 70
 
 const SLOT_BEST = 0
 const SLOT_DEEP = 1
+const SLOT_GRADES = 2        // the best grade of each well, 2 bits a well: 0 none, 1 FIRM, 2 SOFT, 3 PERFECT
 
 // ---- the wells ---------------------------------------------------------------------
 // Each well: H-unused, start x, fuel, flags (1 = glass cargo), floor y,
@@ -239,6 +240,13 @@ var tally_shown = 0          // lines revealed so far
 var land_vy = 0.0
 var grade: str = nil           // PERFECT, SOFT or FIRM, shown at touchdown
 var grade_c = 6
+var grades = 0                // SLOT_GRADES, unpacked by well_grade()
+
+// "+FUEL" rising from a collected star, and the fuel bar lighting up in the star's colour
+var pop_t = 0
+var pop_x = 0
+var pop_y = 0
+var fuel_flash = 0
 
 // ---- particles ----------------------------------------------------------------------
 const P_EXHAUST = 0
@@ -304,6 +312,7 @@ fn init() {
   }
   best = load(SLOT_BEST)
   deepest = load(SLOT_DEEP)
+  grades = load(SLOT_GRADES)
   go_title()
 }
 
@@ -451,6 +460,8 @@ fn reset_ship() {
   banner_t = 150
   hold_t = 75
   bump_t = 0
+  pop_t = 0
+  fuel_flash = 0
   low_beep_t = 0
   clear_parts()
 }
@@ -615,6 +626,8 @@ fn update_title() {
 fn update_play() {
   if banner_t > 0 { banner_t -= 1 }
   if bump_t > 0 { bump_t -= 1 }
+  if pop_t > 0 { pop_t -= 1 }
+  if fuel_flash > 0 { fuel_flash -= 1 }
   move_pad()
   if hold_t > 0 {
     hold_t -= 1
@@ -744,6 +757,10 @@ fn collect_stars() {
         stars_got += 1
         fuel = min(fuel + STAR_FUEL, FUEL_MAX)
         play(SFX_STAR)
+        pop_t = 45
+        pop_x = st.x
+        pop_y = st.y - 8
+        fuel_flash = 30
         for k in 0..12 {
           let p = new_part(P_GLINT, fix(st.x), fix(st.y), 18 + rnd(14))
           let a = fix(k) / 12
@@ -881,6 +898,12 @@ fn touchdown(edge: bool) {
     grade = "FIRM"
     grade_c = 7
   }
+  let g = 1
+  if tally_perfect { g = 3 } else if svy <= 0.42 { g = 2 }
+  if g > well_grade(well) {
+    grades = (grades & ~(3 << (well * 2))) | (g << (well * 2))
+    save(SLOT_GRADES, grades)
+  }
   tally_land = 200 + 50 * (well + 1)
   tally_fuel = fuel / 2
   tally_stars = stars_got
@@ -958,6 +981,33 @@ fn update_landed() {
   if tally_shown >= lines && state_t > 60 + lines * 16 {
     if pressed(BTN_A) || pressed(BTN_START) || state_t > 300 {
       fade_out(1)
+    }
+  }
+}
+
+// The best grade saved for well w: 0 never landed, 1 FIRM, 2 SOFT, 3 PERFECT. A save
+// from before grades were kept still shows the wells it reached as landed.
+fn well_grade(w: int) -> int {
+  let g = (grades >> (w * 2)) & 3
+  if g == 0 && w + 1 < deepest { g = 1 }
+  return g
+}
+
+// Ten lamps, one per well, lit by the best landing there: dark (not yet), dim (FIRM),
+// bright (SOFT), bright with a twinkle above (PERFECT).
+fn draw_grade_lamps(x0: int, y: int) {
+  for i in 0..NWELLS {
+    let g = well_grade(i)
+    let lx = x0 + i * 7
+    let c = 2
+    if g == 1 { c = 7 } else if g >= 2 { c = 6 }
+    fill(lx + 1, y + 3, 1, 3, 3)
+    fill(lx, y, 3, 3, c)
+    if g == 3 {
+      let tw = 5
+      if (t_game / 6 + i * 3) % 10 == 0 { tw = 15 }
+      plot(lx + 1, y - 2, tw)
+      if (t_game / 6 + i * 3) % 10 < 2 { plot(lx, y - 2, 5); plot(lx + 2, y - 2, 5) }
     }
   }
 }
@@ -1128,6 +1178,14 @@ fn draw() {
   draw_stars()
   draw_pad()
   draw_parts()
+  if pop_t > 0 && state == PLAY {
+    let px = clamp(pop_x - 15, 2, 160)
+    let py = pop_y - (45 - pop_t) / 3
+    let c = 15
+    if pop_t < 12 { c = 14 }
+    print("+FUEL", px + 1, py + 1, 0)
+    print("+FUEL", px, py, c)
+  }
   if state == PLAY && banner_t > 0 {
     camera()
     draw_banner()
@@ -1410,6 +1468,10 @@ fn draw_hud() {
   let w = fuel * 40 / FUEL_MAX
   let fc = 6
   if fuel < 100 && t_game % 16 < 8 { fc = 8 }
+  if fuel_flash > 0 && t_game % 8 < 5 {
+    fc = 15
+    rect(fx, 2, 42, 5, 15)
+  }
   fill(fx + 1, 3, w, 3, fc)
   // ships in reserve
   for i in 0..ships - 1 {
@@ -1558,18 +1620,11 @@ fn draw_title() {
   draw_pad()
   draw_parts()
   draw_ship()
+  // the best score, and a lamp for each well lit by the best landing made there
   let y = 62
-  if deepest == 0 {
-    let x = print("BEST ", (SCREEN_W - 66) / 2, y, 3)
-    print_padded(best, 6, x, y, 5)
-  } else {
-    let wd = 6 * digits(deepest)
-    if deepest > NWELLS { wd = 18 }
-    let x = print("BEST ", (SCREEN_W - 126 - wd) / 2, y, 3)
-    print_padded(best, 6, x, y, 5)
-    x = print("  DEEPEST ", x + 36, y, 3)
-    if deepest > NWELLS { print("ALL", x, y, 6) } else { print(deepest, x, y, 6) }
-  }
+  let x = print("BEST ", 25, y, 3)
+  print_padded(best, 6, x, y, 5)
+  draw_grade_lamps(101, y)
   if t_game % 50 < 34 { print_centred("PRESS A", 76, 6) }
 }
 
