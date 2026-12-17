@@ -135,3 +135,15 @@ test('the CPU ring keeps the last values in order', () => {
   r.clear()
   assert.equal(r.last(), 0)
 })
+
+test('the memory viewer labels what starts in each row', async () => {
+  const { labelsInRange } = await import('../../../../web/tools/debug/memmap.js')
+  const values = programOf('var lives = 3\nvar pos: fix[2]\nvar name = "x"').values
+  assert.deepEqual(labelsInRange(0x0000, 0x0010), ['VRAM', 'y 0'])
+  assert.deepEqual(labelsInRange(0x0060, 0x0070), ['y 1'])
+  assert.deepEqual(labelsInRange(0x7140, 0x7150), ['KEY', 'CAMERA_X', 'CAMERA_Y', 'CLIP_X', 'CLIP_Y', 'CLIP_W', 'CLIP_H'])
+  assert.deepEqual(labelsInRange(0x7200, 0x7210), ['AUDIO', 'instrument 0', 'instrument 1'])
+  assert.deepEqual(labelsInRange(0x8000, 0x8010, values), ['PROGRAM', 'lives', 'pos', 'name'])
+  assert.deepEqual(labelsInRange(0x8010, 0x8020, values), ['strings'])
+  assert.deepEqual(labelsInRange(0x3200, 0x3210), ['sprites 16–31'])
+})

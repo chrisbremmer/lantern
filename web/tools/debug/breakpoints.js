@@ -100,25 +100,32 @@ export class BreakpointList {
   /**
    * The code addresses the breakpoints stop at in this build.
    * @param {import('./program.js').Program | null} program
-   * @returns {{ pcs: Set<number>, at: Map<number, Breakpoint[]>, places: Map<number, number[]> }}
+   * @param {(line: number) => number | null} [mapLine]  the build's line for a line of the
+   *   code as it is now (when the code was edited since that build); default: the same line
+   * @returns {{ pcs: Set<number>, at: Map<number, Breakpoint[]>, places: Map<number, number[]>, lines: Map<number, Breakpoint> }}
    *   `pcs`: enabled addresses; `at`: every breakpoint by address (enabled or not);
-   *   `places`: the addresses of each breakpoint (empty: it stops nowhere in this build)
+   *   `places`: the addresses of each breakpoint (empty: it stops nowhere in this build);
+   *   `lines`: line breakpoints by their line in the build
    */
-  resolve(program) {
+  resolve(program, mapLine = (line) => line) {
     const pcs = new Set()
     const at = new Map()
     const places = new Map()
+    const lines = new Map()
     for (const b of this.items) {
       let list = []
-      if (program) {
-        if (b.kind === 'line') list = program.breakpointPcs(b.line)
-        else {
-          const fn = b.fn === null ? null : program.byName.get(b.fn)
-          const pc = b.fn === null ? b.offset : fn ? fn.addr + b.offset : -1
-          if (pc >= 0 && (!fn || pc < fn.end) && program.isInstructionStart(pc)) {
-            list = [pc]
-            b.pc = pc
-          }
+      if (b.kind === 'line') {
+        const line = mapLine(b.line)
+        if (line !== null) {
+          lines.set(line, b)
+          if (program) list = program.breakpointPcs(line)
+        }
+      } else if (program) {
+        const fn = b.fn === null ? null : program.byName.get(b.fn)
+        const pc = b.fn === null ? b.offset : fn ? fn.addr + b.offset : -1
+        if (pc >= 0 && (!fn || pc < fn.end) && program.isInstructionStart(pc)) {
+          list = [pc]
+          b.pc = pc
         }
       }
       places.set(b.id, list)
@@ -129,7 +136,7 @@ export class BreakpointList {
         at.set(pc, here)
       }
     }
-    return { pcs, at, places }
+    return { pcs, at, places, lines }
   }
 
   /**

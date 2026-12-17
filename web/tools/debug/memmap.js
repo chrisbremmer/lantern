@@ -158,3 +158,42 @@ export function parseAddress(text, values = null, ram = new Uint8Array(65536)) {
   }
   return { ok: false, error: `"${t}" is not an address, a region (VRAM, SPRITES, MAP, FLAGS, REGS, AUDIO, PROGRAM), a register or a global of this program.` }
 }
+
+/**
+ * Names of the things that start inside [start, end): a region, registers, sprites,
+ * instruments and patterns, globals. For the label column of the memory viewer.
+ * @param {number} start
+ * @param {number} end
+ * @param {import('./types.js').Values | null} [values]
+ * @returns {string[]}
+ */
+export function labelsInRange(start, end, values = null) {
+  const out = []
+  for (const r of REGIONS) if (r.start >= start && r.start < end) out.push(r.name)
+  const region = regionAt(start)
+  if (region.id === 'regs') {
+    for (const [addr, , name] of REGISTERS) if (addr >= start && addr < end) out.push(name)
+  } else if (region.id === 'sprites') {
+    // Sprite rows: a sheet row of 8 sprites spans 8 pixel rows of 64 bytes.
+    const off = start - MEM.SPRITES
+    if (off % (SHEET_STRIDE * 8) === 0) out.push(`sprites ${(off / (SHEET_STRIDE * 8)) * 16}–${(off / (SHEET_STRIDE * 8)) * 16 + 15}`)
+  } else if (region.id === 'map') {
+    const off = start - MEM.MAP
+    if (off % MAP_W === 0) out.push(`row ${off / MAP_W}`)
+  } else if (region.id === 'vram') {
+    const off = start - MEM.VRAM
+    if (off % VRAM_STRIDE === 0) out.push(`y ${off / VRAM_STRIDE}`)
+    else if (Math.floor(off / VRAM_STRIDE) !== Math.floor((end - 1 - MEM.VRAM) / VRAM_STRIDE)) out.push(`y ${Math.floor((end - 1 - MEM.VRAM) / VRAM_STRIDE)}`)
+  } else if (region.id === 'audio') {
+    for (let a = start; a < end; a++) {
+      if (a >= AUDIO.INSTRUMENTS && a < AUDIO.PATTERNS && (a - AUDIO.INSTRUMENTS) % AUDIO.INSTRUMENT_SIZE === 0) out.push(`instrument ${(a - AUDIO.INSTRUMENTS) / AUDIO.INSTRUMENT_SIZE}`)
+      else if (a >= AUDIO.PATTERNS && a < AUDIO.ORDER && (a - AUDIO.PATTERNS) % AUDIO.PATTERN_SIZE === 0) out.push(`pattern ${(a - AUDIO.PATTERNS) / AUDIO.PATTERN_SIZE}`)
+      else if (a === AUDIO.ORDER) out.push('order list')
+      else if (a === AUDIO.SONGS) out.push('songs')
+    }
+  } else if (region.id === 'program' && values) {
+    for (const g of values.globals) if (g.addr >= start && g.addr < end) out.push(g.name)
+    if (values.globalsEnd >= start && values.globalsEnd < end && values.globalsEnd > MEM.PROGRAM) out.push('strings')
+  }
+  return out
+}
