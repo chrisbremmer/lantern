@@ -4,7 +4,8 @@
 //
 // Shown after a short hover, at once on keyboard focus; hidden on leave, blur, press
 // and Escape. Never shown for touch. A tooltip is extra help: the control must still
-// have its own accessible name (a label or aria-label).
+// have its own accessible name (a label or aria-label). While a tooltip that says more
+// than that name is showing, the control is aria-describedby it.
 
 import { h, replaceChildren } from './dom.js'
 import { keys } from './keys.js'
@@ -17,6 +18,8 @@ let bubble = null
 let showTimer = 0
 /** @type {Element | null} */
 let shownFor = null
+/** @type {'top' | 'bottom' | 'left' | 'right'} */
+let shownPlacement = 'bottom'
 
 function ensureBubble() {
   if (!bubble) {
@@ -28,7 +31,19 @@ function ensureBubble() {
       },
       true
     )
-    document.addEventListener('scroll', hide, true)
+    // Scrolling moves the control: follow it while it is on screen (focusing a control
+    // with the keyboard often scrolls it into view), otherwise put the tooltip away.
+    document.addEventListener(
+      'scroll',
+      () => {
+        if (!shownFor || !bubble || bubble.hidden) return
+        const rect = shownFor.getBoundingClientRect()
+        const onScreen = rect.bottom > 0 && rect.right > 0 && rect.top < document.documentElement.clientHeight && rect.left < document.documentElement.clientWidth
+        if (shownFor.isConnected && onScreen) placeNear(bubble, rect, shownPlacement)
+        else hide()
+      },
+      true
+    )
   }
   // Keep it last in the body so it is above dialogs and menus.
   if (bubble.parentNode !== document.body || bubble.nextSibling) document.body.appendChild(bubble)
@@ -39,6 +54,7 @@ function hide() {
   clearTimeout(showTimer)
   showTimer = 0
   if (bubble) bubble.hidden = true
+  if (shownFor?.getAttribute('aria-describedby') === 'lt-tooltip') shownFor.removeAttribute('aria-describedby')
   shownFor = null
 }
 
@@ -95,9 +111,14 @@ export function tooltip(target, text, { shortcut, placement = 'bottom' } = {}) {
       content && h('span', null, content),
       shortcut && h('kbd.lt-kbd', null, keys.parts(shortcut).map((part) => h('span.lt-kbd__key', null, part)))
     )
+    if (shownFor && shownFor !== target) hide()
     el.hidden = false
     placeNear(el, target.getBoundingClientRect(), placement)
     shownFor = target
+    shownPlacement = placement
+    // When the tooltip says more than the control's own name, it describes the control.
+    const name = target.getAttribute('aria-label') ?? target.textContent?.trim()
+    if (content && content !== name && !target.hasAttribute('aria-describedby')) target.setAttribute('aria-describedby', 'lt-tooltip')
   }
   const onEnter = (event) => {
     if (event.pointerType === 'touch') return

@@ -306,7 +306,16 @@
   align-items: stretch;
   min-width: 0;
   min-height: 40px;
-  border-bottom: var(--border) solid var(--line);
+  /* The rule under the tabs is a shadow, so the lamp of the current tab can sit on it,
+     and the list can scroll sideways when it is too narrow. */
+  box-shadow: inset 0 calc(var(--border) * -1) 0 var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.lt-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .lt-tab {
@@ -315,12 +324,15 @@
   flex: none;
   align-items: center;
   gap: var(--sp-2);
-  margin-bottom: calc(var(--border) * -1);
   padding: 0 var(--sp-4) 0 var(--sp-3);
   color: var(--text-dim);
   font-weight: 600;
   white-space: nowrap;
   transition: color var(--t-fast) linear, background-color var(--t-fast) linear;
+}
+
+.lt-tab:not(:has(> .lt-icon)) {
+  padding-left: var(--sp-4);
 }
 
 .lt-tab:hover {
@@ -373,14 +385,13 @@
 .lt-tabs--vertical {
   flex-direction: column;
   min-height: 0;
-  border-right: var(--border) solid var(--line);
-  border-bottom: 0;
+  box-shadow: inset calc(var(--border) * -1) 0 0 var(--line);
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .lt-tabs--vertical .lt-tab {
   min-height: 40px;
-  margin-right: calc(var(--border) * -1);
-  margin-bottom: 0;
 }
 
 .lt-tabs--vertical .lt-tab::after {
@@ -579,13 +590,13 @@
 }
 
 .lt-field--inline > .lt-slider {
-  flex: 1 1 auto;
+  flex: 1 1 0;
 }
 
 .lt-slider__input {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 64px;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 48px;
   height: 20px;
   margin: 0;
   background: transparent;
@@ -1125,16 +1136,27 @@
   min-width: 0;
   min-height: 40px;
   padding: var(--sp-1) var(--sp-2);
+  /* Too narrow for its controls: scroll sideways rather than spill out. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.lt-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 .lt-toolbar--wrap {
   flex-wrap: wrap;
+  overflow: visible;
 }
 
 .lt-toolbar--vertical {
   flex-direction: column;
   min-height: 0;
   padding: var(--sp-2) var(--sp-1);
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .lt-sep {
@@ -1251,6 +1273,11 @@
 
 .lt-empty--compact .lt-empty__text {
   font-size: var(--fs-md);
+}
+
+.lt-empty--compact .lt-empty__title {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .lt-empty__actions,
@@ -1797,7 +1824,7 @@
 
 .kit-paints {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: var(--sp-3);
 }
 
@@ -2004,10 +2031,5 @@
 
   .kit-screen {
     padding: var(--sp-5) 0;
-  }
-
-  .kit-header .lt-heading > canvas {
-    width: 100% !important;
-    height: auto !important;
   }
 }

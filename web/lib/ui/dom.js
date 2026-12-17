@@ -2,7 +2,7 @@
 // console pixels. Everything else in web/lib/ui/ is built from these.
 
 import { iconPath, ICON_SIZE } from './icons.js'
-import { rasterizePixelText, bitmapRuns } from './pixel-font.js'
+import { rasterizePixelText, bitmapRuns, wrapPixelText } from './pixel-font.js'
 import { resolveColor, PALETTE_HEX } from './palette.js'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -189,12 +189,16 @@ export function icon(name, { scale = 2, label, class: className } = {}) {
  * @param {number} [options.scale]   CSS pixels per font pixel, a whole number; default 2
  * @param {number | string} [options.color]  palette index or name, role or CSS colour; default 'paper'
  * @param {number | string} [options.shadow] a second colour drawn one pixel down-right
+ * @param {number} [options.wrap]    break lines at this many characters (a canvas cannot wrap by
+ *                                   itself: one character is 6 × scale CSS pixels wide)
+ * @param {'left' | 'center'} [options.align]  where the shorter lines of several sit; default left
+ * @param {number} [options.lineHeight]  font pixels from line to line; default 10 (the console uses 8)
  * @param {string} [options.label]   accessible name when it should differ from the text
  * @param {boolean} [options.decorative]  true to hide it from screen readers
  * @returns {HTMLCanvasElement}
  */
-export function pixelText(text, { scale = 2, color = 'paper', shadow, label, decorative = false } = {}) {
-  const bitmap = rasterizePixelText(text)
+export function pixelText(text, { scale = 2, color = 'paper', shadow, wrap, align = 'left', lineHeight = 10, label, decorative = false } = {}) {
+  const bitmap = rasterizePixelText(wrap ? wrapPixelText(text, wrap) : String(text), { align, lineHeight })
   const pad = shadow === undefined || shadow === null ? 0 : 1
   const canvas = document.createElement('canvas')
   canvas.width = bitmap.width + pad
@@ -228,13 +232,13 @@ export function pixelText(text, { scale = 2, color = 'paper', shadow, label, dec
  *   heading('Library', { level: 1, scale: 3 })
  *
  * @param {string} text
- * @param {{ level?: number, scale?: number, color?: number | string, shadow?: number | string, class?: string }} [options]
+ * @param {{ level?: number, scale?: number, color?: number | string, shadow?: number | string, wrap?: number, class?: string }} [options]
  * @returns {HTMLHeadingElement}
  */
-export function heading(text, { level = 2, scale = 2, color = 'paper', shadow, class: className } = {}) {
+export function heading(text, { level = 2, scale = 2, color = 'paper', shadow, wrap, class: className } = {}) {
   const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`
   const el = h(tag, { class: ['lt-heading', className], 'aria-label': String(text).replace(/\n/g, ' ') })
-  el.appendChild(pixelText(text, { scale, color, shadow, decorative: true }))
+  el.appendChild(pixelText(text, { scale, color, shadow, wrap, decorative: true }))
   return /** @type {HTMLHeadingElement} */ (el)
 }
 

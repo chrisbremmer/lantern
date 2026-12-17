@@ -81,8 +81,8 @@ function type() {
     row('wordmark()', ui.wordmark({ scale: 4 }), ui.wordmark({ scale: 2 })),
     row('pixelText scale 4', ui.pixelText('Glow Worm', { scale: 4 })),
     row('scale 3 · lantern', ui.pixelText('Press to start', { scale: 3, color: 'lantern' })),
-    row('scale 2 (headings)', ui.pixelText('The quick brown fox jumps over 13 lazy dogs.', { scale: 2 })),
-    row('scale 1 (tiny labels)', ui.pixelText('CPU 42%  MEM 12 KB  0123456789  !?#$%&*+-/<=>@', { scale: 1, color: 'body' })),
+    row('scale 2 (headings)', ui.pixelText('The quick brown fox jumps over 13 lazy dogs.', { scale: 2, wrap: isNarrow() ? 24 : undefined })),
+    row('scale 1 (tiny labels)', ui.pixelText('CPU 42%  MEM 12 KB  0123456789  !?#$%&*+-/<=>@', { scale: 1, color: 'body', wrap: isNarrow() ? 48 : undefined })),
     row('shadow', ui.pixelText('GAME OVER', { scale: 3, color: 'paper', shadow: 'wine' })),
     row('body', h('p.kit-body', null, 'Body text is the system UI font at 14 px in mist. ', h('strong', null, 'Strong text is paper. '), h('span.lt-dim', null, 'Secondary text is dimmer. '), h('a', { href: '#kit' }, 'A link is lantern yellow.'))),
     row('code', h('code.kit-code', null, 'fn draw() { clear(1); sprite(1, 92, 60) }')),
@@ -151,7 +151,7 @@ function choosing() {
 
   return section(
     'choosing',
-    'Tabs, segments, switches',
+    'Tabs and switches',
     'The lit lamp marks the current tab; a segment is a block of lantern yellow. Arrow keys move inside each group.',
     row('tabs()', h('div.kit-tabs', null, tabs.el), result),
     row('plain / compact', h('div.kit-tabs', null, plainTabs.el), h('div.kit-tabs', null, compactTabs.el)),
@@ -186,7 +186,7 @@ function values() {
 
   return section(
     'values',
-    'Sliders, steppers, selects, text',
+    'Values and text',
     'Wells are darker than the bench. Every control has a label; hideLabel keeps it for screen readers only.',
     h('div.kit-grid', null, attack.el, sweep.el, disabledSlider.el, volume.el),
     h('div.kit-grid', null, speed.el, sprite.el, hex.el, pattern.el),
@@ -410,8 +410,14 @@ function drawTestCard(ctx, tick) {
   return ui.PALETTE_HEX[hue]
 }
 
+/** A phone-sized window: pixel text cannot wrap by itself, so the kit asks for it. */
+function isNarrow() {
+  return typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches
+}
+
 function screens() {
-  const lit = ui.screenFrame({ scale: 2, label: 'Test card' })
+  const narrow = isNarrow()
+  const lit = ui.screenFrame({ scale: narrow ? 1 : 2, label: 'Test card' })
   const off = ui.screenFrame({ scale: 1, label: 'Console off' })
   let tick = 0
   let raf = 0
@@ -491,7 +497,7 @@ export function mount(el, ctx) {
     h(
       'header.kit-header',
       null,
-      ui.heading('Component kit', { level: 1, scale: 4 }),
+      ui.heading('Component kit', { level: 1, scale: 4, wrap: isNarrow() ? 9 : undefined }),
       h('p.kit-lede', null, 'Everything in web/lib/ui.js, in every state. If something you need is not here, it does not exist yet: ask for it instead of building a private one. The guide with code for each piece is docs/web-style-guide.md.'),
       h(
         'nav.kit-toc',

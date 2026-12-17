@@ -246,7 +246,8 @@ export function emptyState({ icon, art, title, text, actions, compact = false, c
     'div',
     { class: ['lt-empty', compact && 'lt-empty--compact', className] },
     art ? h('div.lt-empty__art', null, art) : icon && h('div.lt-empty__art', null, makeIcon(icon, { scale: compact ? 2 : 4 })),
-    h('p.lt-empty__title', { 'aria-label': title }, pixelText(title, { scale: compact ? 1 : 2, color: 'paper', decorative: true })),
+    // The console font needs room; in a small panel the title is plain text.
+    compact ? h('p.lt-empty__title', null, title) : h('p.lt-empty__title', { 'aria-label': title.replace(/\n/g, ' ') }, pixelText(title, { scale: 2, color: 'paper', align: 'center', decorative: true })),
     text && h('p.lt-empty__text', null, text),
     actions && h('div.lt-empty__actions', null, actions)
   )

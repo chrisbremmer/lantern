@@ -231,14 +231,21 @@ async function boot() {
         handle = mountNeedsBiggerScreen(page, route)
       } else {
         const module = await VIEW_MODULES[route.view]()
-        if (token !== sequence) return
+        if (token !== sequence) {
+          clearTimeout(slow)
+          page.remove()
+          return
+        }
         if (typeof module.mount !== 'function') throw new Error(`web/views/${route.view}.js does not export mount(el, ctx).`)
         page.textContent = ''
         handle = await module.mount(page, makeCtx(route))
       }
     } catch (error) {
       clearTimeout(slow)
-      if (token !== sequence) return
+      if (token !== sequence) {
+        page.remove()
+        return
+      }
       console.error(`Lantern: the ${route.view} view failed to start.`, error)
       page.textContent = ''
       page.appendChild(viewFailed(route, error))

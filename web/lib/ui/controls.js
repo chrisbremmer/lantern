@@ -529,12 +529,23 @@ export function stepper({ label, min = 0, max = 99, step = 1, value = min, onCha
   input.addEventListener('focus', () => input.select())
   input.addEventListener('keydown', (event) => {
     const delta = { ArrowUp: step, ArrowDown: -step, PageUp: step * 10, PageDown: -step * 10 }[event.key]
-    if (delta === undefined) {
-      if (event.key === 'Enter') input.blur()
-      return
+    if (delta !== undefined) {
+      event.preventDefault()
+      // Paging stops at the ends even when single steps wrap round.
+      if (Math.abs(delta) > step) commit(Math.min(max, Math.max(min, current + delta)), true)
+      else nudge(delta)
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      commit(event.key === 'Home' ? min : max, true)
+      input.select()
+    } else if (event.key === 'Enter') {
+      // Take what was typed now; Enter must not also press a dialog's default button.
+      event.preventDefault()
+      event.stopPropagation()
+      const typed = parse(input.value.trim())
+      commit(Number.isFinite(typed) ? Math.round(typed / step) * step : current, true)
+      input.select()
     }
-    event.preventDefault()
-    nudge(delta)
   })
 
   paint()
@@ -825,6 +836,8 @@ export function swatchGrid({ primary = 6, secondary = 0, onChange, colors = PALE
       cell.toggleAttribute('data-primary', index === first)
       cell.toggleAttribute('data-secondary', !single && index === second)
       cell.tabIndex = index === focusIndex ? 0 : -1
+      const marks = [!single && index === first && 'primary', !single && index === second && 'secondary'].filter(Boolean)
+      cell.setAttribute('aria-label', [describe(index), ...marks].join(', '))
     })
   }
   const pick = (index, asSecondary, byUser) => {
@@ -865,6 +878,13 @@ export function swatchGrid({ primary = 6, secondary = 0, onChange, colors = PALE
     el.appendChild(cell)
   }
 
+  // Arrow keys start from the swatch that really has focus, however it got it.
+  el.addEventListener('focusin', (event) => {
+    const index = cells.indexOf(/** @type {HTMLElement} */ (event.target))
+    if (index < 0 || index === focusIndex) return
+    focusIndex = index
+    paint()
+  })
   el.addEventListener('keydown', (event) => {
     const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }
     if (event.key in moves) {

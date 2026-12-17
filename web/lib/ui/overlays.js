@@ -48,7 +48,7 @@ export function toast(message, kind = 'info', { duration, action } = {}) {
   }
   const el = h(
     'div',
-    { class: ['lt-toast', `lt-toast--${type}`], role: type === 'error' ? 'alert' : 'status' },
+    { class: ['lt-toast', `lt-toast--${type}`], role: type === 'error' ? 'alert' : 'status', dataset: { kind: type } },
     makeIcon(TOAST_ICONS[type]),
     h('span.lt-toast__text', null, message),
     action &&
@@ -56,6 +56,7 @@ export function toast(message, kind = 'info', { duration, action } = {}) {
         label: action.label,
         kind: 'ghost',
         size: 'sm',
+        class: 'lt-toast__action',
         onClick: () => {
           dismiss()
           action.onClick()
@@ -192,7 +193,8 @@ export function isLayerOpen() {
  *
  * `body` is a string (paragraphs split on blank lines), a node, an array of those, or
  * a function `(close) => node` for content that closes the dialog itself. Focus goes
- * to the element marked `data-autofocus` in the body, else to the primary action.
+ * to the element marked `data-autofocus` in the body, else to the primary action, else
+ * to the first action that is not `danger` (so Enter never destroys anything by itself).
  * Enter in a one-line text field triggers the primary action. The returned promise has
  * a `close(value)` method.
  *
@@ -232,6 +234,9 @@ export function dialog({ title, body, actions = [{ label: 'OK', kind: 'primary',
 
   /** @type {HTMLElement | null} */
   let primaryButton = null
+  /** The first action that destroys nothing: where focus rests when there is no primary. */
+  /** @type {HTMLElement | null} */
+  let safeButton = null
   const footer = h(
     'div.lt-dialog__actions',
     null,
@@ -244,6 +249,7 @@ export function dialog({ title, body, actions = [{ label: 'OK', kind: 'primary',
         onClick: () => (action.onClick ? action.onClick(close) : close(action.value === undefined ? action.label : action.value)),
       })
       if (action.kind === 'primary' && !primaryButton) primaryButton = el
+      if (action.kind !== 'danger' && !action.disabled && !safeButton) safeButton = el
       return el
     })
   )
@@ -263,8 +269,16 @@ export function dialog({ title, body, actions = [{ label: 'OK', kind: 'primary',
   )
   const backdrop = h('div.lt-backdrop', { dataset: { ltLayer: 'dialog' } }, panel)
 
-  backdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === backdrop && dismissable) close(null)
+  // A click on the scrim dismisses, but only one that both starts and ends there, so
+  // dragging a text selection out of the dialog does not close it. Focus stays put.
+  let pressedOnScrim = false
+  backdrop.addEventListener('mousedown', (event) => {
+    pressedOnScrim = event.target === backdrop
+    if (pressedOnScrim) event.preventDefault()
+  })
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop && pressedOnScrim && dismissable) close(null)
+    pressedOnScrim = false
   })
   backdrop.addEventListener('keydown', (event) => {
     if (layers[layers.length - 1] !== backdrop) return
@@ -283,7 +297,7 @@ export function dialog({ title, body, actions = [{ label: 'OK', kind: 'primary',
 
   document.body.appendChild(backdrop)
   const wanted = bodyEl.querySelector('[data-autofocus], [autofocus]')
-  release = trapFocus(backdrop, { initialFocus: /** @type {HTMLElement | null} */ (wanted) ?? primaryButton ?? null })
+  release = trapFocus(backdrop, { initialFocus: /** @type {HTMLElement | null} */ (wanted) ?? primaryButton ?? safeButton ?? null })
   if (wanted instanceof HTMLInputElement) wanted.select()
 
   promise.close = close
