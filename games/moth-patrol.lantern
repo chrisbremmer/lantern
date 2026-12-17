@@ -867,9 +867,9 @@ fn update_boss() {
     } else {
       if boss.mt % 6 == 0 {
         boss.ang += 0.071
-        fire_bullet(boss.x - 8, boss.y, boss.ang, 1.1)
-        fire_bullet(boss.x - 8, boss.y, boss.ang + 0.3333, 1.1)
-        fire_bullet(boss.x - 8, boss.y, boss.ang + 0.6667, 1.1)
+        fire_bullet(boss.x - 20, boss.y, boss.ang, 1.1)
+        fire_bullet(boss.x - 20, boss.y, boss.ang + 0.3333, 1.1)
+        fire_bullet(boss.x - 20, boss.y, boss.ang + 0.6667, 1.1)
       }
       if boss.mt % 170 == 85 {
         for k in 0..3 {
@@ -1333,10 +1333,10 @@ fn draw_hud() {
     fill(86 + i * 3, 4, 2, 4, c)
   }
   if boss.on && boss.mode > 0 {
-    fill(102, 4, 48, 4, 1)
-    let w = boss.hp * 48 / BOSS_HP
+    fill(102, 4, 34, 4, 1)
+    let w = boss.hp * 34 / BOSS_HP
     if w > 0 { fill(102, 4, w, 4, 8) }
-    rect(101, 3, 50, 6, 3)
+    rect(101, 3, 36, 6, 3)
   }
   print_padded(score, 6, 155, 2, 6)
   let m = mult()

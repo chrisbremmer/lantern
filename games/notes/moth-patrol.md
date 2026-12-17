@@ -66,7 +66,7 @@ All from power-on, with `node src/cli/lantern.js run games/moth-patrol.lantern`.
   `--keys "0:- 30:A 32:- 40:A" --ticks 2300 --strip 2100:2240:10 --shot 2290`
   (state 2 from tick 2108, the game-over screen from 2238).
 - **The dragonfly and the win**: the script below (a recorded bot, `win.txt`). The boss
-  arrives at tick 5806, dawn breaks at 8262. Save it to a file and run
+  arrives at tick 5806, dawn breaks at 8266. Save it to a file and run
   `--input win.txt --ticks 8700 --shot 6200,7000,7800,8700 --watch state,score,boss.hp`.
 
 ```input
@@ -235,7 +235,7 @@ All from power-on, with `node src/cli/lantern.js run games/moth-patrol.lantern`.
 ## Tuning notes
 
 - Balance was checked with bots of three skills (`out/games/moth-patrol/bot.mjs`, not
-  committed): one that sees every bullet wins with about 75 light left; one that dodges
+  committed): one that sees every bullet wins with about 60 light left; one that dodges
   half the time wins narrowly; one that never dodges (but still lines up its shots)
   dies to the dragonfly. A player who only holds A and never moves loses at tick 2,108.
 - In act 1 an escaped creature costs 60% of its usual light, so a newcomer has room to learn.
