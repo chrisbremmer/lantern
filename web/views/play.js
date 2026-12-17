@@ -85,7 +85,8 @@ export function mount(el, ctx) {
     titleEl.appendChild(ui.pixelText(title, { scale: 2, color: 'paper', decorative: true }))
     byEl.textContent = by
     byEl.hidden = by === ''
-    app.setTitle(title)
+    // "Play" comes first: the shell's own checks (tests/ui/shell/routes.mjs) look for it there.
+    app.setTitle(`Play · ${title}`)
   }
 
   const pauseButton = ui.iconButton({ icon: 'pause', label: 'Pause', shortcut: 'p', pressed: false, size, onClick: (event) => act(event, togglePause) })
@@ -117,18 +118,24 @@ export function mount(el, ctx) {
   const canFullscreen = typeof (el.requestFullscreen ?? el.webkitRequestFullscreen) === 'function'
   fullButton.hidden = !canFullscreen
 
+  // The kit's separator with a name of our own, so that the phone layout can drop it.
+  const separator = () => {
+    const sep = ui.separator()
+    sep.classList.add('play-controls__sep')
+    return sep
+  }
   const toolbar = ui.toolbar(
     { label: 'Console controls', class: 'play-controls' },
     pauseButton,
     resetButton,
-    ui.separator(),
+    separator(),
     muteButton,
     volumeSlider.el,
-    ui.separator(),
+    separator(),
     shotButton,
     fullButton,
     legendButton,
-    ui.separator(),
+    separator(),
     studioButton,
     studioIcon
   )
@@ -175,6 +182,9 @@ export function mount(el, ctx) {
     if (state === 'paused') return runtime.pauseReason === 'hidden' ? 'running' : 'paused'
     return state
   }
+
+  /** The shell's scrolling element: it has the focus after a route change. */
+  const shellView = el.closest('.shell-view')
 
   const focusScreen = () => {
     try {
@@ -429,16 +439,21 @@ export function mount(el, ctx) {
     // A game that is not running holds no buttons: nothing is still pressed when it resumes.
     if (mode !== 'running') pad.release()
     const active = document.activeElement
-    // The keyboard is "free" when it is on nothing in particular, on the screen, or on
-    // the overlay that is about to go. Then it follows the action; a control the user
-    // tabbed to keeps it.
-    const free = active === null || active === document.body || active === el.closest('.shell-view') || active === canvas || overlay.contains(active)
+    // The keyboard follows the action only when it was in the game (on the screen, or
+    // on the overlay that is about to go). A control the user tabbed to keeps it, and
+    // so does the view itself, where the shell puts the focus after a route change:
+    // from there Enter starts the game (see the key bindings below).
+    const inGame = active === canvas || overlay.contains(active)
+    const atRest = active === null || active === document.body || active === shellView
     const content = overlays[mode]?.() ?? null
     ui.replaceChildren(overlay, content)
     overlay.dataset.kind = content ? (content.classList.contains('play-card') ? 'card' : 'cover') : 'none'
-    if (!free || ui.isLayerOpen()) return
-    if (mode === 'running') focusScreen()
-    else overlay.querySelector('button, a[href]')?.focus({ preventScroll: true })
+    if (ui.isLayerOpen()) return
+    if (mode === 'running') {
+      if (inGame || atRest) focusScreen()
+    } else if (inGame) {
+      overlay.querySelector('button, a[href]')?.focus({ preventScroll: true })
+    }
   }
 
   // ── loading a cart ────────────────────────────────────────────────────────────
@@ -559,13 +574,24 @@ export function mount(el, ctx) {
   }
   stage.addEventListener('pointerdown', onStageDown)
 
+  // Bound to the whole page while the player is open: after a route change the focus
+  // is on the shell's view, after a fresh load on nothing at all, and the keys should
+  // work in both cases, before anything in the player has been clicked.
+  const keyScope = document
   const unbind = [
-    ui.keys.bind(root, 'p', () => {
+    ui.keys.bind(keyScope, 'p', () => {
       if (mode !== 'running' && mode !== 'paused') return false
       togglePause()
     }),
-    ui.keys.bind(root, 'm', () => toggleMute()),
-    ui.keys.bind(root, 'f', () => toggleFullscreen()),
+    ui.keys.bind(keyScope, 'm', () => toggleMute()),
+    ui.keys.bind(keyScope, 'f', () => toggleFullscreen()),
+    // Enter on the page itself (not on a button, and not on the game's screen, where it is START).
+    ui.keys.bind(keyScope, 'enter', (event) => {
+      if (event.target !== shellView && event.target !== document.body) return false
+      if (mode === 'ready') powerOn()
+      else if (mode === 'paused') togglePause()
+      else return false
+    }),
   ]
 
   open(slug)

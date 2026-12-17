@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { FrameScheduler } from '../../../../web/views/library/scheduler.js'
 import { posterJob } from '../../../../web/views/library/poster-job.js'
 import { buildCart } from '../../../../src/cart/build.js'
-import { renderPoster } from '../../../../web/lib/runtime/poster.js'
+import { renderPoster, PosterRun } from '../../../../web/lib/runtime/poster.js'
 import { frameHash } from '../../../../web/lib/runtime/video.js'
 
 /** A clock and a frame pump under the test's control. */
@@ -249,16 +249,12 @@ test('a poster job loads, boots and runs to the poster tick across frames, and m
   assert.equal(built.ok, true)
   const game = { ok: true, slug: 'counter', rom: built.rom, text: CART }
   let result = null
-  let ticksPerStep = []
   const job = posterJob({
     load: async () => game,
     tick: 40,
     done: (r) => (result = r),
-    boot: (rom, opts) => {
-      // Each tick costs 1 ms of the fake clock, so a 6 ms frame runs 6 of them.
-      const real = new (PosterRunProxy())(rom, opts, () => (h.time += 1))
-      return real
-    },
+    // Each tick costs 1 ms of the fake clock, so a 6 ms frame runs 6 of them.
+    boot: (rom, opts) => new TimedRun(rom, opts, () => (h.time += 1)),
   })
   h.scheduler.add('counter', job)
   let frames = 0
@@ -273,7 +269,6 @@ test('a poster job loads, boots and runs to the poster tick across frames, and m
   const direct = renderPoster(built.rom, { tick: 40 })
   assert.equal(frameHash(result.run.pixels, result.run.palette), frameHash(direct.pixels, direct.palette), 'the same picture as renderPoster')
   assert.equal(h.scheduler.size, 0)
-  void ticksPerStep
 })
 
 test('a poster job reports a game that does not build, one that cannot boot, and one that faults early', async () => {
@@ -314,38 +309,16 @@ test('a poster job reports a game that does not build, one that cannot boot, and
   assert.deepEqual(h.errors, [])
 })
 
-/** PosterRun with a hook after every tick (to move the fake clock). */
-function PosterRunProxy() {
-  return class {
-    constructor(rom, opts, afterTick) {
-      this._afterTick = afterTick
-      this._ready = import('../../../../web/lib/runtime/poster.js')
-      this._run = null
-      this._rom = rom
-      this._opts = opts
-      // PosterRun is loaded already (imported at the top through renderPoster's module).
-      this._run = new PosterRunClass(rom, opts)
-    }
-    get tick() {
-      return this._run.tick
-    }
-    get alive() {
-      return this._run.alive
-    }
-    get pixels() {
-      return this._run.pixels
-    }
-    get palette() {
-      return this._run.palette
-    }
-    get fault() {
-      return this._run.fault
-    }
-    advance(n) {
-      const ran = this._run.advance(n)
-      for (let i = 0; i < ran; i++) this._afterTick()
-      return ran
-    }
+/** A PosterRun whose every tick moves the fake clock. */
+class TimedRun extends PosterRun {
+  constructor(rom, opts, afterTick) {
+    super(rom, opts)
+    this.afterTick = afterTick
+  }
+
+  advance(n) {
+    const ran = super.advance(n)
+    for (let i = 0; i < ran; i++) this.afterTick()
+    return ran
   }
 }
-import { PosterRun as PosterRunClass } from '../../../../web/lib/runtime/poster.js'

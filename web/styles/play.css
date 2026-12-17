@@ -542,7 +542,7 @@
     padding: 0;
   }
 
-  .play-controls > .lt-sep,
+  .play-controls__sep,
   .play-volume,
   .play-controls__studio {
     display: none;
@@ -641,10 +641,6 @@
   white-space: nowrap;
 }
 
-.play-legend td > .lt-kbd {
-  vertical-align: middle;
-}
-
 .play-legend__or {
   margin: 0 var(--sp-1);
   color: var(--text-dim);
@@ -665,10 +661,6 @@
   margin-top: var(--sp-4);
   padding-top: var(--sp-3);
   border-top: var(--hair) solid var(--line-soft);
-}
-
-.play-legend__extras > .lt-kbd {
-  vertical-align: middle;
 }
 
 @media (prefers-reduced-motion: reduce) {
