@@ -588,7 +588,9 @@ fn lantern_hit(e: ref Enemy) {
   e.alive = false
   burst_sparks(10, e.y, 12, 1.4, k_col[e.kind])
   if state != S_PLAY { return }
-  light -= k_dim[e.kind]
+  let cost = k_dim[e.kind]
+  if wave_i < ACT2 { cost = cost * 6 / 10 }        // dusk is forgiving while you learn
+  light -= cost
   break_chain()
   dim_flash = 24
   shake = 8
@@ -1452,29 +1454,26 @@ fn draw_over() {
 
 fn draw_win() {
   draw_sky()
+  // the sun comes up behind the hills
+  let sy = 108 - int(ease_out(dawn) * 32)
+  disc(118, sy, 10, 7)
+  disc(118, sy, 7, 6)
   draw_hills()
   draw_trees()
   draw_lantern()
   draw_reeds()
   // the firefly rests beside the lantern
   sprite(1 + (state_t / 6 % 2) * 2, 24, 60, 0, 2, 1)
-  // the sun comes up behind the hills
-  let sy = 106 - int(ease_out(dawn) * 18)
-  disc(120, sy, 10, 7)
-  disc(120, sy, 7, 6)
-  draw_hills()
-  draw_trees()
-  draw_reeds()
-  fill(44, 14, 140, 62, 1)
-  rect(44, 14, 140, 62, 6)
-  print_at_center("DAWN BREAKS", 114, 20, 6, 9)
-  print_at_center("THE LANTERN HOLDS", 114, 31, 5, 1)
-  let x = print("LIGHT BONUS ", 54, 44, 4)
-  print_padded(bonus, 6, x, 44, 6)
-  x = print("SCORE       ", 54, 54, 4)
-  print_padded(score, 6, x, 54, 6)
-  if new_best && state_t / 15 % 2 == 0 { print_at_center("NEW BEST!", 114, 64, 15, 1) }
-  if state_t > 50 && state_t / 20 % 2 == 0 { print_at_center("PRESS A", 114, 84, 5, 1) }
+  fill(44, 6, 140, 56, 1)
+  rect(44, 6, 140, 56, 6)
+  print_at_center("DAWN BREAKS", 114, 11, 6, 9)
+  print_at_center("THE LANTERN HOLDS", 114, 22, 5, 1)
+  let x = print("LIGHT BONUS ", 54, 34, 4)
+  print_padded(bonus, 6, x, 34, 6)
+  x = print("SCORE       ", 54, 44, 4)
+  print_padded(score, 6, x, 44, 6)
+  if new_best && state_t / 15 % 2 == 0 { print_at_center("NEW BEST!", 114, 53, 15, 1) }
+  if state_t > 50 && state_t / 20 % 2 == 0 { print_at_center("PRESS A", 114, 112, 5, 1) }
 }
 
 fn draw() {
