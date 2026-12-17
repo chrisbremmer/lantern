@@ -1,0 +1,160 @@
+lantern cart v1
+title: Timers
+author: Lantern examples
+desc: Countdown timers, six easing curves side by side, and a freeze frame that sells an impact.
+genre: Example
+poster: 228
+demo: 0:- 200:A 202:- 330:A 332:- 345:A 347:- 500:A 502:-
+
+== code ==
+// TIMERS — time in frames, easing, and the freeze frame.
+//
+// Time is counted in frames (60 a second) with plain ints: set a counter, count it
+// down in update(), act when it reaches 0. Easing turns a straight 0-to-1 progress
+// value into a curve, so movement starts or stops softly, overshoots, or bounces.
+//
+// The freeze frame: on a big impact, stop the whole game for a few frames (update()
+// returns at once while `freeze` counts down; draw() keeps showing the same frame).
+// It is the cheapest way to make a hit feel heavy. A drops the weight now.
+
+const LANES = 6
+const GO = 50                       // frames to travel
+const HOLD = 25                     // frames to rest at each end
+const CYCLE = (GO + HOLD) * 2
+const FLOOR = 112
+const DROP_EVERY = 150
+const TOP = 14.0                    // the weight's highest point
+const WX = 140                      // the weight's left edge
+
+var lane_names: str[LANES] = ["LINEAR", "EASE IN", "EASE OUT", "SMOOTH", "BACK", "BOUNCE"]
+var lane_clock = 0
+
+var drop_in = 60                    // countdown to the next drop
+var falling = false
+var fall_t = 0                      // frames since the weight was let go
+var weight_y = 14.0
+var freeze = 0                      // frames the game stays frozen
+var shake = 0
+var flash = 0
+var hits = 0
+
+// --- easing: each takes and returns progress from 0 to 1 -------------------------
+
+fn ease(kind: int, t: fix) -> fix {
+  if kind == 1 { return t * t }                              // ease in: slow start
+  if kind == 2 { return 1.0 - (1.0 - t) * (1.0 - t) }        // ease out: slow stop
+  if kind == 3 { return t * t * (3.0 - 2.0 * t) }            // smooth: both
+  if kind == 4 {
+    // ease out back: overshoots a little, then settles
+    let u = t - 1.0
+    return 1.0 + 2.70158 * u * u * u + 1.70158 * u * u
+  }
+  if kind == 5 { return bounce(t) }
+  return t                                                   // linear
+}
+
+fn bounce(t: fix) -> fix {
+  if t < 0.3636 { return 7.5625 * t * t }
+  if t < 0.7273 {
+    let u = t - 0.5455
+    return 7.5625 * u * u + 0.75
+  }
+  if t < 0.9091 {
+    let u = t - 0.8182
+    return 7.5625 * u * u + 0.9375
+  }
+  let u = t - 0.9545
+  return 7.5625 * u * u + 0.984375
+}
+
+// Progress of the lanes through their cycle: 0 → 1, rest, 1 → 0, rest.
+fn lane_progress() -> fix {
+  let p = lane_clock % CYCLE
+  if p < GO { return fix(p) / GO }
+  if p < GO + HOLD { return 1.0 }
+  if p < GO * 2 + HOLD { return 1.0 - fix(p - GO - HOLD) / GO }
+  return 0.0
+}
+
+// --- the frame ------------------------------------------------------------------
+
+fn update() {
+  if freeze > 0 {
+    freeze -= 1
+    return                          // everything holds still, timers included
+  }
+  lane_clock += 1
+  if shake > 0 { shake -= 1 }
+  if flash > 0 { flash -= 1 }
+
+  if !falling {
+    drop_in -= 1
+    if drop_in <= 0 || pressed(BTN_A) {
+      falling = true
+      fall_t = 0
+    }
+  } else {
+    // Fall with ease-in over 24 frames: slow at first, fastest at the moment of impact.
+    fall_t += 1
+    weight_y = lerp(TOP, fix(FLOOR - 16), ease(1, min(fix(fall_t) / 24, 1.0)))
+    if fall_t >= 24 {
+      falling = false
+      drop_in = DROP_EVERY
+      hits += 1
+      freeze = 8                    // the freeze frame
+      shake = 12
+      flash = 3
+      play(0)
+    }
+  }
+  // Between drops the weight is hauled back up with ease-out.
+  if !falling && drop_in > DROP_EVERY - 40 {
+    let t = fix(DROP_EVERY - drop_in) / 40
+    weight_y = lerp(fix(FLOOR - 16), TOP, ease(2, t))
+  }
+}
+
+fn draw() {
+  clear(0)
+  if shake > 0 {
+    let a = shake / 4 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+
+  // The easing lanes: the same progress, six curves.
+  let t = lane_progress()
+  for k in 0..LANES {
+    let y = 6 + k * 12
+    print(lane_names[k], 4, y + 1, 3)
+    line(56, y + 4, 120, y + 4, 1)
+    let x = lerp(56.0, 114.0, ease(k, t))
+    fill(x, y + 1, 7, 7, 6 + k % 3)
+  }
+
+  // The weight and the floor.
+  fill(0, FLOOR, SCREEN_W, 16, 1)
+  line(0, FLOOR, 191, FLOOR, 3)
+  line(WX + 12, 0, WX + 12, weight_y, 2)        // its rope
+  fill(WX, weight_y, 24, 16, 10)
+  rect(WX, weight_y, 24, 16, 11)
+  print("1T", WX + 7, weight_y + 5, 11)
+  if flash > 0 { fill(WX - 10, FLOOR - 3, 44, 3, 5) }
+
+  camera()
+  // A countdown shown in seconds: frames / 60 as a fix prints with two decimals.
+  if falling || freeze > 0 {
+    print("DROP!", 4, 84, 8)
+  } else {
+    print("NEXT DROP IN", 4, 84, 4)
+    print(fix(drop_in) / 60, 4, 94, 6)
+  }
+  print("HITS", 84, 84, 4)
+  print(hits, 84, 94, 6)
+  if freeze > 0 { print("FREEZE", 4, 117, 5) } else { print("A DROPS NOW", 4, 117, 3) }
+}
+== instruments ==
+0: wave=5 attack=0 decay=24 sustain=0 release=6 sweep=-20
+== patterns ==
+; 0: the thud
+# 0 speed=20
+C-3 0 f
