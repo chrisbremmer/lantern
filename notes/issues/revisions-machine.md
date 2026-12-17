@@ -116,3 +116,15 @@ a loop.
   and the harness compares `gpu.cost` after every call.
 - `tests/integration`: the `memcpy` step count includes the extra cycles; the bench test
   checks the worst-case section covers every syscall.
+
+## Failures this revision causes in other areas' tests (not edited: not mine)
+
+`examples/hello.lantern` now uses 956 cycles per tick (its `clear` alone is 768 extra);
+before the revision it was under 500. Two tests hard-code the old figure and fail with
+the new spec, run alone or in `npm test`:
+
+- `tests/unit/host/cli.test.js:211` "run: screenshots, summary and exit code for
+  hello.lantern": `summary.cpu.avg < 0.1` (percent of the budget); it is now 0.19
+  (956 / 500,000). Suggested bound: `< 0.5`.
+- `tests/unit/web/runtime/runtime.test.js:165` "one tick per animation frame at 60 Hz…":
+  `c.runtime.stats.cycles < 500`; it is now 956. Suggested bound: `< 2000`.
