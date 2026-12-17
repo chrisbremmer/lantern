@@ -170,6 +170,7 @@ var cam_y = 0.0
 var banner_t = 0                // the floor's name, shown on arrival
 var stairs_to = 0
 var stairs_down = true
+var starting = false            // the stairs fade that starts a new game: black until the floor exists
 var inv_sel = 0
 var flick = 0
 
@@ -389,7 +390,7 @@ fn generate(f: int) {
   memset(OCC_ADDR, 0, FCELLS)
   nrooms = 0
   let tries = 0
-  while nrooms < MAXROOMS && tries < 160 {
+  while nrooms < MAXROOMS && tries < 90 {
     tries += 1
     let w = 4 + rnd(6)
     let h = 3 + rnd(4)
@@ -612,7 +613,7 @@ fn new_game() {
   plunge = 0
   red_t = 0
   white_t = 0
-  enter_floor(0, true)
+  cur = 0
   say("THE VAULT IS DARK.", nil, nil, 4)
 }
 
@@ -877,8 +878,13 @@ fn update_title() {
     srand(frame())
     play(37)
     new_game()
+    // In through the stairs fade: the first floor is built on its frame 12 and
+    // entered on frame 14, like any other floor.
     go(ST_STAIRS)
-    stairs_to = -1
+    state_t = 10
+    stairs_to = 0
+    stairs_down = true
+    starting = true
     music(1)
   }
 }
@@ -998,6 +1004,7 @@ fn try_move(d: int, fresh: bool) {
   }
   px = nx
   py = ny
+  play(44)
   pickup()
   end_turn()
 }
@@ -1040,11 +1047,20 @@ fn update_stairs() {
     say("THE DEEP HARDENS YOU. +1 HEART", nil, nil, 8)
     play(28)
   }
+  if state_t == 12 && stairs_to >= 0 && !generated[stairs_to] {
+    // Build a new floor two frames early, so its cost and entering it fall on
+    // different frames.
+    let back = cur
+    generate(stairs_to)
+    generated[stairs_to] = true
+    set_floor(back)
+  }
   if state_t < 14 {
     fade = 1.0 - fix(state_t) / 14
   } else if state_t == 14 {
     fade = 0.0
     if stairs_to >= 0 { enter_floor(stairs_to, stairs_down) }
+    starting = false
     banner_t = 0
   } else if state_t < 32 {
     fade = fix(state_t - 14) / 18
@@ -1533,6 +1549,7 @@ fn draw() {
     return
   }
   clear(0)
+  if starting { return }
   draw_world()
   draw_hud()
   if state == ST_STAIRS || (banner_t < 100 && state == ST_PLAY) { draw_banner() }
@@ -1616,9 +1633,27 @@ fn draw_world() {
   if moving && (gt >> 2) & 1 == 1 { fr = 129 }
   if pflash > 0 && pflash % 4 >= 2 {
     for k in 1..16 { remap(k, 8) }
+  } else if flick > 0 {
+    remap(6, 5)                     // the flame flickers
+    remap(7, 6)
   }
   sprite(fr, pfx + ox, pfy + oy, pface)
   remap()
+  // Dust drifting in the lantern's light.
+  if oil > 0 {
+    let lx = int(pfx) + 4
+    let ly = int(pfy) + 4
+    for k in 0..6 {
+      let t = gt + k * 41
+      let mx = lx + ((k * 29 + t / 5) % 40) - 20
+      let my = ly + 14 - (t / 3 + k * 13) % 34
+      if mx >= 0 && my >= 0 && mx < FW * 8 && my < FH * 8 && vis[(my >> 3) * FW + (mx >> 3)] != 0 && (t >> 3) % 5 != 0 {
+        let mc = 7
+        if abs(mx - lx) + abs(my - ly) < 14 { mc = 6 }
+        plot(mx, my, mc)
+      }
+    }
+  }
   if ter(px, py) == T_DOWN || ter(px, py) == T_UP || ter(px, py) == T_EXIT {
     if state == ST_PLAY && act_t > 10 {
       let by = int(pfy) - 9 - ((gt >> 4) & 1)
@@ -1942,6 +1977,10 @@ fn title_stat(label: str, n: int, cx: int, floor_no: bool) {
   if n >= 100 { w = 18 }
   if n >= 1000 { w = 24 }
   if n >= 10000 { w = 30 }
+  if floor_no && n == 0 {
+    print("-", cx - 3, 101, 3)
+    return
+  }
   if floor_no {
     let x = print("B", cx - (w + 6) / 2, 101, 6)
     print(n, x, 101, 6)
@@ -2881,6 +2920,9 @@ C-6 6 c
 E-5 7 c
 C-5 7 b
 A-4 7 a
+; 44 a footstep, barely there
+# 44 speed=2
+C-6 3 2
 == order ==
 ; rows 0-3 song 0 (title), 4-7 song 1 (descent), 8-11 song 2 (the climb)
 00 04 08 --
