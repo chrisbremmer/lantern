@@ -13,3 +13,12 @@ Notes for other game makers (not bugs):
 - A bot-recorded input script stays valid only while the code consumes `rnd()` the same
   way; changes that only touch drawing keep old scripts (and the demo) replaying the
   same game, but any change to update logic or `rnd` use needs the scripts re-recorded.
+
+## After the playtest (second maker)
+
+No new bugs in the console, the compiler or the tools. The four playtest bugs were in
+the cart and are fixed there (see "Changes after playtest" in
+`games/notes/night-market.md`). One note for other makers:
+
+- `circ()` does not exist; the outline circle is `ring(x, y, r, c)` (the build says
+  `E_UNDEFINED unknown function 'circ'`, which is clear enough).
