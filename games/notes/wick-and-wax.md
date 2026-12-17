@@ -115,9 +115,10 @@ is not restarted when the next room begins.
   they are the rooms most likely to feel like work rather than an idea.
 - Only the most recent restart can be taken back (one saved copy of the room), and
   the undo ring keeps the last 1,000 actions.
-- A frame uses up to 12 colours (stone, wax, fire, wood, water, air), more than the
-  brief's four to seven. Each family keeps to one job and the screens read as one
-  palette, so this was left.
+- A frame uses up to 15 colours (stone, wax, fire, wood, water, air), far more than
+  the brief's four to seven; `verify` counts 15 in the Crosswind poster, which shows
+  every family at once (the old room 4 poster had 12). Each family keeps to one job
+  and the screens read as one palette, so this was left.
 - Tap-A look is taught only by the pause legend (and by pressing A, which a newcomer
   will do); the room-start reveal needs no teaching.
 - There is no game-over screen: failure is per room (burnt or blown out) with undo.
@@ -255,4 +256,5 @@ Left, and why:
 - **Room 11 with one shield.** The playtester found it fine; it still teaches
   shielding.
 - **12 colours per frame.** The playtester did not think it needed changing; the
-  families each keep to one job.
+  families each keep to one job. The new poster is worse on the letter (15 colours),
+  the price of showing crates, water and wind in one frame.
