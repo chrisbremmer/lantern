@@ -769,14 +769,16 @@ fn draw_car(c: ref Car, k: int) {
   bb_draw(b, gx, gy, s, false)
   // a blinking indicator on the side the car is about to move to
   if c.sig > 0 && (c.sig / 6) % 2 == 0 {
-    let iw = max(3, int(s * 6))
-    let ih = max(2, int(s * 5))
+    // big enough to catch the eye while the car is still small in the distance
+    let iw = max(4, int(s * 6))
+    let ih = max(3, int(s * 5))
     let edge = 16.0
-    let iy = gy - s * 12.0
-    if c.kind == 1 { edge = 15.0; iy = gy - s * 17.0 }
-    let ix = gx - s * edge
-    if c.ntx > c.x { ix = gx + s * edge - fix(iw) }
-    fill(ix, iy, iw, ih, 6)
+    let iy = gy - s * 12.0 - fix(ih) / 2
+    if c.kind == 1 { edge = 15.0; iy = gy - s * 17.0 - fix(ih) / 2 }
+    let ix = gx - s * edge - 1.0
+    if c.ntx > c.x { ix = gx + s * edge - fix(iw) + 1.0 }
+    fill(ix - 1.0, iy - 1.0, iw + 2, ih + 2, 7)
+    fill(ix, iy, iw, ih, 5)
   }
   // tail lights stay visible far into the dark
   if s < 0.35 {
