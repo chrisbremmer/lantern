@@ -194,7 +194,7 @@ var lv_rows: str[112] = [
   "#.B........<",
   "#.#CC#..#..#",
   "#....~....E#",
-  "######v#####",
+  "#####^######",
   "            ",
   // 12 Long Night: par 49, wax 18
   "############",
@@ -312,6 +312,7 @@ var flash = 0
 var freeze = 0
 var door_t = 0               // frames since the exit opened
 var banner_t = 0
+var hint_t = 0               // after bumping the barred exit, the cold braziers pulse
 
 struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, max: int, kind: int }
 const NPART = 72
@@ -445,6 +446,7 @@ fn start_level(n: int) {
     }
   }
   wax_max = lv_wax[n]
+  hint_t = 0
   wax = wax_max
   wax_shown = fix(wax)
   steps = 0
@@ -619,7 +621,11 @@ fn try_move(d: int) {
   }
   if g == T_WALL || g == T_VOID || g >= T_VENT { bump(d, SFX_BUMP); return }
   if g == T_WATER { bump(d, SFX_HISS); burst(cell_x(t) + 8, cell_y(t) + 8, 3, K_SMOKE); return }
-  if g == T_EXIT && !exit_open { bump(d, SFX_LOCKED); return }
+  if g == T_EXIT && !exit_open {
+    bump(d, SFX_LOCKED)
+    hint_t = 48
+    return
+  }
   rec_begin()
   if steps % 2 == 0 { play(SFX_STEP) } else { play(SFX_STEP2) }
   step_to(t, d)
@@ -805,6 +811,7 @@ fn update_play() {
 fn restart() {
   play(SFX_UNDO)
   start_level(level)
+  hint_t = 0
   flash = 4
   burst(cell_x(ppos) + 8, cell_y(ppos) + 4, 10, K_SPARK)
 }
@@ -842,6 +849,7 @@ fn animate_candle() {
   lean = lean * 0.85
   wax_shown = wax_shown + (fix(wax) - wax_shown) * 0.25
   if bump_t > 0 { bump_t -= 1 }
+  if hint_t > 0 { hint_t -= 1 }
   if door_t < 99 { door_t += 1 }
   if mc_from >= 0 {
     mc_t += 1
@@ -1009,7 +1017,16 @@ fn draw_room() {
     let x = cell_x(i)
     let y = cell_y(i)
     if o == O_CRATE && !(mc_from >= 0 && i == mc_to) { sprite(SPR_CRATE, x, y, 0, 2, 2) }
-    else if o == O_BRAZ { sprite(SPR_BRAZ, x, y, 0, 2, 2) }
+    else if o == O_BRAZ {
+      if hint_t > 0 && (hint_t / 6) % 2 == 1 {
+        remap(9, 7)
+        remap(8, 6)
+        remap(2, 6)
+        remap(3, 5)
+      }
+      sprite(SPR_BRAZ, x, y, 0, 2, 2)
+      remap()
+    }
     else if o == O_LIT { draw_lit(i, x, y) }
     if i % GW == GW - 1 && i / GW == ppos / GW { draw_player() }
   }

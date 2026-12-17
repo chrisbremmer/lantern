@@ -59,7 +59,7 @@ After burning or blowing out: B undoes the fatal step, A restarts.
 | 8 | Moat | push a crate into water, walk the raft | 14 | 8 | 8 |
 | 9 | Side by Side | two crates side by side, a river two wide | 50 | 36 | 36 |
 | 10 | Draft | block the draft with a crate | 24 | 19 | 19 |
-| 11 | Crosswind | two drafts and water | 30 | 21 | 21 |
+| 11 | Crosswind | two crates as shields; a raft on the water would sit in the wind | 30 | 21 | 21 |
 | 12 | Long Night | a maze of puddles; route the wax | 18 | 17 | 49 |
 | 13 | Ferry | three crates across a winding river | 38 | 35 | 56 |
 | 14 | Gale | puddles inside two drafts | 22 | 21 | 48 |
@@ -69,7 +69,7 @@ After burning or blowing out: B undoes the fatal step, A restarts.
 Rooms 7, 9, 11-16 were made by searching crate/brazier/puddle placements inside
 hand-drawn walls with a solver and keeping the ones whose solutions needed the most
 pushes and the tightest wax; walls and vents were then adjusted by hand (room 16's top
-vent was moved so that it matters). Every room was solved by a bot through real input.
+vent was moved so that it matters, room 11's bottom vent turned to blow into the room). Every room was solved by a bot through real input.
 
 ## Memory map (globals worth watching)
 
@@ -85,6 +85,9 @@ vent was moved so that it matters). Every room was solved by a bot through real 
 | `u_head`, `u_len` | the undo ring (1,000 records of position, wax and up to 3 cell changes) |
 | `best[16]` | best steps per room, 0 = unsolved; saved two per slot in slots 0-7 (low 16 bits = even room) |
 | `lv_rows`, `lv_wax`, `lv_par`, `lv_names` | the room data |
+
+Bumping the barred exit makes the cold braziers pulse gold for a moment: the hint
+that they open it.
 
 Unlocking: rooms 1 and 2 are always open; any other room opens when one of the two
 rooms before it is solved. With nothing solved, A on the title goes straight into room 1.
