@@ -3,8 +3,8 @@ title: Deepvault
 author: Lantern Launch Team
 desc: Carry your lantern down five floors of a sunken vault, take the relic, and climb out before the dark drinks your light.
 genre: Roguelike
-poster: 476
-demo: 0:- 200:A 201:- 223:DOWN 224:- 231:RIGHT 232:- 239:RIGHT 240:- 247:UP 248:- 255:UP 256:- 263:LEFT 264:- 271:LEFT 272:- 279:LEFT 280:- 287:LEFT 288:- 295:LEFT 296:- 303:DOWN 304:- 311:DOWN 312:- 319:DOWN 320:- 327:DOWN 328:- 335:DOWN 336:- 343:DOWN 344:- 351:DOWN 352:- 359:RIGHT 360:- 367:RIGHT 368:- 375:RIGHT 376:- 383:UP 384:- 391:UP 392:- 399:DOWN 400:- 407:DOWN 408:- 415:DOWN 416:- 423:DOWN 424:- 431:DOWN 432:- 439:RIGHT 440:- 447:RIGHT 448:- 455:RIGHT 456:- 463:RIGHT 464:- 471:RIGHT 472:- 479:DOWN 480:- 487:DOWN 488:- 499:RIGHT 500:- 507:RIGHT 508:- 515:RIGHT 516:- 523:RIGHT 524:- 531:UP 532:- 539:UP 540:- 547:UP 548:- 555:UP 556:- 563:UP 564:- 571:UP 572:- 579:UP 580:- 587:UP 588:- 595:RIGHT 596:- 603:RIGHT 604:- 611:RIGHT 612:- 619:RIGHT 620:- 627:RIGHT 628:- 639:RIGHT 640:- 647:RIGHT 648:- 655:DOWN 656:- 663:LEFT 664:- 671:LEFT 672:- 679:UP 680:- 687:LEFT 688:- 699:LEFT 700:- 707:LEFT 708:- 715:LEFT 716:- 723:DOWN 724:- 731:DOWN 732:- 739:DOWN 740:- 747:RIGHT 748:- 755:RIGHT 756:- 763:RIGHT 764:- 771:RIGHT 772:- 779:RIGHT 780:- 787:RIGHT 788:- 795:RIGHT 796:- 803:RIGHT 804:- 811:RIGHT 812:- 819:RIGHT 820:- 827:RIGHT 828:- 835:RIGHT 836:- 843:RIGHT 844:- 851:RIGHT 852:- 859:RIGHT 860:- 867:RIGHT 868:- 875:RIGHT 876:- 883:RIGHT 884:- 891:RIGHT 892:- 899:RIGHT 900:- 911:RIGHT 912:- 919:RIGHT 920:- 927:LEFT 928:- 935:DOWN 936:- 943:DOWN 944:- 951:DOWN 952:- 959:DOWN 960:- 967:DOWN 968:- 975:DOWN 976:- 983:LEFT 984:- 991:LEFT 992:- 999:LEFT 1000:- 1007:LEFT 1008:- 1015:UP 1016:- 1023:RIGHT 1024:- 1031:RIGHT 1032:- 1039:RIGHT 1040:- 1047:UP 1048:- 1055:UP 1056:- 1063:UP 1064:- 1071:UP 1072:- 1079:LEFT 1080:- 1087:LEFT 1088:- 1095:LEFT 1096:- 1103:LEFT 1104:- 1111:UP 1112:- 1119:UP 1120:- 1127:UP 1128:- 1135:UP 1136:- 1143:UP 1144:- 1151:UP 1152:- 1159:UP 1160:- 1167:UP 1168:- 1175:UP 1176:- 1183:RIGHT 1184:- 1191:RIGHT 1192:- 1199:RIGHT 1200:- 1207:UP 1208:- 1215:UP 1216:- 1223:LEFT 1224:- 1231:LEFT 1232:- 1239:LEFT 1240:- 1247:DOWN 1248:- 1255:DOWN 1256:- 1263:DOWN 1264:- 1271:DOWN 1272:- 1279:DOWN 1280:- 1287:DOWN 1288:- 1295:DOWN 1296:- 1303:DOWN 1304:- 1311:DOWN 1312:- 1319:DOWN 1320:- 1327:LEFT 1328:- 1335:LEFT 1336:- 1343:LEFT 1344:- 1351:LEFT 1352:- 1359:LEFT 1360:- 1367:LEFT 1368:- 1375:LEFT 1376:- 1383:LEFT 1384:- 1391:LEFT 1392:- 1399:LEFT 1400:- 1407:LEFT 1408:- 1415:LEFT 1416:- 1423:LEFT 1424:- 1431:LEFT 1432:- 1439:LEFT 1440:- 1447:LEFT 1448:- 1455:LEFT 1456:- 1463:LEFT 1464:- 1471:LEFT 1472:- 1479:LEFT 1480:- 1487:LEFT 1488:- 1495:UP 1496:- 1503:UP 1504:- 1511:UP 1512:- 1519:UP 1520:- 1527:UP 1528:- 1535:UP 1536:- 1543:UP 1544:- 1551:UP 1552:- 1559:UP 1560:- 1567:UP 1568:- 1575:UP 1576:- 1583:RIGHT 1584:- 1591:RIGHT 1592:- 1599:RIGHT 1600:- 1607:RIGHT 1608:- 1615:RIGHT 1616:- 1623:UP 1624:- 1631:UP 1632:- 1639:RIGHT 1640:- 1647:RIGHT 1648:- 1655:RIGHT 1656:- 1663:RIGHT 1664:- 1671:RIGHT 1672:- 1679:RIGHT 1680:- 1687:RIGHT 1688:- 1695:RIGHT 1696:- 1703:RIGHT 1704:- 1711:UP 1712:- 1719:UP 1720:- 1727:UP 1728:- 1735:LEFT 1736:- 1743:LEFT 1744:- 1751:LEFT 1752:- 1759:LEFT 1760:- 1767:LEFT 1768:- 1775:LEFT 1776:- 1783:DOWN 1784:- 1791:DOWN 1792:- 1799:DOWN 1800:- 1807:LEFT 1808:- 1815:LEFT 1816:- 1823:LEFT 1824:- 1831:LEFT 1832:- 1839:LEFT 1840:- 1847:LEFT 1848:- 1855:LEFT 1856:- 1863:LEFT 1864:- 1871:DOWN 1872:- 1879:DOWN 1880:- 1887:DOWN 1888:- 1895:DOWN 1896:- 1903:DOWN 1904:- 1911:DOWN 1912:- 1919:DOWN 1920:- 1927:DOWN 1928:- 1935:DOWN 1936:- 1943:DOWN 1944:- 1951:DOWN 1952:- 1959:DOWN 1960:- 1967:DOWN 1968:- 1975:RIGHT 1976:- 1983:RIGHT 1984:- 1991:RIGHT 1992:- 1999:RIGHT 2000:- 2007:RIGHT 2008:- 2015:RIGHT 2016:- 2023:RIGHT 2024:- 2031:RIGHT 2032:- 2039:RIGHT 2040:- 2047:RIGHT 2048:- 2055:RIGHT 2056:- 2063:RIGHT 2064:- 2071:RIGHT 2072:- 2079:RIGHT 2080:- 2087:RIGHT 2088:- 2095:RIGHT 2096:- 2103:RIGHT 2104:- 2111:RIGHT 2112:- 2119:RIGHT 2120:- 2127:RIGHT 2128:- 2135:RIGHT 2136:- 2143:RIGHT 2144:- 2151:RIGHT 2152:- 2159:RIGHT 2160:- 2167:RIGHT 2168:- 2175:RIGHT 2176:- 2183:DOWN 2184:- 2191:DOWN 2192:- 2199:DOWN 2200:- 2207:DOWN 2208:- 2215:DOWN 2216:- 2223:DOWN 2224:- 2231:DOWN 2232:- 2239:A 2240:- 2272:UP 2273:- 2280:LEFT 2281:- 2288:LEFT 2289:- 2296:UP 2297:- 2304:LEFT 2305:- 2312:LEFT 2313:- 2320:DOWN 2321:- 2328:DOWN 2329:- 2336:LEFT 2337:- 2344:LEFT 2345:- 2352:LEFT 2353:- 2360:LEFT 2361:- 2368:LEFT 2369:- 2376:DOWN 2377:- 2384:DOWN 2385:- 2392:DOWN 2393:- 2400:-
+poster: 846
+demo: 0:- 200:A 201:- 223:DOWN 224:- 231:RIGHT 232:- 239:RIGHT 240:- 247:UP 248:- 255:UP 256:- 263:LEFT 264:- 271:LEFT 272:- 279:LEFT 280:- 287:LEFT 288:- 295:LEFT 296:- 303:DOWN 304:- 311:DOWN 312:- 319:DOWN 320:- 327:DOWN 328:- 335:DOWN 336:- 343:DOWN 344:- 351:DOWN 352:- 359:LEFT 360:- 367:LEFT 368:- 375:RIGHT 376:- 383:RIGHT 384:- 391:RIGHT 392:- 399:RIGHT 400:- 407:RIGHT 408:- 415:UP 416:- 423:UP 424:- 431:RIGHT 432:- 439:RIGHT 440:- 447:RIGHT 448:- 455:RIGHT 456:- 463:RIGHT 464:- 471:RIGHT 472:- 479:RIGHT 480:- 487:RIGHT 488:- 495:RIGHT 496:- 503:DOWN 504:- 511:DOWN 512:- 519:DOWN 520:- 527:RIGHT 528:- 535:RIGHT 536:- 543:RIGHT 544:- 551:DOWN 552:- 559:DOWN 560:- 567:RIGHT 568:- 575:RIGHT 576:- 583:RIGHT 584:- 591:RIGHT 592:- 599:RIGHT 600:- 607:RIGHT 608:- 615:RIGHT 616:- 623:RIGHT 624:- 631:RIGHT 632:- 639:RIGHT 640:- 647:RIGHT 648:- 655:DOWN 656:- 663:RIGHT 664:- 671:RIGHT 672:- 679:UP 680:- 687:UP 688:- 695:UP 696:- 703:UP 704:- 711:UP 712:- 719:LEFT 720:- 727:LEFT 728:- 735:LEFT 736:- 743:LEFT 744:- 751:UP 752:- 759:UP 760:- 767:UP 768:- 775:UP 776:- 783:UP 784:- 791:UP 792:- 799:UP 800:- 807:UP 808:- 815:UP 816:- 823:RIGHT 824:- 831:RIGHT 832:- 839:UP 840:- 847:UP 848:- 855:UP 856:- 867:RIGHT 868:- 875:UP 876:- 883:UP 884:- 891:LEFT 892:- 899:LEFT 900:- 911:LEFT 912:- 919:LEFT 920:- 927:DOWN 928:- 935:DOWN 936:- 943:DOWN 944:- 951:DOWN 952:- 959:DOWN 960:- 967:DOWN 968:- 975:DOWN 976:- 983:DOWN 984:- 991:DOWN 992:- 999:DOWN 1000:- 1007:LEFT 1008:- 1015:LEFT 1016:- 1023:LEFT 1024:- 1031:LEFT 1032:- 1039:LEFT 1040:- 1047:LEFT 1048:- 1055:LEFT 1056:- 1063:LEFT 1064:- 1071:LEFT 1072:- 1079:LEFT 1080:- 1087:LEFT 1088:- 1095:LEFT 1096:- 1103:UP 1104:- 1111:UP 1112:- 1119:UP 1120:- 1127:RIGHT 1128:- 1135:RIGHT 1136:- 1143:RIGHT 1144:- 1151:RIGHT 1152:- 1159:RIGHT 1160:- 1171:RIGHT 1172:- 1179:DOWN 1180:- 1187:LEFT 1188:- 1195:LEFT 1196:- 1203:UP 1204:- 1211:LEFT 1212:- 1219:LEFT 1220:- 1227:LEFT 1228:- 1235:DOWN 1236:- 1243:DOWN 1244:- 1251:DOWN 1252:- 1259:LEFT 1260:- 1267:LEFT 1268:- 1275:LEFT 1276:- 1283:LEFT 1284:- 1291:LEFT 1292:- 1299:LEFT 1300:- 1307:LEFT 1308:- 1315:LEFT 1316:- 1323:LEFT 1324:- 1331:UP 1332:- 1339:UP 1340:- 1347:UP 1348:- 1355:UP 1356:- 1363:UP 1364:- 1371:UP 1372:- 1379:UP 1380:- 1387:UP 1388:- 1395:UP 1396:- 1403:UP 1404:- 1411:UP 1412:- 1419:RIGHT 1420:- 1427:RIGHT 1428:- 1435:RIGHT 1436:- 1443:RIGHT 1444:- 1451:RIGHT 1452:- 1459:UP 1460:- 1467:UP 1468:- 1475:RIGHT 1476:- 1483:RIGHT 1484:- 1491:RIGHT 1492:- 1499:UP 1500:- 1511:RIGHT 1512:- 1519:RIGHT 1520:- 1527:RIGHT 1528:- 1535:RIGHT 1536:- 1543:RIGHT 1544:- 1551:RIGHT 1552:- 1559:UP 1560:- 1567:UP 1568:- 1575:UP 1576:- 1583:LEFT 1584:- 1591:LEFT 1592:- 1599:LEFT 1600:- 1607:LEFT 1608:- 1615:LEFT 1616:- 1623:LEFT 1624:- 1631:DOWN 1632:- 1639:DOWN 1640:- 1647:DOWN 1648:- 1655:LEFT 1656:- 1663:LEFT 1664:- 1671:LEFT 1672:- 1679:LEFT 1680:- 1687:LEFT 1688:- 1695:LEFT 1696:- 1703:LEFT 1704:- 1711:LEFT 1712:- 1719:DOWN 1720:- 1727:DOWN 1728:- 1735:DOWN 1736:- 1743:DOWN 1744:- 1751:DOWN 1752:- 1759:DOWN 1760:- 1767:DOWN 1768:- 1775:DOWN 1776:- 1783:DOWN 1784:- 1791:DOWN 1792:- 1799:DOWN 1800:- 1807:DOWN 1808:- 1815:DOWN 1816:- 1823:RIGHT 1824:- 1831:RIGHT 1832:- 1839:RIGHT 1840:- 1847:RIGHT 1848:- 1855:RIGHT 1856:- 1863:RIGHT 1864:- 1871:RIGHT 1872:- 1879:RIGHT 1880:- 1887:RIGHT 1888:- 1895:RIGHT 1896:- 1903:RIGHT 1904:- 1911:RIGHT 1912:- 1919:RIGHT 1920:- 1927:RIGHT 1928:- 1935:RIGHT 1936:- 1943:RIGHT 1944:- 1951:RIGHT 1952:- 1959:RIGHT 1960:- 1967:RIGHT 1968:- 1975:RIGHT 1976:- 1983:RIGHT 1984:- 1991:RIGHT 1992:- 1999:RIGHT 2000:- 2007:RIGHT 2008:- 2015:RIGHT 2016:- 2023:RIGHT 2024:- 2031:DOWN 2032:- 2039:DOWN 2040:- 2047:DOWN 2048:- 2055:DOWN 2056:- 2063:DOWN 2064:- 2071:DOWN 2072:- 2079:DOWN 2080:- 2087:A 2088:- 2120:LEFT 2121:- 2128:LEFT 2129:- 2136:LEFT 2137:- 2144:DOWN 2145:- 2152:DOWN 2153:- 2160:DOWN 2161:- 2168:DOWN 2169:- 2176:DOWN 2177:- 2184:DOWN 2185:- 2192:DOWN 2193:- 2200:DOWN 2201:- 2208:LEFT 2209:- 2216:DOWN 2217:- 2224:DOWN 2225:- 2232:DOWN 2233:- 2240:RIGHT 2241:- 2248:RIGHT 2249:- 2256:RIGHT 2257:- 2264:RIGHT 2265:- 2272:RIGHT 2273:- 2280:DOWN 2281:- 2288:DOWN 2289:- 2300:LEFT 2301:- 2308:LEFT 2309:- 2316:LEFT 2317:- 2324:LEFT 2325:- 2332:UP 2333:- 2340:UP 2341:- 2348:UP 2349:- 2356:UP 2357:- 2364:UP 2365:- 2372:UP 2373:- 2380:UP 2381:- 2388:UP 2389:- 2396:UP 2397:- 2400:-
 == code ==
 // DEEPVAULT - a lantern-lit descent through the five floors of a sunken vault.
 //
@@ -80,9 +80,10 @@ const M_HUSK = 4                // relentless: follows you anywhere it can walk
 const M_SHADE = 5               // drinks your lamp oil; hard to see in the light
 const M_EYE = 6                 // never moves; charges, then fires down a row or column
 const M_WRAITH = 7              // after the relic is taken: drifts through walls
-var mon_name: str[8] = ["", "RAT", "BAT", "OOZE", "HUSK", "SHADE", "EYE", "WRAITH"]
-var mon_the: str[8] = ["", "THE RAT", "THE BAT", "THE OOZE", "THE HUSK", "THE SHADE", "THE EYE", "THE WRAITH"]
-var mon_verb: str[8] = ["", " BITES YOU.", " BITES YOU.", " BURNS YOU.", " CLAWS YOU.", " CHILLS YOU.", " SEARS YOU.", " CHILLS YOU."]
+const K_DARK = 8                // not a monster: what kills you when the oil is gone
+var mon_name: str[9] = ["", "RAT", "BAT", "OOZE", "HUSK", "SHADE", "EYE", "WRAITH", "THE DARK"]
+var mon_the: str[9] = ["", "THE RAT", "THE BAT", "THE OOZE", "THE HUSK", "THE SHADE", "THE EYE", "THE WRAITH", "THE DARK"]
+var mon_verb: str[9] = ["", " BITES YOU.", " BITES YOU.", " BURNS YOU.", " CLAWS YOU.", " CHILLS YOU.", " SEARS YOU.", " CHILLS YOU.", " GNAWS AT YOU."]
 var mon_hp: int[8] = [0, 2, 2, 5, 4, 3, 3, 3]
 var mon_atk: int[8] = [0, 1, 1, 2, 2, 0, 2, 2]
 var mon_spr: int[8] = [0, 130, 132, 134, 136, 138, 140, 142]
@@ -127,10 +128,14 @@ var cur = 0                     // floor index 0-4 (shown as B1-B5)
 var deepest = 0
 var has_relic = false
 var turns = 0
-var regen_t = 0
+var regen_t = 0                 // turns towards the next healed point (only while the lantern burns)
+var dark_t = 0                  // turns spent without light, towards the dark's next bite
+const REGEN_T = 24
+const DARK_BITE = 12
 var heart_t = 0                 // counts up after a new heart: its message waits for the banner
 var flare_t = 0
 var killer = 0
+var taught_fight = false        // the first foe you see wake says how to fight
 var won = false
 var generated: bool[NFLOORS]
 var stirred: bool[NFLOORS]
@@ -466,7 +471,7 @@ fn generate(f: int) {
     place_item_in(I_OIL, 0, 0)
   }
   for k in 0..4 + f { place_item(I_GOLD) }
-  for k in 0..1 + rnd(2) { place_item(I_POTION) }
+  place_item(I_POTION)
   for k in 0..1 + rnd(2) { place_item(I_OIL) }
   if f >= 1 && rnd(3) > 0 { place_item(I_FLARE) }
   if f == 1 || f == 3 { place_item(I_BLADE) }
@@ -604,8 +609,10 @@ fn new_game() {
   has_relic = false
   turns = 0
   regen_t = 0
+  dark_t = 0
   flare_t = 0
   killer = 0
+  taught_fight = false
   won = false
   new_best = false
   beam_t = 0
@@ -1063,7 +1070,7 @@ fn update_stairs() {
   } else if state_t == 14 {
     fade = 0.0
     if stairs_to >= 0 { enter_floor(stairs_to, stairs_down) }
-    if starting { say("THE VAULT IS DARK.", nil, nil, 4) }
+    if starting { say("THE RELIC IS ON B5. GO DOWN.", nil, nil, 4) }
     starting = false
     banner_t = 0
   } else if state_t < 32 {
@@ -1171,12 +1178,28 @@ fn end_turn() {
   if oil > 0 {
     oil -= 1
     if oil == 60 { say("YOUR LANTERN GUTTERS.", nil, nil, 7) }
-    if oil == 0 { say("THE LIGHT GOES OUT.", nil, nil, 8) }
+    if oil == 0 {
+      say("THE LIGHT GOES OUT!", nil, nil, 8)
+      play(43)
+    }
   }
-  regen_t += 1
-  if regen_t >= 24 {
+  if oil > 0 || flare_t > 0 {
+    // In the light you slowly heal.
+    dark_t = 0
+    regen_t += 1
+    if regen_t >= REGEN_T {
+      regen_t = 0
+      if hp < hp_max { hp += 1 }
+    }
+  } else {
+    // In the dark you do not heal, and the dark bites.
     regen_t = 0
-    if hp < hp_max { hp += 1 }
+    dark_t += 1
+    if dark_t >= DARK_BITE {
+      dark_t = 0
+      hurt(1, K_DARK)
+      if hp <= 0 { return }
+    }
   }
   compute_fov()
   bfs(px, py, 24)
@@ -1294,6 +1317,10 @@ fn mon_turn(i: int) {
       m.awake = true
       float_at(m.x * 8 + 2, m.y * 8 - 6, 0, 8, FK_BANG)
       if m.kind != M_EYE { play(35) }
+      if !taught_fight && vis[idx] != 0 {
+        taught_fight = true
+        say("WALK INTO FOES TO FIGHT.", nil, nil, 4)
+      }
     }
     return
   }
@@ -1400,7 +1427,7 @@ fn hurt(dmg: int, kind: int) {
   let cx = px * 8 + 4
   let cy = py * 8 + 4
   float_at(cx - 2, cy - 8, dmg, 8, FK_NUM)
-  burst(cx, cy, 6, 8, 1.0)
+  if kind == K_DARK { burst(cx, cy, 8, 2, 0.7) } else { burst(cx, cy, 6, 8, 1.0) }
   if hp <= 0 {
     hp = 0
     killer = kind
@@ -1720,9 +1747,15 @@ fn draw_glints(c0: int, r0: int) {
       if (gt >> 3) & 1 == 0 { plot(ex + 3, ey - 6 - (gt >> 4) % 6, 5) }
     }
   }
-  if cur < NFLOORS - 1 && vis[dny[cur] * FW + dnx[cur]] != 0 {
-    let t = (gt >> 3) % 4
-    rect(dnx[cur] * 8 - t / 2, dny[cur] * 8 - t / 2, 8 + t, 8 + t, 7 - t / 2)
+  // The way down: a chevron bobbing over the hole, pointing in (not while you stand on it:
+  // then the "A" prompt takes its place).
+  if cur < NFLOORS - 1 && vis[dny[cur] * FW + dnx[cur]] != 0 && (px != dnx[cur] || py != dny[cur]) {
+    let x = dnx[cur] * 8 + 4
+    let y = dny[cur] * 8 - 5 + ((gt >> 3) & 1)
+    line(x - 3, y - 2, x, y + 1, 1)
+    line(x + 3, y - 2, x, y + 1, 1)
+    line(x - 3, y - 3, x, y, 6)
+    line(x + 3, y - 3, x, y, 6)
   }
 }
 
@@ -1826,7 +1859,8 @@ fn draw_hud() {
   for k in 0..hp_max / 2 {
     let s = 154
     if hp >= k * 2 + 2 { s = 152 } else if hp == k * 2 + 1 { s = 153 }
-    if hp <= 3 && hp > 0 && (gt >> 3) & 1 == 0 && s != 154 { s = 154 }
+    // Low on health: the hearts you have left blink pale (157/158), the empty ones stay empty.
+    if hp <= 3 && hp > 0 && (gt >> 3) & 1 == 0 && s != 154 { s += 5 }
     sprite(s, 1 + k * 8, HUD_Y + 2)
   }
   sprite(155, 59, HUD_Y + 2)
@@ -1836,7 +1870,15 @@ fn draw_hud() {
   if oil <= 60 && (gt >> 3) & 1 == 0 { bc = 8 }
   fill(67, HUD_Y + 4, 32, 5, 0)
   if bw > 0 { fill(68, HUD_Y + 5, bw, 3, bc) }
-  if flare_t > 0 { fill(68, HUD_Y + 5, 30, 3, 5) }
+  if flare_t > 0 {
+    fill(68, HUD_Y + 5, 30, 3, 5)
+  } else if oil <= 0 {
+    // No oil: the dark is biting. Say so where the oil bar was.
+    let dc = 8
+    if (gt >> 4) & 1 == 0 { dc = 9 }
+    fill(67, HUD_Y + 2, 32, 9, 1)
+    print("DARK", 71, HUD_Y + 3, dc)
+  }
   hud_count(66, potions, 102)
   hud_count(67, flasks, 120)
   hud_count(68, flares, 138)
@@ -1934,12 +1976,14 @@ fn inv_row(k: int, spr: int, name: str, n: int) {
 }
 
 fn draw_pause() {
-  panel(30, 24, 132, 70)
-  print_c("PAUSED", 30, 6)
-  print("PAD   MOVE / ATTACK", 40, 44, 4)
-  print("A     STAIRS / WAIT", 40, 54, 4)
-  print("B     ITEMS", 40, 64, 4)
-  print_c("START TO GO ON", 80, 3)
+  panel(20, 22, 152, 84)
+  print_c("PAUSED", 28, 6)
+  print("PAD   MOVE / ATTACK", 36, 42, 4)
+  print("A     STAIRS / WAIT", 36, 52, 4)
+  print("B     ITEMS", 36, 62, 4)
+  print_c("WALK INTO FOES TO FIGHT", 75, 5)
+  print_c("NO OIL: THE DARK BITES", 85, 8)
+  print_c("START TO GO ON", 96, 3)
 }
 
 fn draw_dead() {
@@ -2032,8 +2076,8 @@ fn draw_win() {
   fill(0, 22, SCREEN_W, 14, 15)
   fill(0, 36, SCREEN_W, 12, 4)
   fill(0, 48, SCREEN_W, 16, 5)
-  disc(96, 78 - rise, 20, 6)
-  disc(96, 78 - rise, 14, 5)
+  disc(96, 78 - rise, 19, 7)
+  disc(96, 78 - rise, 16, 6)
   fill(0, 64, SCREEN_W, 64, 13)
   line(0, 64, SCREEN_W - 1, 64, 12)
   // The stair you climbed out of: a stone door in the hillside.
@@ -2117,16 +2161,16 @@ bbbbbbab
 bbbbbaab
 bbbbbbbb
 bbbbbbbb
-; 6: stairs down, a well of steps into the dark
+; 6: stairs down: steps narrowing into a black hole (the up stair turned over)
 # 6
-13333331
-3bbbbbb3
-3aaaaaa3
-31bbbb13
-31aaaa13
-311bb113
-31111113
-13333331
+44444444
+22222222
+14444441
+12222221
+11444411
+11222211
+111..111
+111..111
 ; 7: stairs up
 # 7
 11144111
@@ -2248,22 +2292,22 @@ bbbbbbbb
 ; 132-133: bat
 # 132
 1......1
-31....13
-321..123
-32211223
-.228822.
-..2222..
+41....14
+431..134
+43311334
+.338833.
+..3443..
 ...11...
 ........
 # 133
 ........
 ........
 ...11...
-..1221..
-.128821.
-13222231
-321..123
-21....12
+..1331..
+.138831.
+14333341
+431..134
+41....14
 ; 134-135: ooze
 # 134
 ........
@@ -2423,6 +2467,25 @@ bbbbbbbb
 .17771..
 ..111...
 ........
+........
+; 157-158: a full and a half heart, blinking pale at low health
+# 157
+.11.11..
+1554551.
+1555551.
+1455541.
+.14541..
+..141...
+...1....
+........
+# 158
+.11.11..
+1554221.
+1555221.
+1455221.
+.14521..
+..121...
+...1....
 ........
 ; 160: the title's hanging lantern (16 x 16)
 # 160 2x2
@@ -2850,6 +2913,78 @@ C-3 2 d
 C-7 3 4
 C-3 2 b
 C-7 3 7
+; 6: the climb, third row: the tune answered a fourth higher over Dm | Bb
+# 6 speed=6
+A-5 0 c
+...
+A-5 0 a
+D-6 0 c
+...
+C-6 0 b
+A-5 0 b
+off
+A#5 0 c
+...
+A#5 0 a
+D-6 0 c
+F-6 0 b
+D-6 0 b
+A#5 0 b
+off
+; 7: the climb, last row: Gm | A, falling back to the start
+# 7 speed=6
+G-5 0 c
+off
+D-6 0 b
+A#5 0 c
+...
+A-5 0 b
+G-5 0 b
+off
+A-5 0 c
+C#6 0 b
+E-6 0 c
+C#6 0 b
+A-5 0 c
+E-5 0 b
+C#5 0 b
+off
+; 45: walking bass under Gm | A for the last row
+# 45 speed=6
+G-2 1 d
+G-3 1 9
+G-2 1 c
+A#2 1 9
+D-3 1 c
+G-3 1 9
+D-3 1 b
+A#2 1 9
+A-2 1 d
+A-3 1 9
+A-2 1 c
+C#3 1 9
+E-3 1 c
+A-3 1 9
+E-3 1 b
+C#3 1 9
+; 46: drums with a roll into the loop
+# 46 speed=6
+C-3 2 d
+C-7 3 4
+C-7 3 6
+C-7 3 4
+C-3 2 d
+C-7 3 4
+C-7 3 6
+C-3 2 9
+C-3 2 d
+C-7 3 4
+C-3 2 b
+C-7 3 6
+C-3 2 c
+C-3 2 b
+C-3 2 c
+C-3 2 d
 ; ---- sound effects (channel 3 is never used by the songs)
 ; 24 hit
 # 24 speed=3
@@ -2960,7 +3095,7 @@ A-4 7 a
 # 44 speed=2
 C-6 3 2
 == order ==
-; rows 0-3 song 0 (title), 4-7 song 1 (descent), 8-11 song 2 (the climb)
+; rows 0-3 song 0 (title), 4-7 song 1 (descent), 8-15 song 2 (the climb: four tunes, then reordered)
 00 04 08 --
 01 05 08 --
 02 04 09 --
@@ -2971,9 +3106,13 @@ C-6 3 2
 13 17 18 --
 21 19 23 --
 22 20 23 --
-21 19 23 --
+06 19 23 --
+07 45 46 --
+06 19 23 --
 22 20 23 --
+21 19 23 --
+07 45 46 --
 == songs ==
 0: start=0 end=3 loop=0
 1: start=4 end=7 loop=4
-2: start=8 end=11 loop=8
+2: start=8 end=15 loop=8
