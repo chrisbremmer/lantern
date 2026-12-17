@@ -385,6 +385,13 @@ export class SoundPlayer {
       const at = REG.APU_STATUS + ch * 8
       channels.push({ pattern: ram[at + 4], row: ram[at + 5], active: (ram[at + 7] & 1) === 1 })
     }
+    // On a pattern's last tick its slot is already empty (03-audio.md §3: the note-off
+    // arrives on that tick), so the mirror names no pattern; the last row is still
+    // sounding, so keep showing it rather than blinking the cursor out once a pass.
+    const prev = this._history[this._history.length - 1]
+    if (this.mode === 'pattern' && channels[0].pattern === AUDIO.NONE && prev && prev.channels[0].pattern !== AUDIO.NONE) {
+      channels[0] = { ...prev.channels[0], active: channels[0].active }
+    }
     return { mode: this.mode, song: ram[REG.MUSIC_SONG], orderRow: ram[REG.MUSIC_ROW], channels, tick: this.ticks }
   }
 
