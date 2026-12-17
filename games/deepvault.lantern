@@ -1,0 +1,2815 @@
+lantern cart v1
+title: Deepvault
+author: Lantern Launch Team
+desc: Carry your lantern down five floors of a sunken vault, take the relic, and climb out before the dark drinks your light.
+genre: Roguelike
+poster: 1660
+demo: 0:- 123:A 124:- 156:LEFT 157:- 164:LEFT 165:- 172:DOWN 173:- 180:DOWN 181:- 188:RIGHT 189:- 196:RIGHT 197:- 204:DOWN 205:- 212:DOWN 213:- 220:RIGHT 221:- 228:RIGHT 229:- 236:RIGHT 237:- 244:RIGHT 245:- 252:RIGHT 253:- 260:RIGHT 261:- 268:RIGHT 269:- 276:RIGHT 277:- 284:RIGHT 285:- 292:RIGHT 293:- 300:RIGHT 301:- 308:UP 309:- 316:LEFT 317:- 324:LEFT 325:- 332:LEFT 333:- 340:LEFT 341:- 348:LEFT 349:- 356:LEFT 357:- 364:DOWN 365:- 372:LEFT 373:- 380:LEFT 381:- 388:LEFT 389:- 396:LEFT 397:- 404:LEFT 405:- 412:UP 413:- 420:UP 421:- 428:LEFT 429:- 436:LEFT 437:- 444:UP 445:- 452:UP 453:- 460:LEFT 461:- 468:LEFT 469:- 476:LEFT 477:- 484:LEFT 485:- 492:LEFT 493:- 500:LEFT 501:- 508:LEFT 509:- 516:UP 517:- 524:UP 525:- 532:UP 533:- 540:UP 541:- 548:LEFT 549:- 556:LEFT 557:- 564:LEFT 565:- 572:UP 573:- 580:UP 581:- 588:UP 589:- 596:UP 597:- 604:UP 605:- 612:LEFT 613:- 620:LEFT 621:- 628:LEFT 629:- 636:LEFT 637:- 644:LEFT 645:- 652:LEFT 653:- 660:LEFT 661:- 668:DOWN 669:- 676:DOWN 677:- 684:DOWN 685:- 692:DOWN 693:- 700:DOWN 701:- 708:DOWN 709:- 716:DOWN 717:- 724:DOWN 725:- 732:DOWN 733:- 740:DOWN 741:- 748:DOWN 749:- 756:DOWN 757:- 768:DOWN 769:- 776:RIGHT 777:- 784:LEFT 785:- 792:DOWN 793:- 800:DOWN 801:- 808:UP 809:- 816:UP 817:- 824:UP 825:- 832:UP 833:- 840:UP 841:- 848:UP 849:- 856:UP 857:- 864:UP 865:- 872:UP 873:- 880:UP 881:- 888:RIGHT 889:- 896:UP 897:- 904:UP 905:- 912:RIGHT 913:- 920:RIGHT 921:- 928:RIGHT 929:- 936:RIGHT 937:- 944:RIGHT 945:- 952:RIGHT 953:- 960:UP 961:- 968:UP 969:- 976:UP 977:- 984:UP 985:- 992:UP 993:- 1000:RIGHT 1001:- 1008:RIGHT 1009:- 1016:RIGHT 1017:- 1024:UP 1025:- 1032:UP 1033:- 1040:UP 1041:- 1048:UP 1049:- 1056:UP 1057:- 1064:UP 1065:- 1072:RIGHT 1073:- 1080:RIGHT 1081:- 1088:RIGHT 1089:- 1096:RIGHT 1097:- 1104:RIGHT 1105:- 1112:DOWN 1113:- 1120:DOWN 1121:- 1128:DOWN 1129:- 1136:DOWN 1137:- 1144:DOWN 1145:- 1152:RIGHT 1153:- 1160:RIGHT 1161:- 1168:RIGHT 1169:- 1176:DOWN 1177:- 1184:DOWN 1185:- 1192:LEFT 1193:- 1200:LEFT 1201:- 1208:LEFT 1209:- 1216:UP 1217:- 1224:UP 1225:- 1232:UP 1233:- 1240:UP 1241:- 1248:UP 1249:- 1256:RIGHT 1257:- 1264:RIGHT 1265:- 1272:RIGHT 1273:- 1280:RIGHT 1281:- 1288:RIGHT 1289:- 1296:RIGHT 1297:- 1304:RIGHT 1305:- 1312:RIGHT 1313:- 1320:RIGHT 1321:- 1328:RIGHT 1329:- 1336:RIGHT 1337:- 1344:RIGHT 1345:- 1352:RIGHT 1353:- 1360:RIGHT 1361:- 1368:RIGHT 1369:- 1376:RIGHT 1377:- 1388:RIGHT 1389:- 1396:UP 1397:- 1404:LEFT 1405:- 1412:LEFT 1413:- 1420:DOWN 1421:- 1428:DOWN 1429:- 1436:DOWN 1437:- 1444:DOWN 1445:- 1452:DOWN 1453:- 1460:DOWN 1461:- 1468:DOWN 1469:- 1476:DOWN 1477:- 1484:LEFT 1485:- 1492:B 1493:- 1494:A 1495:- 1502:LEFT 1503:- 1510:LEFT 1511:- 1522:DOWN 1523:- 1534:LEFT 1535:- 1542:LEFT 1543:- 1550:LEFT 1551:- 1558:DOWN 1559:- 1566:RIGHT 1567:- 1574:RIGHT 1575:- 1582:RIGHT 1583:- 1590:RIGHT 1591:- 1598:RIGHT 1599:- 1606:DOWN 1607:- 1614:DOWN 1615:- 1622:DOWN 1623:- 1630:DOWN 1631:- 1638:LEFT 1639:- 1646:UP 1647:- 1654:UP 1655:- 1662:A 1663:- 1695:DOWN 1696:- 1703:DOWN 1704:- 1711:DOWN 1712:- 1719:DOWN 1720:- 1727:DOWN 1728:- 1735:LEFT 1736:- 1743:LEFT 1744:- 1751:LEFT 1752:- 1759:LEFT 1760:- 1767:RIGHT 1768:- 1775:RIGHT 1776:- 1783:RIGHT 1784:- 1791:DOWN 1792:- 1799:DOWN 1800:- 1807:DOWN 1808:- 1815:DOWN 1816:- 1823:RIGHT 1824:- 1831:DOWN 1832:- 1839:DOWN 1840:- 1847:DOWN 1848:- 1855:DOWN 1856:- 1863:DOWN 1864:- 1871:RIGHT 1872:- 1879:DOWN 1880:- 1887:RIGHT 1888:- 1895:RIGHT 1896:- 1903:RIGHT 1904:- 1911:RIGHT 1912:- 1919:RIGHT 1920:- 1931:RIGHT 1932:- 1939:UP 1940:- 1947:UP 1948:- 1959:RIGHT 1960:- 1967:RIGHT 1968:- 1975:RIGHT 1976:- 1983:UP 1984:- 1991:RIGHT 1992:- 1999:RIGHT 2000:- 2011:UP 2012:- 2019:LEFT 2020:- 2027:LEFT 2028:- 2035:LEFT 2036:- 2043:DOWN 2044:- 2051:DOWN 2052:- 2059:DOWN 2060:- 2067:LEFT 2068:- 2075:LEFT 2076:- 2083:LEFT 2084:- 2091:LEFT 2092:- 2099:LEFT 2100:- 2107:UP 2108:- 2115:UP 2116:- 2123:UP 2124:- 2131:UP 2132:- 2139:UP 2140:- 2147:UP 2148:- 2155:LEFT 2156:- 2163:LEFT 2164:- 2171:LEFT 2172:- 2179:LEFT 2180:- 2187:UP 2188:- 2195:UP 2196:- 2203:LEFT 2204:- 2211:LEFT 2212:- 2219:LEFT 2220:- 2227:LEFT 2228:- 2235:LEFT 2236:- 2243:UP 2244:- 2251:UP 2252:- 2259:UP 2260:- 2267:UP 2268:- 2275:LEFT 2276:- 2283:LEFT 2284:- 2291:UP 2292:- 2299:UP 2300:- 2307:UP 2308:- 2315:UP 2316:- 2323:DOWN 2324:- 2331:LEFT 2332:- 2339:DOWN 2340:- 2347:DOWN 2348:- 2355:DOWN 2356:- 2363:DOWN 2364:- 2371:DOWN 2372:- 2379:DOWN 2380:- 2387:DOWN 2388:- 2395:DOWN 2396:- 2400:-
+== code ==
+// DEEPVAULT - a lantern-lit descent through the five floors of a sunken vault.
+//
+// Take the relic from the deepest floor and carry it back up into the daylight.
+// You see only what your lantern lights; what you have seen stays on the map in the
+// cold colours of memory. Oil burns one drop a turn and the light shrinks with it.
+//
+// The vault is five floors of 42 x 32 cells, generated when you first arrive and
+// written into the tile map side by side (floor f at map cell (f % 3 * 42, f / 3 * 32)),
+// so a floor stays as you left it when you climb back through it. Items live in a byte
+// layer of the same shape, and `seen` remembers every cell the lantern has touched.
+//
+// Turn-based: a step, an attack, a wait or an item is one turn, after which every
+// monster on the floor acts. Everything between turns is animation: actors ease to
+// their cells, the camera follows, numbers float, sparks fly.
+
+// ---- These first globals sit at known addresses (globals are laid out in order from
+// ---- 0x8000), so memset() can clear them in one call instead of a loop.
+const FW = 42                   // floor width in cells
+const FH = 32                   // floor height
+const FCELLS = 1344             // FW * FH
+const NFLOORS = 5
+const ALLCELLS = 6720           // NFLOORS * FCELLS
+var vis: byte[FCELLS]           // 0x8000 lit by the lantern this turn
+var dist: byte[FCELLS]          // 0x8540 steps from the player (flow field); 255 = far
+var occ: byte[FCELLS]           // 0x8A80 monster index + 1 standing on a cell; 0 = free
+var seen: byte[ALLCELLS]        // 0x8FC0 every floor: cells the lantern has touched
+var items: byte[ALLCELLS]       // 0xAA00 every floor: the item lying on a cell
+const VIS_ADDR = 0x8000
+const DIST_ADDR = 0x8540
+const OCC_ADDR = 0x8A80
+const SEEN_ADDR = 0x8FC0
+const ITEMS_ADDR = 0xAA00
+
+// ---- screen layout
+const VIEW_Y = 9                // the map is drawn between the message bar...
+const VIEW_H = 107              // ...and the status bar
+const HUD_Y = 116
+
+// ---- game states
+const ST_TITLE = 0
+const ST_PLAY = 1
+const ST_INV = 2
+const ST_PAUSE = 3
+const ST_STAIRS = 4
+const ST_DEAD = 5
+const ST_WIN = 6
+
+// ---- terrain tiles (sprite numbers; flags: bit 0 blocks movement, bit 1 blocks light)
+const T_WALL = 1                // the top of solid rock
+const T_FACE = 2                // a wall seen from the front (floor below it)
+const T_FLOOR = 3               // 3, 4, 5: floor variants
+const T_DOWN = 6
+const T_UP = 7
+const T_EXIT = 8                // floor 1's stair into the daylight
+const SHEET = 0x3000
+const MAP = 0x5000             // tile map: cell (mx, my) is the byte MAP + my * 128 + mx
+
+// ---- items (drawn as sprite ITEM_SPR + id)
+const I_GOLD = 1
+const I_POTION = 2
+const I_OIL = 3
+const I_FLARE = 4
+const I_BLADE = 5
+const I_RELIC = 6
+const ITEM_SPR = 64
+
+// ---- monsters
+const M_RAT = 1                 // skitters: a third of its moves are random
+const M_BAT = 2                 // flits: two erratic moves a turn
+const M_OOZE = 3                // slow and heavy: acts every other turn
+const M_HUSK = 4                // relentless: follows you anywhere it can walk
+const M_SHADE = 5               // drinks your lamp oil; hard to see in the light
+const M_EYE = 6                 // never moves; charges, then fires down a row or column
+const M_WRAITH = 7              // after the relic is taken: drifts through walls
+var mon_name: str[8] = ["", "RAT", "BAT", "OOZE", "HUSK", "SHADE", "EYE", "WRAITH"]
+var mon_the: str[8] = ["", "THE RAT", "THE BAT", "THE OOZE", "THE HUSK", "THE SHADE", "THE EYE", "THE WRAITH"]
+var mon_hp: int[8] = [0, 2, 2, 6, 4, 3, 3, 4]
+var mon_atk: int[8] = [0, 1, 1, 2, 2, 0, 2, 2]
+var mon_spr: int[8] = [0, 130, 132, 134, 136, 138, 140, 142]
+var mon_blood: int[8] = [0, 9, 2, 12, 4, 3, 15, 4]
+const MAXM = 80
+
+struct Mon {
+  kind: byte, fl: byte, x: byte, y: byte, hp: byte, maxhp: byte,
+  awake: bool, stun: byte, cd: byte, flash: byte, lunge: byte, ldir: byte, face: byte,
+  fx: fix, fy: fix
+}
+var mons: Mon[MAXM]
+
+// ---- the four directions: right, left, down, up
+var dxs: int[4] = [1, -1, 0, 0]
+var dys: int[4] = [0, 0, 1, -1]
+
+// ---- the player
+const OIL_MAX = 400
+const FLASK = 160
+const STEP_T = 7                // frames between turns while a direction is held
+var px = 0
+var py = 0
+var pfx = 0.0
+var pfy = 0.0
+var pface = 0
+var plunge = 0
+var pldir = 0
+var pflash = 0
+var hp = 10
+var hp_max = 10
+var oil = OIL_MAX
+var gold = 0
+var potions = 0
+var flasks = 0
+var flares = 0
+var blade = 0
+var blade_name: str[3] = ["DAGGER", "SWORD", "VAULTBLADE"]
+var blade_lo: int[3] = [1, 2, 3]
+var blade_hi: int[3] = [2, 3, 5]
+var cur = 0                     // floor index 0-4 (shown as B1-B5)
+var deepest = 0
+var has_relic = false
+var turns = 0
+var regen_t = 0
+var flare_t = 0
+var killer = 0
+var won = false
+var generated: bool[NFLOORS]
+var stirred: bool[NFLOORS]
+var upx: int[NFLOORS]
+var upy: int[NFLOORS]
+var dnx: int[NFLOORS]
+var dny: int[NFLOORS]
+var fox = 0                     // the current floor's corner in the tile map
+var foy = 0
+var floor_name: str[NFLOORS] = ["THE STAIRWELL", "THE CISTERNS", "THE OSSUARY", "THE DROWNED HALL", "THE RELIC VAULT"]
+
+// ---- flow field queue and rooms
+var qx: byte[FCELLS]
+var qy: byte[FCELLS]
+const MAXROOMS = 10
+var rx: int[MAXROOMS]
+var ry: int[MAXROOMS]
+var rw: int[MAXROOMS]
+var rh: int[MAXROOMS]
+var nrooms = 0
+
+// ---- state, timing, feel
+var state = ST_TITLE
+var state_t = 0
+var gt = 0                      // frames since power-on, for animation
+var act_t = 99                  // frames since the last turn
+var buf_dir = -1                // a direction pressed while the last turn animated
+var buf_a = false
+var freeze = 0
+var shake = 0
+var red_t = 0
+var white_t = 0
+var fade = 1.0
+var cam_x = 0.0
+var cam_y = 0.0
+var banner_t = 0                // the floor's name, shown on arrival
+var stairs_to = 0
+var stairs_down = true
+var inv_sel = 0
+var flick = 0
+
+// ---- messages: up to three words and a number, printed in pieces
+const NO_NUM = -99999
+var msg_a: str
+var msg_b: str
+var msg_c: str
+var msg_n = NO_NUM
+var msg_col = 5
+var msg_t = 999
+
+// ---- particles and floating numbers
+struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, col: int }
+const MAXP = 64
+var parts: Part[MAXP]
+struct Float { x: fix, y: fix, life: int, n: int, col: int, kind: int }
+const MAXF = 8
+var floats: Float[MAXF]
+const FK_NUM = 0
+const FK_PLUS = 1
+const FK_BANG = 2
+
+var beam_t = 0
+var beam_x0 = 0
+var beam_y0 = 0
+var beam_x1 = 0
+var beam_y1 = 0
+
+// ---- records
+var best = 0
+var best_depth = 0
+var escapes = 0
+var new_best = false
+var final_score = 0
+
+// ---- palette
+var base_pal: byte[48]
+// Light bands, made into extra sprite rows at power-on: the same tile in the lantern's
+// mid light, its dim edge, and in the cold colours of memory.
+var band_map: byte[48] = [
+  0, 1, 2, 2, 3, 4, 7, 11, 9, 9, 1, 10, 13, 13, 13, 14,
+  0, 1, 1, 2, 2, 3, 11, 10, 9, 1, 0, 1, 13, 1, 13, 13,
+  0, 0, 1, 1, 1, 2, 1, 1, 1, 1, 1, 0, 1, 1, 1, 2
+]
+
+// ---- title lettering
+const MAX_LIT = 240
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var title_ramp: int[7] = [5, 6, 7, 11, 3, 2, 2]
+
+// =====================================================================================
+// Power-on
+// =====================================================================================
+
+fn init() {
+  for i in 0..48 { base_pal[i] = peek(0x7100 + i) }
+  make_variants(0)
+  make_variants(4)
+  capture_title()
+  best = load(0)
+  best_depth = load(1)
+  escapes = load(2)
+  go(ST_TITLE)
+  music(0)
+}
+
+// Copy sprite row `row` (16 sprites) into the three rows below it, recoloured for the
+// mid light, the dim edge and memory.
+fn make_variants(row: int) {
+  for k in 1..4 {
+    let m = (k - 1) * 16
+    for y in 0..8 {
+      let src = SHEET + (row * 8 + y) * 64
+      let dst = SHEET + ((row + k) * 8 + y) * 64
+      for b in 0..64 {
+        let v = peek(src + b)
+        poke(dst + b, band_map[m + (v & 15)] | (band_map[m + (v >> 4)] << 4))
+      }
+    }
+  }
+}
+
+fn capture_title() {
+  clear(0)
+  print("DEEPVAULT", 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..54 {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn go(s: int) {
+  state = s
+  state_t = 0
+}
+
+// =====================================================================================
+// Map helpers
+// =====================================================================================
+
+fn set_floor(f: int) {
+  cur = f
+  fox = (f % 3) * FW
+  foy = (f / 3) * FH
+}
+
+fn ter(x: int, y: int) -> int {
+  if x < 0 || y < 0 || x >= FW || y >= FH { return T_WALL }
+  return tile(fox + x, foy + y)
+}
+
+fn set_ter(x: int, y: int, t: int) { tile_set(fox + x, foy + y, t) }
+
+fn solid(x: int, y: int) -> bool { return flag(ter(x, y)) & 1 != 0 }
+
+fn opaque(x: int, y: int) -> bool { return flag(ter(x, y)) & 2 != 0 }
+
+fn inside(x: int, y: int) -> bool { return x >= 0 && y >= 0 && x < FW && y < FH }
+
+fn is_floor(t: int) -> bool { return t >= T_FLOOR && t <= T_FLOOR + 2 }
+
+// =====================================================================================
+// Generation: rooms, then corridors from each room to its nearest earlier room, a
+// couple of extra links for loops, stairs at the two ends of the longest walk.
+// =====================================================================================
+
+fn rcx(i: int) -> int { return rx[i] + rw[i] / 2 }
+fn rcy(i: int) -> int { return ry[i] + rh[i] / 2 }
+
+fn room_free(x: int, y: int, w: int, h: int) -> bool {
+  for j in 0..nrooms {
+    if x - 2 < rx[j] + rw[j] && x + w + 2 > rx[j] && y - 2 < ry[j] + rh[j] && y + h + 2 > ry[j] {
+      return false
+    }
+  }
+  return true
+}
+
+fn floor_variant() -> int {
+  let r = rnd(10)
+  if r < 6 { return T_FLOOR }
+  if r < 8 { return T_FLOOR + 1 }
+  return T_FLOOR + 2
+}
+
+fn dig(x: int, y: int) {
+  if ter(x, y) == T_WALL && x > 0 && y > 0 && x < FW - 1 && y < FH - 1 { set_ter(x, y, floor_variant()) }
+}
+
+fn corridor(x0: int, y0: int, x1: int, y1: int) {
+  if rnd(2) == 0 {
+    for x in min(x0, x1)..max(x0, x1) + 1 { dig(x, y0) }
+    for y in min(y0, y1)..max(y0, y1) + 1 { dig(x1, y) }
+  } else {
+    for y in min(y0, y1)..max(y0, y1) + 1 { dig(x0, y) }
+    for x in min(x0, x1)..max(x0, x1) + 1 { dig(x, y1) }
+  }
+}
+
+// Breadth-first walk from (x, y) over open floor, `limit` steps deep, into dist[].
+// Every floor has a solid border, so a queued cell's neighbours are always inside.
+fn bfs(x: int, y: int, limit: int) {
+  memset(DIST_ADDR, 255, FCELLS)
+  let head = 0
+  let tail = 1
+  qx[0] = x
+  qy[0] = y
+  dist[y * FW + x] = 0
+  while head < tail {
+    let cx = qx[head]
+    let cy = qy[head]
+    head += 1
+    let i = cy * FW + cx
+    let d = dist[i] + 1
+    if d <= limit {
+      let a = MAP + (foy + cy) * 128 + fox + cx
+      if dist[i + 1] == 255 && flag(peek(a + 1)) & 1 == 0 {
+        dist[i + 1] = d
+        qx[tail] = cx + 1
+        qy[tail] = cy
+        tail += 1
+      }
+      if dist[i - 1] == 255 && flag(peek(a - 1)) & 1 == 0 {
+        dist[i - 1] = d
+        qx[tail] = cx - 1
+        qy[tail] = cy
+        tail += 1
+      }
+      if dist[i + FW] == 255 && flag(peek(a + 128)) & 1 == 0 {
+        dist[i + FW] = d
+        qx[tail] = cx
+        qy[tail] = cy + 1
+        tail += 1
+      }
+      if dist[i - FW] == 255 && flag(peek(a - 128)) & 1 == 0 {
+        dist[i - FW] = d
+        qx[tail] = cx
+        qy[tail] = cy - 1
+        tail += 1
+      }
+    }
+  }
+}
+
+fn generate(f: int) {
+  set_floor(f)
+  for y in 0..FH { memset(MAP + (foy + y) * 128 + fox, T_WALL, FW) }
+  memset(OCC_ADDR, 0, FCELLS)
+  nrooms = 0
+  let tries = 0
+  while nrooms < MAXROOMS && tries < 160 {
+    tries += 1
+    let w = 4 + rnd(6)
+    let h = 3 + rnd(4)
+    let x = 2 + rnd(FW - w - 3)
+    let y = 2 + rnd(FH - h - 3)
+    if room_free(x, y, w, h) {
+      rx[nrooms] = x
+      ry[nrooms] = y
+      rw[nrooms] = w
+      rh[nrooms] = h
+      nrooms += 1
+    }
+  }
+  for i in 0..nrooms {
+    for y in ry[i]..ry[i] + rh[i] {
+      for x in rx[i]..rx[i] + rw[i] { set_ter(x, y, floor_variant()) }
+    }
+  }
+  for i in 1..nrooms {
+    let near = 0
+    let nd = 9999
+    for j in 0..i {
+      let d = abs(rcx(i) - rcx(j)) + abs(rcy(i) - rcy(j))
+      if d < nd {
+        nd = d
+        near = j
+      }
+    }
+    corridor(rcx(i), rcy(i), rcx(near), rcy(near))
+  }
+  for k in 0..2 {
+    let a = rnd(nrooms)
+    let b = rnd(nrooms)
+    if a != b && abs(rcx(a) - rcx(b)) + abs(rcy(a) - rcy(b)) < 24 { corridor(rcx(a), rcy(a), rcx(b), rcy(b)) }
+  }
+
+  // Up stairs in the first room; the far end (by walking distance) gets the way down,
+  // or on the last floor the relic.
+  upx[f] = rcx(0)
+  upy[f] = rcy(0)
+  if f == 0 { set_ter(upx[f], upy[f], T_EXIT) } else { set_ter(upx[f], upy[f], T_UP) }
+  bfs(upx[f], upy[f], 250)
+  let far = 0
+  let fd = -1
+  for i in 1..nrooms {
+    let d = dist[rcy(i) * FW + rcx(i)]
+    if d != 255 && d > fd {
+      fd = d
+      far = i
+    }
+  }
+  dnx[f] = rcx(far)
+  dny[f] = rcy(far)
+  let base = f * FCELLS
+  if f < NFLOORS - 1 {
+    set_ter(dnx[f], dny[f], T_DOWN)
+  } else {
+    items[base + dny[f] * FW + dnx[f]] = I_RELIC
+  }
+
+  // Wall faces: a wall with open floor below shows its bricks.
+  for y in 0..FH - 1 {
+    let a = MAP + (foy + y) * 128 + fox
+    for x in 0..FW {
+      if peek(a + x) == T_WALL && flag(peek(a + x + 128)) & 1 == 0 { poke(a + x, T_FACE) }
+    }
+  }
+
+  // Items. The first room of the first floor always holds a coin and a flask, so the
+  // first thing you do is pick something up.
+  if f == 0 {
+    place_item_in(I_GOLD, 0, 0)
+    place_item_in(I_OIL, 0, 0)
+  }
+  for k in 0..4 + f { place_item(I_GOLD) }
+  for k in 0..1 + rnd(2) { place_item(I_POTION) }
+  for k in 0..1 + rnd(2) { place_item(I_OIL) }
+  if f >= 1 && rnd(3) > 0 { place_item(I_FLARE) }
+  if f == 1 || f == 3 { place_item(I_BLADE) }
+
+  // Monsters, never in the first room.
+  for k in 0..4 + f * 2 { place_monster(pick_kind(f), f) }
+  if f == NFLOORS - 1 {
+    // Two husks guard the relic.
+    spawn_near(M_HUSK, dnx[f], dny[f], f)
+    spawn_near(M_HUSK, dnx[f], dny[f], f)
+  }
+}
+
+fn pick_kind(f: int) -> int {
+  let r = rnd(100)
+  if f == 0 {
+    if r < 50 { return M_RAT }
+    if r < 75 { return M_OOZE }
+    return M_HUSK
+  }
+  if f == 1 {
+    if r < 25 { return M_RAT }
+    if r < 50 { return M_BAT }
+    if r < 65 { return M_OOZE }
+    if r < 90 { return M_HUSK }
+    return M_EYE
+  }
+  if f == 2 {
+    if r < 20 { return M_BAT }
+    if r < 35 { return M_OOZE }
+    if r < 60 { return M_HUSK }
+    if r < 80 { return M_EYE }
+    return M_SHADE
+  }
+  if r < 18 { return M_BAT }
+  if r < 30 { return M_OOZE }
+  if r < 58 { return M_HUSK }
+  if r < 78 { return M_EYE }
+  return M_SHADE
+}
+
+fn item_spot_ok(x: int, y: int) -> bool {
+  let i = y * FW + x
+  return is_floor(ter(x, y)) && items[cur * FCELLS + i] == 0 && occ[i] == 0
+}
+
+// An item on a random free cell of a room from `lo` to `hi` (room indices).
+fn place_item_in(it: int, lo: int, hi: int) {
+  for t in 0..80 {
+    let r = lo + rnd(hi - lo + 1)
+    let x = rx[r] + rnd(rw[r])
+    let y = ry[r] + rnd(rh[r])
+    if item_spot_ok(x, y) && (x != upx[cur] || y != upy[cur]) {
+      items[cur * FCELLS + y * FW + x] = it
+      return
+    }
+  }
+}
+
+fn place_item(it: int) { place_item_in(it, 0, nrooms - 1) }
+
+fn spawn(kind: int, x: int, y: int, f: int) -> int {
+  for i in 0..MAXM {
+    let m = &mons[i]
+    if m.kind == 0 {
+      m.kind = kind
+      m.fl = f
+      m.x = x
+      m.y = y
+      let h = mon_hp[kind] + f / 2
+      m.hp = h
+      m.maxhp = h
+      m.awake = false
+      m.stun = 0
+      m.cd = 0
+      m.flash = 0
+      m.lunge = 0
+      m.face = rnd(2)
+      m.fx = x * 8
+      m.fy = y * 8
+      if f == cur { occ[y * FW + x] = i + 1 }
+      return i
+    }
+  }
+  return -1
+}
+
+fn place_monster(kind: int, f: int) {
+  if nrooms < 2 { return }
+  for t in 0..60 {
+    let r = 1 + rnd(nrooms - 1)
+    let x = rx[r] + rnd(rw[r])
+    let y = ry[r] + rnd(rh[r])
+    if is_floor(ter(x, y)) && occ[y * FW + x] == 0 && abs(x - upx[f]) + abs(y - upy[f]) > 6 {
+      spawn(kind, x, y, f)
+      return
+    }
+  }
+}
+
+fn spawn_near(kind: int, cx: int, cy: int, f: int) {
+  for t in 0..40 {
+    let x = cx + rnd(5) - 2
+    let y = cy + rnd(5) - 2
+    if inside(x, y) && is_floor(ter(x, y)) && occ[y * FW + x] == 0 && (x != cx || y != cy) {
+      spawn(kind, x, y, f)
+      return
+    }
+  }
+}
+
+// =====================================================================================
+// A new game, floors, light
+// =====================================================================================
+
+fn new_game() {
+  memset(SEEN_ADDR, 0, ALLCELLS)
+  memset(ITEMS_ADDR, 0, ALLCELLS)
+  for i in 0..MAXM { mons[i].kind = 0 }
+  for i in 0..MAXP { parts[i].life = 0 }
+  for i in 0..MAXF { floats[i].life = 0 }
+  for f in 0..NFLOORS {
+    generated[f] = false
+    stirred[f] = false
+  }
+  hp = 10
+  hp_max = 10
+  oil = OIL_MAX
+  gold = 0
+  potions = 0
+  flasks = 0
+  flares = 0
+  blade = 0
+  deepest = 0
+  has_relic = false
+  turns = 0
+  regen_t = 0
+  flare_t = 0
+  killer = 0
+  won = false
+  new_best = false
+  beam_t = 0
+  pflash = 0
+  plunge = 0
+  red_t = 0
+  white_t = 0
+  enter_floor(0, true)
+  say("THE VAULT IS DARK.", nil, nil, 4)
+}
+
+fn enter_floor(f: int, down: bool) {
+  if !generated[f] {
+    generate(f)
+    generated[f] = true
+  }
+  set_floor(f)
+  if down {
+    px = upx[f]
+    py = upy[f]
+  } else {
+    px = dnx[f]
+    py = dny[f]
+  }
+  pfx = px * 8
+  pfy = py * 8
+  memset(OCC_ADDR, 0, FCELLS)
+  for i in 0..MAXM {
+    let m = &mons[i]
+    if m.kind != 0 && m.fl == f {
+      m.fx = m.x * 8
+      m.fy = m.y * 8
+      m.lunge = 0
+      m.flash = 0
+      occ[m.y * FW + m.x] = i + 1
+    }
+  }
+  // Nobody waits on the stairs you arrive by.
+  let o = occ[py * FW + px]
+  if o != 0 { shove(o - 1) }
+  if f > deepest { deepest = f }
+  if has_relic && !stirred[f] {
+    stirred[f] = true
+    bfs(px, py, 250)
+    for k in 0..2 + (NFLOORS - 1 - f) / 2 { spawn_far(M_WRAITH) }
+  }
+  compute_fov()
+  bfs(px, py, 24)
+  cam_x = clamp(pfx + 4 - 96, 0, FW * 8 - 192)
+  cam_y = clamp(pfy + 4 - VIEW_H / 2, 0, FH * 8 - VIEW_H)
+  banner_t = 0
+  act_t = 0
+  buf_dir = -1
+  buf_a = false
+}
+
+fn shove(i: int) {
+  let m = &mons[i]
+  for k in 0..4 {
+    let nx = m.x + dxs[k]
+    let ny = m.y + dys[k]
+    if !solid(nx, ny) && occ[ny * FW + nx] == 0 && (nx != px || ny != py) {
+      occ[m.y * FW + m.x] = 0
+      m.x = nx
+      m.y = ny
+      m.fx = nx * 8
+      m.fy = ny * 8
+      occ[ny * FW + nx] = i + 1
+      return
+    }
+  }
+  occ[m.y * FW + m.x] = 0
+  m.kind = 0
+}
+
+// A wraith on a floor cell at least 12 steps away (dist[] must hold a walk from you).
+fn spawn_far(kind: int) {
+  for t in 0..200 {
+    let x = 1 + rnd(FW - 2)
+    let y = 1 + rnd(FH - 2)
+    let d = dist[y * FW + x]
+    if d != 255 && d >= 12 && occ[y * FW + x] == 0 && !solid(x, y) {
+      let i = spawn(kind, x, y, cur)
+      if i >= 0 { mons[i].awake = true }
+      return
+    }
+  }
+}
+
+fn light_radius() -> int {
+  if flare_t > 0 { return 8 }
+  if oil <= 0 { return 2 }
+  return 3 + (oil + 99) / 100
+}
+
+// Bresenham from the player to (x1, y1): true if nothing opaque lies between.
+fn los(x1: int, y1: int) -> bool {
+  let x0 = px
+  let y0 = py
+  let dx = abs(x1 - x0)
+  let dy = -abs(y1 - y0)
+  let sx = 1
+  let sy = 1
+  if x0 > x1 { sx = -1 }
+  if y0 > y1 { sy = -1 }
+  let err = dx + dy
+  loop {
+    if x0 == x1 && y0 == y1 { return true }
+    let e2 = 2 * err
+    if e2 >= dy {
+      err += dy
+      x0 += sx
+    }
+    if e2 <= dx {
+      err += dx
+      y0 += sy
+    }
+    if x0 == x1 && y0 == y1 { return true }
+    if opaque(x0, y0) { return false }
+  }
+  return false
+}
+
+fn compute_fov() {
+  memset(VIS_ADDR, 0, FCELLS)
+  let r = light_radius()
+  let r2 = r * r + r
+  let sb = cur * FCELLS
+  for dy in -r..r + 1 {
+    let y = py + dy
+    if y >= 0 && y < FH {
+      for dx in -r..r + 1 {
+        let x = px + dx
+        if x >= 0 && x < FW && dx * dx + dy * dy <= r2 {
+          if los(x, y) {
+            vis[y * FW + x] = 1
+            seen[sb + y * FW + x] = 1
+          }
+        }
+      }
+    }
+  }
+  // Walls next to a lit floor are lit too (rays miss some corners).
+  for dy in -r..r + 1 {
+    let y = py + dy
+    if y >= 1 && y < FH - 1 {
+      for dx in -r..r + 1 {
+        let x = px + dx
+        if x >= 1 && x < FW - 1 && vis[y * FW + x] == 1 && !opaque(x, y) {
+          for oy in -1..2 {
+            for ox in -1..2 {
+              let n = (y + oy) * FW + x + ox
+              if vis[n] == 0 && opaque(x + ox, y + oy) {
+                vis[n] = 2
+                seen[sb + n] = 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// =====================================================================================
+// Messages, particles, floating numbers
+// =====================================================================================
+
+fn say(a: str, b: str, c: str, col: int) {
+  msg_a = a
+  msg_b = b
+  msg_c = c
+  msg_n = NO_NUM
+  msg_col = col
+  msg_t = 0
+}
+
+fn say_n(a: str, n: int, c: str, col: int) {
+  msg_a = a
+  msg_b = nil
+  msg_n = n
+  msg_c = c
+  msg_col = col
+  msg_t = 0
+}
+
+fn burst(x: fix, y: fix, n: int, col: int, speed: fix) {
+  for k in 0..n {
+    for i in 0..MAXP {
+      let p = &parts[i]
+      if p.life <= 0 {
+        let a = rndf()
+        let v = speed * (0.4 + rndf())
+        p.x = x
+        p.y = y
+        p.vx = cos(a) * v
+        p.vy = sin(a) * v - 0.6
+        p.life = 14 + rnd(12)
+        p.col = col
+        break
+      }
+    }
+  }
+}
+
+fn float_at(x: fix, y: fix, n: int, col: int, kind: int) {
+  let slot = 0
+  let oldest = 999
+  for i in 0..MAXF {
+    if floats[i].life < oldest {
+      oldest = floats[i].life
+      slot = i
+    }
+  }
+  // Lift it above any fresh number nearby, so numbers do not print over each other.
+  for i in 0..MAXF {
+    let o = &floats[i]
+    if o.life > 24 && abs(o.x - x) < 10 && abs(o.y - y) < 7 { y = o.y - 8 }
+  }
+  let f = &floats[slot]
+  f.x = x
+  f.y = y
+  f.n = n
+  f.col = col
+  f.kind = kind
+  f.life = 40
+}
+
+// =====================================================================================
+// Update
+// =====================================================================================
+
+fn update() {
+  gt += 1
+  state_t += 1
+  if gt % 5 == 0 { flick = rnd(3) - 1 }
+  if state == ST_TITLE {
+    update_title()
+  } else if state == ST_PLAY {
+    update_world()
+    update_play()
+  } else if state == ST_INV {
+    update_world()
+    update_inv()
+  } else if state == ST_PAUSE {
+    if pressed(BTN_START) || pressed(BTN_A) || pressed(BTN_B) { go(ST_PLAY) }
+  } else if state == ST_STAIRS {
+    update_world()
+    update_stairs()
+  } else if state == ST_DEAD {
+    update_world()
+    if state_t > 90 && (pressed(BTN_A) || pressed(BTN_START)) {
+      go(ST_TITLE)
+      music(0)
+    }
+  } else if state == ST_WIN {
+    if state_t > 90 && (pressed(BTN_A) || pressed(BTN_START)) {
+      go(ST_TITLE)
+      music(0)
+    }
+  }
+  if red_t > 0 { red_t -= 1 }
+  if white_t > 0 { white_t -= 1 }
+}
+
+fn update_title() {
+  if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
+    srand(frame())
+    play(37)
+    new_game()
+    go(ST_STAIRS)
+    stairs_to = -1
+    music(1)
+  }
+}
+
+// Easing of everything that moves, particles, timers. Runs in every in-game state.
+fn update_world() {
+  if freeze > 0 {
+    freeze -= 1
+    return
+  }
+  act_t += 1
+  msg_t += 1
+  banner_t += 1
+  pfx = lerp(pfx, fix(px * 8), 0.38)
+  pfy = lerp(pfy, fix(py * 8), 0.38)
+  if abs(pfx - px * 8) < 0.1 { pfx = px * 8 }
+  if abs(pfy - py * 8) < 0.1 { pfy = py * 8 }
+  if plunge > 0 { plunge -= 1 }
+  if pflash > 0 { pflash -= 1 }
+  for i in 0..MAXM {
+    let m = &mons[i]
+    if m.kind != 0 && m.fl == cur {
+      m.fx = lerp(m.fx, fix(m.x * 8), 0.34)
+      m.fy = lerp(m.fy, fix(m.y * 8), 0.34)
+      if m.lunge > 0 { m.lunge -= 1 }
+      if m.flash > 0 { m.flash -= 1 }
+    }
+  }
+  for i in 0..MAXP {
+    let p = &parts[i]
+    if p.life > 0 {
+      p.life -= 1
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += 0.08
+      p.vx = p.vx * 0.94
+    }
+  }
+  for i in 0..MAXF {
+    let f = &floats[i]
+    if f.life > 0 {
+      f.life -= 1
+      if f.life > 28 { f.y -= 0.6 }
+    }
+  }
+  if beam_t > 0 { beam_t -= 1 }
+  let tx = clamp(pfx + 4 - 96, 0, FW * 8 - 192)
+  let ty = clamp(pfy + 4 - VIEW_H / 2, 0, FH * 8 - VIEW_H)
+  cam_x = lerp(cam_x, tx, 0.2)
+  cam_y = lerp(cam_y, ty, 0.2)
+}
+
+fn held_dir() -> int {
+  if held(BTN_RIGHT) { return 0 }
+  if held(BTN_LEFT) { return 1 }
+  if held(BTN_DOWN) { return 2 }
+  if held(BTN_UP) { return 3 }
+  return -1
+}
+
+fn pressed_dir() -> int {
+  if pressed(BTN_RIGHT) { return 0 }
+  if pressed(BTN_LEFT) { return 1 }
+  if pressed(BTN_DOWN) { return 2 }
+  if pressed(BTN_UP) { return 3 }
+  return -1
+}
+
+fn update_play() {
+  if pressed(BTN_START) {
+    go(ST_PAUSE)
+    play(37)
+    return
+  }
+  if pressed(BTN_B) {
+    inv_sel = 0
+    go(ST_INV)
+    play(37)
+    return
+  }
+  let pd = pressed_dir()
+  if pd >= 0 { buf_dir = pd }
+  if pressed(BTN_A) { buf_a = true }
+  if freeze > 0 || act_t < STEP_T { return }
+  let fresh = buf_dir >= 0
+  let d = buf_dir
+  buf_dir = -1
+  if d < 0 { d = held_dir() }
+  if d >= 0 {
+    buf_a = false
+    try_move(d, fresh)
+    return
+  }
+  if buf_a || (held(BTN_A) && act_t >= 14) {
+    buf_a = false
+    action_a()
+  }
+}
+
+fn try_move(d: int, fresh: bool) {
+  let nx = px + dxs[d]
+  let ny = py + dys[d]
+  if dxs[d] > 0 { pface = 0 }
+  if dxs[d] < 0 { pface = 1 }
+  let o = occ[ny * FW + nx]
+  if o != 0 {
+    player_attack(o - 1, d)
+    end_turn()
+    return
+  }
+  if solid(nx, ny) {
+    plunge = 3
+    pldir = d
+    act_t = 0
+    if fresh { play(36) }
+    return
+  }
+  px = nx
+  py = ny
+  pickup()
+  end_turn()
+}
+
+fn action_a() {
+  let t = ter(px, py)
+  if t == T_DOWN {
+    stairs_to = cur + 1
+    stairs_down = true
+    go(ST_STAIRS)
+    play(31)
+    return
+  }
+  if t == T_UP {
+    stairs_to = cur - 1
+    stairs_down = false
+    go(ST_STAIRS)
+    play(32)
+    return
+  }
+  if t == T_EXIT {
+    if has_relic {
+      win_game()
+    } else {
+      say("NOT WITHOUT THE RELIC.", nil, nil, 4)
+      act_t = 0
+      play(36)
+    }
+    return
+  }
+  // Wait a turn.
+  float_at(pfx + 2, pfy - 2, 0, 3, FK_BANG + 1)
+  end_turn()
+}
+
+fn update_stairs() {
+  // Fade out, change floor at the darkest moment, fade in.
+  if state_t < 14 {
+    fade = 1.0 - fix(state_t) / 14
+  } else if state_t == 14 {
+    fade = 0.0
+    if stairs_to >= 0 { enter_floor(stairs_to, stairs_down) }
+    banner_t = 0
+  } else if state_t < 32 {
+    fade = fix(state_t - 14) / 18
+  } else {
+    fade = 1.0
+    go(ST_PLAY)
+  }
+}
+
+fn update_inv() {
+  if pressed(BTN_B) || pressed(BTN_START) {
+    go(ST_PLAY)
+    play(37)
+    return
+  }
+  if pressed(BTN_UP) {
+    inv_sel = (inv_sel + 2) % 3
+    play(37)
+  }
+  if pressed(BTN_DOWN) {
+    inv_sel = (inv_sel + 1) % 3
+    play(37)
+  }
+  if pressed(BTN_A) {
+    if use_item(inv_sel) {
+      go(ST_PLAY)
+      end_turn()
+    } else {
+      play(36)
+    }
+  }
+}
+
+fn use_item(k: int) -> bool {
+  let cx = pfx + 4
+  let cy = pfy + 4
+  if k == 0 {
+    if potions <= 0 { return false }
+    potions -= 1
+    let before = hp
+    hp = min(hp_max, hp + 6)
+    float_at(cx - 3, cy - 8, hp - before, 12, FK_PLUS)
+    burst(cx, cy, 10, 12, 1.0)
+    say("YOU FEEL WHOLE AGAIN.", nil, nil, 12)
+    play(28)
+    return true
+  }
+  if k == 1 {
+    if flasks <= 0 { return false }
+    flasks -= 1
+    oil = min(OIL_MAX, oil + FLASK)
+    burst(cx, cy - 2, 12, 7, 1.0)
+    say("THE FLAME LEAPS UP.", nil, nil, 6)
+    play(29)
+    return true
+  }
+  if flares <= 0 { return false }
+  flares -= 1
+  flare_t = 30
+  compute_fov()
+  let n = 0
+  for i in 0..MAXM {
+    let m = &mons[i]
+    if m.kind != 0 && m.fl == cur && vis[m.y * FW + m.x] != 0 {
+      m.stun = 4
+      m.flash = 8
+      n += 1
+    }
+  }
+  white_t = 10
+  shake = 4
+  burst(cx, cy, 20, 5, 2.0)
+  say("A BLINDING FLARE!", nil, nil, 5)
+  play(30)
+  return true
+}
+
+// =====================================================================================
+// Turns
+// =====================================================================================
+
+fn end_turn() {
+  turns += 1
+  act_t = 0
+  if flare_t > 0 { flare_t -= 1 }
+  if oil > 0 {
+    oil -= 1
+    if oil == 60 { say("YOUR LANTERN GUTTERS.", nil, nil, 7) }
+    if oil == 0 { say("THE LIGHT GOES OUT.", nil, nil, 8) }
+  }
+  regen_t += 1
+  if regen_t >= 24 {
+    regen_t = 0
+    if hp < hp_max { hp += 1 }
+  }
+  compute_fov()
+  bfs(px, py, 24)
+  for i in 0..MAXM {
+    if hp <= 0 { return }
+    let m = &mons[i]
+    if m.kind != 0 && m.fl == cur { mon_turn(i) }
+  }
+}
+
+fn player_attack(i: int, d: int) {
+  let m = &mons[i]
+  plunge = 6
+  pldir = d
+  let dmg = blade_lo[blade] + rnd(blade_hi[blade] - blade_lo[blade] + 1)
+  let h = m.hp - dmg
+  m.flash = 6
+  m.awake = true
+  let cx = m.x * 8 + 4
+  let cy = m.y * 8 + 4
+  float_at(cx - 2, cy - 8, dmg, 5, FK_NUM)
+  burst(cx, cy, 5, mon_blood[m.kind], 1.0)
+  if h <= 0 {
+    kill(i)
+  } else {
+    m.hp = h
+    play(24)
+  }
+}
+
+fn kill(i: int) {
+  let m = &mons[i]
+  let cx = m.x * 8 + 4
+  let cy = m.y * 8 + 4
+  burst(cx, cy, 14, mon_blood[m.kind], 1.6)
+  burst(cx, cy, 4, 5, 1.2)
+  freeze = 4
+  shake = 4
+  play(25)
+  say(mon_the[m.kind], " FALLS.", nil, 4)
+  occ[m.y * FW + m.x] = 0
+  // Husks and shades sometimes drop coins.
+  let ii = cur * FCELLS + m.y * FW + m.x
+  if (m.kind == M_HUSK || m.kind == M_SHADE || m.kind == M_WRAITH) && items[ii] == 0 && is_floor(ter(m.x, m.y)) && rnd(2) == 0 {
+    items[ii] = I_GOLD
+  }
+  m.kind = 0
+}
+
+fn pickup() {
+  let i = cur * FCELLS + py * FW + px
+  let it = items[i]
+  if it == 0 { return }
+  items[i] = 0
+  let cx = px * 8 + 4
+  let cy = py * 8 + 4
+  if it == I_GOLD {
+    let n = 3 + rnd(6) + cur * 4
+    gold += n
+    float_at(cx - 6, cy - 8, n, 6, FK_PLUS)
+    burst(cx, cy, 6, 6, 0.8)
+    play(26)
+  } else if it == I_POTION {
+    potions += 1
+    say("A RED POTION. B TO USE.", nil, nil, 8)
+    burst(cx, cy, 6, 8, 0.8)
+    play(38)
+  } else if it == I_OIL {
+    flasks += 1
+    say("A FLASK OF LAMP OIL.", nil, nil, 7)
+    burst(cx, cy, 6, 7, 0.8)
+    play(38)
+  } else if it == I_FLARE {
+    flares += 1
+    say("A FLARE. IT BURNS WHITE.", nil, nil, 5)
+    burst(cx, cy, 6, 5, 0.8)
+    play(38)
+  } else if it == I_BLADE {
+    if blade < 2 { blade += 1 }
+    say("YOU TAKE UP A ", blade_name[blade], ".", 15)
+    burst(cx, cy, 12, 15, 1.2)
+    white_t = 4
+    play(42)
+  } else if it == I_RELIC {
+    has_relic = true
+    stirred[cur] = true
+    say("THE VAULT STIRS. RUN!", nil, nil, 15)
+    burst(cx, cy, 24, 15, 2.0)
+    white_t = 12
+    shake = 12
+    freeze = 8
+    play(39)
+    music(2)
+    bfs(px, py, 250)
+    for k in 0..3 { spawn_far(M_WRAITH) }
+    // Everything on this floor wakes.
+    for j in 0..MAXM {
+      if mons[j].kind != 0 && mons[j].fl == cur { mons[j].awake = true }
+    }
+  }
+}
+
+// ---- monsters
+
+fn mon_turn(i: int) {
+  let m = &mons[i]
+  let idx = m.y * FW + m.x
+  if m.stun > 0 {
+    m.stun -= 1
+    return
+  }
+  if !m.awake {
+    let lit = vis[idx] != 0
+    if m.kind == M_SHADE { lit = lit && abs(m.x - px) + abs(m.y - py) <= 3 }
+    if lit || dist[idx] <= 3 {
+      m.awake = true
+      float_at(m.x * 8 + 2, m.y * 8 - 6, 0, 8, FK_BANG)
+      if m.kind != M_EYE { play(35) }
+    }
+    return
+  }
+  let k = m.kind
+  if k == M_RAT {
+    if rnd(10) < 3 { mon_wander(i) } else { mon_chase(i) }
+  } else if k == M_BAT {
+    for s in 0..2 {
+      if hp > 0 && mons[i].kind != 0 {
+        if rnd(2) == 0 { mon_wander(i) } else { mon_chase(i) }
+      }
+    }
+  } else if k == M_OOZE {
+    m.cd = 1 - m.cd
+    if m.cd == 1 { mon_chase(i) }
+  } else if k == M_EYE {
+    eye_turn(i)
+  } else if k == M_WRAITH {
+    wraith_turn(i)
+  } else {
+    mon_chase(i)
+  }
+}
+
+fn mon_step(i: int, d: int) {
+  let m = &mons[i]
+  occ[m.y * FW + m.x] = 0
+  m.x = m.x + dxs[d]
+  m.y = m.y + dys[d]
+  occ[m.y * FW + m.x] = i + 1
+  if dxs[d] > 0 { m.face = 0 }
+  if dxs[d] < 0 { m.face = 1 }
+}
+
+fn mon_chase(i: int) {
+  let m = &mons[i]
+  let here = dist[m.y * FW + m.x]
+  if here == 255 {
+    mon_wander(i)
+    return
+  }
+  let best = -1
+  let bd = here
+  let r0 = rnd(4)
+  for kk in 0..4 {
+    let d = (kk + r0) % 4
+    let nx = m.x + dxs[d]
+    let ny = m.y + dys[d]
+    if nx == px && ny == py {
+      mon_attack(i, d)
+      return
+    }
+    let n = ny * FW + nx
+    if dist[n] < bd && occ[n] == 0 && !solid(nx, ny) {
+      bd = dist[n]
+      best = d
+    }
+  }
+  if best >= 0 { mon_step(i, best) }
+}
+
+fn mon_wander(i: int) {
+  let m = &mons[i]
+  let d = rnd(4)
+  let nx = m.x + dxs[d]
+  let ny = m.y + dys[d]
+  if nx == px && ny == py {
+    mon_attack(i, d)
+    return
+  }
+  if !solid(nx, ny) && occ[ny * FW + nx] == 0 { mon_step(i, d) }
+}
+
+fn mon_attack(i: int, d: int) {
+  let m = &mons[i]
+  m.lunge = 6
+  m.ldir = d
+  if dxs[d] > 0 { m.face = 0 }
+  if dxs[d] < 0 { m.face = 1 }
+  let cx = px * 8 + 4
+  let cy = py * 8 + 4
+  if m.kind == M_SHADE {
+    if oil > 0 {
+      oil = max(0, oil - 60)
+      say("THE SHADE DRINKS YOUR LIGHT.", nil, nil, 3)
+      burst(cx, cy, 8, 2, 1.0)
+      play(43)
+      compute_fov()
+      return
+    }
+    hurt(1, M_SHADE)
+    return
+  }
+  let dmg = mon_atk[m.kind] + rnd(2) * (cur / 2)
+  hurt(dmg, m.kind)
+}
+
+fn hurt(dmg: int, kind: int) {
+  hp -= dmg
+  pflash = 8
+  red_t = 10
+  shake = 7
+  let cx = px * 8 + 4
+  let cy = py * 8 + 4
+  float_at(cx - 2, cy - 8, dmg, 8, FK_NUM)
+  burst(cx, cy, 6, 8, 1.0)
+  if hp <= 0 {
+    hp = 0
+    killer = kind
+    die()
+    return
+  }
+  say(mon_the[kind], " HITS YOU.", nil, 8)
+  play(27)
+}
+
+fn eye_turn(i: int) {
+  let m = &mons[i]
+  let lined = (m.x == px || m.y == py) && abs(m.x - px) + abs(m.y - py) <= 7 && vis[m.y * FW + m.x] != 0
+  if m.cd == 10 {
+    if lined {
+      beam_t = 10
+      beam_x0 = m.x * 8 + 4
+      beam_y0 = m.y * 8 + 4
+      beam_x1 = px * 8 + 4
+      beam_y1 = py * 8 + 4
+      play(33)
+      m.cd = 3
+      hurt(2 + cur / 3, M_EYE)
+    } else {
+      m.cd = 0
+    }
+  } else if m.cd > 0 {
+    m.cd -= 1
+  } else if lined {
+    m.cd = 10
+    play(34)
+  }
+}
+
+fn wraith_turn(i: int) {
+  let m = &mons[i]
+  if solid(m.x, m.y) {
+    m.cd = 1 - m.cd
+    if m.cd == 0 { return }
+  }
+  let dx = px - m.x
+  let dy = py - m.y
+  let d = -1
+  if abs(dx) > abs(dy) || (abs(dx) == abs(dy) && rnd(2) == 0) {
+    if dx > 0 { d = 0 } else { d = 1 }
+  } else {
+    if dy > 0 { d = 2 } else { d = 3 }
+  }
+  let nx = m.x + dxs[d]
+  let ny = m.y + dys[d]
+  if nx == px && ny == py {
+    mon_attack(i, d)
+    return
+  }
+  if nx > 0 && ny > 0 && nx < FW - 1 && ny < FH - 1 && occ[ny * FW + nx] == 0 { mon_step(i, d) }
+}
+
+// =====================================================================================
+// Endings
+// =====================================================================================
+
+fn score() -> int {
+  let s = gold + (deepest + 1) * 100
+  if won { s += 1000 }
+  return s
+}
+
+fn record() {
+  final_score = score()
+  new_best = final_score > best
+  if new_best {
+    best = final_score
+    save(0, best)
+  }
+  if deepest + 1 > best_depth {
+    best_depth = deepest + 1
+    save(1, best_depth)
+  }
+}
+
+fn die() {
+  record()
+  freeze = 20
+  shake = 14
+  music()
+  play(40)
+  go(ST_DEAD)
+}
+
+fn win_game() {
+  won = true
+  escapes += 1
+  save(2, escapes)
+  record()
+  music()
+  play(41)
+  white_t = 30
+  go(ST_WIN)
+}
+
+// =====================================================================================
+// Drawing
+// =====================================================================================
+
+fn apply_palette() {
+  if fade >= 1.0 && red_t == 0 && white_t == 0 && state != ST_DEAD {
+    palette()
+    return
+  }
+  let w = fix(white_t) / 12
+  let rd = fix(red_t) / 14
+  let dead = 0.0
+  if state == ST_DEAD { dead = min(1.0, fix(state_t) / 60) }
+  for i in 0..16 {
+    let r = fix(base_pal[i * 3])
+    let g = fix(base_pal[i * 3 + 1])
+    let b = fix(base_pal[i * 3 + 2])
+    if white_t > 0 {
+      r = lerp(r, 255.0, w)
+      g = lerp(g, 255.0, w)
+      b = lerp(b, 255.0, w)
+    }
+    if red_t > 0 {
+      r = lerp(r, 255.0, rd * 0.2)
+      g = g * (1.0 - rd * 0.3)
+      b = b * (1.0 - rd * 0.3)
+    }
+    if dead > 0.0 {
+      let lum = (r + g + b) / 3
+      r = lerp(r, lum * 1.1, dead)
+      g = lerp(g, lum * 0.35, dead)
+      b = lerp(b, lum * 0.4, dead)
+    }
+    palette(i, min(255, int(r * fade)), min(255, int(g * fade)), min(255, int(b * fade)))
+  }
+}
+
+fn draw() {
+  apply_palette()
+  if state == ST_TITLE {
+    draw_title()
+    return
+  }
+  if state == ST_WIN {
+    draw_win()
+    return
+  }
+  clear(0)
+  draw_world()
+  draw_hud()
+  if state == ST_STAIRS || (banner_t < 100 && state == ST_PLAY) { draw_banner() }
+  if state == ST_INV { draw_inv() }
+  if state == ST_PAUSE { draw_pause() }
+  if state == ST_DEAD { draw_dead() }
+}
+
+fn draw_world() {
+  let sx = 0
+  let sy = 0
+  if shake > 0 {
+    if freeze == 0 || state == ST_DEAD { shake -= 1 }
+    let a = shake / 3 + 1
+    sx = rnd(a * 2 + 1) - a
+    sy = rnd(a * 2 + 1) - a
+  }
+  let cx = int(cam_x) + sx
+  let cy = int(cam_y) + sy
+  clip(0, VIEW_Y, SCREEN_W, VIEW_H)
+  camera(cx, cy - VIEW_Y)
+
+  // Terrain and items, each cell in its light band.
+  let lx = int(pfx) + 4
+  let ly = int(pfy) + 4
+  let rpx = light_radius() * 8 + flick
+  let in2 = (rpx - 22) * (rpx - 22)
+  let mid2 = (rpx - 10) * (rpx - 10)
+  if rpx < 24 {
+    in2 = 40
+    mid2 = 110
+  }
+  let sb = cur * FCELLS
+  let c0 = cx >> 3
+  let r0 = cy >> 3
+  for r in max(0, r0)..min(FH, r0 + 15) {
+    for c in max(0, c0)..min(FW, c0 + 25) {
+      let i = r * FW + c
+      let band = 3
+      if vis[i] != 0 {
+        let dx = c * 8 + 4 - lx
+        let dy = r * 8 + 4 - ly
+        let d2 = dx * dx + dy * dy
+        if d2 <= in2 {
+          band = 0
+        } else if d2 <= mid2 {
+          band = 1
+        } else {
+          band = 2
+        }
+      } else if seen[sb + i] == 0 {
+        continue
+      }
+      let t = tile(fox + c, foy + r)
+      sprite(t + band * 16, c * 8, r * 8)
+      let it = items[sb + i]
+      if it != 0 {
+        let bob = 0
+        if band < 3 && it != I_GOLD { bob = ((gt + c * 7) >> 4) & 1 }
+        sprite(ITEM_SPR + it + band * 16, c * 8, r * 8 - bob)
+      }
+    }
+  }
+  draw_glints(c0, r0)
+
+  // Monsters.
+  for i in 0..MAXM {
+    let m = &mons[i]
+    if m.kind != 0 && m.fl == cur && vis[m.y * FW + m.x] != 0 { draw_mon(i) }
+  }
+
+  // The player.
+  let ox = 0
+  let oy = 0
+  if plunge > 0 {
+    ox = dxs[pldir] * plunge / 2
+    oy = dys[pldir] * plunge / 2
+  }
+  let fr = 128
+  let moving = abs(pfx - px * 8) > 0.5 || abs(pfy - py * 8) > 0.5
+  if moving && (gt >> 2) & 1 == 1 { fr = 129 }
+  if pflash > 0 && pflash % 4 >= 2 {
+    for k in 1..16 { remap(k, 8) }
+  }
+  sprite(fr, pfx + ox, pfy + oy, pface)
+  remap()
+  if ter(px, py) == T_DOWN || ter(px, py) == T_UP || ter(px, py) == T_EXIT {
+    if state == ST_PLAY && act_t > 10 {
+      let by = int(pfy) - 9 - ((gt >> 4) & 1)
+      fill(int(pfx) + 1, by - 1, 7, 9, 1)
+      print("A", int(pfx) + 2, by, 6)
+    }
+  }
+
+  // Beam, particles, numbers.
+  if beam_t > 0 {
+    let bc = 15
+    if beam_t < 5 { bc = 14 }
+    line(beam_x0, beam_y0, beam_x1, beam_y1, bc)
+    line(beam_x0, beam_y0 + 1, beam_x1, beam_y1 + 1, 5)
+  }
+  for i in 0..MAXP {
+    let p = &parts[i]
+    if p.life > 0 {
+      if p.life > 6 { fill(p.x, p.y, 2, 2, p.col) } else { plot(p.x, p.y, p.col) }
+    }
+  }
+  for i in 0..MAXF {
+    let f = &floats[i]
+    if f.life > 0 && (f.life > 10 || f.life % 4 < 2) { draw_float(i) }
+  }
+  camera()
+  clip()
+}
+
+// The exit's daylight and the stairs' glow.
+fn draw_glints(c0: int, r0: int) {
+  if cur == 0 {
+    let ex = upx[0] * 8
+    let ey = upy[0] * 8
+    if seen[ey / 8 * FW + ex / 8] != 0 {
+      for k in 0..4 {
+        let x = ex + 1 + k * 2
+        let h = 10 + ((gt / 6 + k * 3) % 5)
+        line(x, ey - h, x, ey + 3, 6)
+      }
+      if (gt >> 3) & 1 == 0 { plot(ex + 3, ey - 6 - (gt >> 4) % 6, 5) }
+    }
+  }
+  if cur < NFLOORS - 1 && vis[dny[cur] * FW + dnx[cur]] != 0 {
+    let t = (gt >> 3) % 4
+    rect(dnx[cur] * 8 - t / 2, dny[cur] * 8 - t / 2, 8 + t, 8 + t, 7 - t / 2)
+  }
+}
+
+fn draw_mon(i: int) {
+  let m = &mons[i]
+  let k = m.kind
+  let x = int(m.fx)
+  let y = int(m.fy)
+  if m.lunge > 0 {
+    x += dxs[m.ldir] * m.lunge / 2
+    y += dys[m.ldir] * m.lunge / 2
+  }
+  let fr = mon_spr[k] + ((gt >> 4) & 1)
+  if k == M_BAT { fr = mon_spr[k] + ((gt >> 2) & 1) }
+  if k == M_EYE && m.cd == 10 {
+    fr = 144
+    if (gt >> 1) & 1 == 0 { ring(x + 4, y + 4, 6, 15) }
+  }
+  if k == M_SHADE && abs(m.x - px) + abs(m.y - py) > 2 && m.flash == 0 {
+    sprite(145, x, y, m.face)
+    return
+  }
+  if !m.awake && k != M_EYE { y += 1 }
+  if m.flash > 0 && m.flash % 3 != 0 {
+    for c in 1..16 { remap(c, 5) }
+  }
+  sprite(fr, x, y, m.face)
+  remap()
+  if m.hp < m.maxhp {
+    let w = 6 * m.hp / m.maxhp
+    fill(x + 1, y - 3, 6, 2, 1)
+    fill(x + 1, y - 3, max(1, w), 2, 8)
+  }
+  if !m.awake && k != M_EYE && (gt >> 5) & 1 == 0 {
+    print("z", x + 6, y - 7 - (gt >> 3) % 2, 3)
+  }
+}
+
+fn draw_float(i: int) {
+  let f = &floats[i]
+  let x = int(f.x)
+  let y = int(f.y)
+  if f.kind == FK_BANG {
+    print("!", x + 1, y + 1, 1)
+    print("!", x, y, f.col)
+    return
+  }
+  if f.kind == FK_BANG + 1 {
+    print("z", x + 1, y + 1, 1)
+    print("z", x, y, f.col)
+    return
+  }
+  if f.kind == FK_PLUS {
+    let e = print("+", x + 1, y + 1, 1)
+    print(f.n, e, y + 1, 1)
+    e = print("+", x, y, f.col)
+    print(f.n, e, y, f.col)
+    return
+  }
+  print(f.n, x + 1, y + 1, 1)
+  print(f.n, x, y, f.col)
+}
+
+fn draw_hud() {
+  // Message bar.
+  fill(0, 0, SCREEN_W, VIEW_Y - 1, 1)
+  line(0, VIEW_Y - 1, SCREEN_W - 1, VIEW_Y - 1, 2)
+  if msg_t < 240 {
+    let c = msg_col
+    if msg_t > 200 { c = 2 }
+    let x = print(msg_a, 2, 1, c)
+    x = print(msg_b, x, 1, c)
+    if msg_n != NO_NUM { x = print(msg_n, x, 1, c) }
+    print(msg_c, x, 1, c)
+  } else {
+    print(floor_name[cur], 2, 1, 2)
+  }
+  let fx = print("B", 178, 1, 3)
+  print(cur + 1, fx, 1, 5)
+
+  // Status bar.
+  fill(0, HUD_Y, SCREEN_W, SCREEN_H - HUD_Y, 1)
+  line(0, HUD_Y, SCREEN_W - 1, HUD_Y, 2)
+  for k in 0..5 {
+    let s = 154
+    if hp >= k * 2 + 2 { s = 152 } else if hp == k * 2 + 1 { s = 153 }
+    if hp <= 3 && hp > 0 && (gt >> 3) & 1 == 0 && s != 154 { s = 154 }
+    sprite(s, 2 + k * 8, HUD_Y + 2)
+  }
+  sprite(155, 45, HUD_Y + 2)
+  let bw = oil * 30 / OIL_MAX
+  let bc = 6
+  if oil <= 100 { bc = 7 }
+  if oil <= 60 && (gt >> 3) & 1 == 0 { bc = 8 }
+  fill(54, HUD_Y + 4, 32, 5, 0)
+  if bw > 0 { fill(55, HUD_Y + 5, bw, 3, bc) }
+  if flare_t > 0 { fill(55, HUD_Y + 5, 30, 3, 5) }
+  hud_count(66, potions, 92)
+  hud_count(67, flasks, 110)
+  hud_count(68, flares, 128)
+  sprite(156, 147, HUD_Y + 2)
+  print(gold, 156, HUD_Y + 3, 6)
+}
+
+fn hud_count(spr: int, n: int, x: int) {
+  if n > 0 {
+    sprite(spr, x, HUD_Y + 2)
+    print(n, x + 9, HUD_Y + 3, 4)
+  } else {
+    sprite(spr + 32, x, HUD_Y + 2)
+    print(n, x + 9, HUD_Y + 3, 2)
+  }
+}
+
+fn print_c(s: str, y: int, c: int) -> int { return print(s, (SCREEN_W - len(s) * 6) / 2, y, c) }
+
+fn print_sh(s: str, x: int, y: int, c: int) -> int {
+  print(s, x + 1, y + 1, 0)
+  return print(s, x, y, c)
+}
+
+fn panel(x: int, y: int, w: int, h: int) {
+  fill(x + 2, y + 2, w, h, 0)
+  fill(x, y, w, h, 1)
+  rect(x, y, w, h, 3)
+  rect(x + 1, y + 1, w - 2, h - 2, 2)
+}
+
+fn draw_banner() {
+  let t = banner_t
+  if state == ST_STAIRS { t = 0 }
+  if t > 100 { return }
+  let y = 14
+  if t > 80 { y -= (t - 80) * (t - 80) / 12 }
+  let w = 6 * len(floor_name[cur]) + 16
+  if state == ST_STAIRS && state_t < 14 { return }
+  clip(0, VIEW_Y, SCREEN_W, VIEW_H)
+  fill((SCREEN_W - w) / 2, y, w, 22, 0)
+  line((SCREEN_W - w) / 2, y, (SCREEN_W + w) / 2 - 1, y, 7)
+  line((SCREEN_W - w) / 2, y + 21, (SCREEN_W + w) / 2 - 1, y + 21, 7)
+  let x = print("FLOOR B", 72, y + 3, 7)
+  print(cur + 1, x + 2, y + 3, 6)
+  print_c(floor_name[cur], y + 12, 5)
+  clip()
+}
+
+fn draw_inv() {
+  panel(28, 20, 136, 82)
+  print("ITEMS", 34, 25, 6)
+  print(blade_name[blade], 159 - 6 * len(blade_name[blade]), 25, 15)
+  line(32, 34, 159, 34, 2)
+  inv_row(0, 66, "POTION", potions)
+  inv_row(1, 67, "LAMP OIL", flasks)
+  inv_row(2, 68, "FLARE", flares)
+  let what = "HEALS 6 (3 HEARTS)"
+  if inv_sel == 1 { what = "REFILLS THE LANTERN" }
+  if inv_sel == 2 { what = "BLINDS ALL IN SIGHT" }
+  print_c(what, 80, 4)
+  print_c("A USE    B CLOSE", 91, 3)
+}
+
+fn inv_row(k: int, spr: int, name: str, n: int) {
+  let y = 39 + k * 13
+  let c = 5
+  if n == 0 { c = 3 }
+  if k == inv_sel {
+    fill(32, y - 2, 128, 12, 2)
+    print(">", 34 + (gt >> 3) % 2, y, 6)
+  }
+  sprite(spr, 43, y - 1)
+  print(name, 54, y, c)
+  let x = print("x", 140, y, 3)
+  print(n, x, y, c)
+}
+
+fn draw_pause() {
+  panel(30, 24, 132, 70)
+  print_c("PAUSED", 30, 6)
+  print("PAD   MOVE / ATTACK", 40, 44, 4)
+  print("A     STAIRS / WAIT", 40, 54, 4)
+  print("B     ITEMS", 40, 64, 4)
+  print_c("START TO GO ON", 80, 3)
+}
+
+fn draw_dead() {
+  if state_t < 40 { return }
+  let t = min(20, state_t - 40)
+  let y = 30 + (20 - t) * (20 - t) / 10
+  panel(26, y, 140, 62)
+  print_c("THE DARK TAKES YOU", y + 6, 8)
+  let x = print("SLAIN BY ", (SCREEN_W - 6 * (15 + len(mon_name[killer]))) / 2, y + 18, 4)
+  x = print(mon_name[killer], x, y + 18, 5)
+  x = print(" ON B", x, y + 18, 4)
+  print(cur + 1, x, y + 18, 5)
+  x = print("SCORE ", 62, y + 30, 4)
+  print(final_score, x, y + 30, 6)
+  if new_best && (gt >> 4) & 1 == 0 { print_c("NEW BEST!", y + 40, 6) }
+  if state_t > 90 && (gt >> 4) & 1 == 0 { print_c("PRESS A", y + 51, 5) }
+}
+
+fn draw_title() {
+  clear(0)
+  // The lantern swings on its chain; its light paints the letters.
+  let a = sin(fix(gt) / 150) * 0.09
+  let lx = int(96 + sin(a) * 22)
+  let ly = int(cos(a) * 22) - 8
+  let lcy = ly + 9
+  disc(lx, lcy, 15 + flick, 1)
+  disc(lx, lcy, 11 + flick, 2)
+  line(96, 0, lx, ly + 1, 3)
+  sprite(160, lx - 8, ly, 0, 2, 2)
+  let left = 15
+  let top = 36
+  for i in 0..lit_n {
+    fill(left + lit_x[i] * 3 + 1, top + lit_y[i] * 3 + 2, 3, 3, 1)
+  }
+  for i in 0..lit_n {
+    let bx = left + lit_x[i] * 3
+    let by = top + lit_y[i] * 3
+    let d = abs(bx + 1 - lx) + (by - lcy) / 3
+    let k = clamp((d - 4) / 13, 0, 6)
+    fill(bx, by, 3, 3, title_ramp[k])
+  }
+  print_c("GRAB THE RELIC. GET OUT ALIVE.", 68, 4)
+  print_c("A: STAIRS    B: ITEMS", 78, 3)
+  if best > 0 {
+    title_stat("BEST", best, 40, false)
+    title_stat("DEEPEST", best_depth, 96, true)
+    title_stat("ESCAPES", escapes, 152, false)
+  }
+  if (state_t >> 5) & 1 == 0 || state_t < 20 { print_c("PRESS A", 114, 5) }
+}
+
+fn title_stat(label: str, n: int, cx: int, floor_no: bool) {
+  print(label, cx - len(label) * 3, 92, 2)
+  let w = 6
+  if n >= 10 { w = 12 }
+  if n >= 100 { w = 18 }
+  if n >= 1000 { w = 24 }
+  if n >= 10000 { w = 30 }
+  if floor_no {
+    let x = print("B", cx - (w + 6) / 2, 101, 6)
+    print(n, x, 101, 6)
+    return
+  }
+  print(n, cx - w / 2, 101, 6)
+}
+
+fn draw_win() {
+  clear(14)
+  // Dawn: bands of sky, the sun rising behind the vault's mouth.
+  let rise = min(40, state_t / 3)
+  fill(0, 0, SCREEN_W, 30, 14)
+  fill(0, 30, SCREEN_W, 24, 15)
+  fill(0, 54, SCREEN_W, 20, 4)
+  disc(96, 86 - rise, 22, 6)
+  disc(96, 86 - rise, 16, 5)
+  fill(0, 74, SCREEN_W, 54, 13)
+  fill(0, 74, SCREEN_W, 2, 12)
+  sprite(128, 92, 66)
+  sprite(70, 92, 57 - ((gt >> 4) & 1))
+  print_c("INTO THE DAYLIGHT", 12, 1)
+  print_c("YOU CARRIED THE RELIC OUT.", 84, 5)
+  let x = print("SCORE ", 60, 98, 4)
+  print(final_score, x, 98, 6)
+  if new_best && (gt >> 4) & 1 == 0 { print_c("NEW BEST!", 108, 6) }
+  if state_t > 90 && (gt >> 4) & 1 == 0 { print_c("PRESS A", 118, 5) }
+}
+== sprites ==
+; Palette plan. Stone in the purple ramp (1 2 3 4), the floor in bark and clay
+; (10 11), the lantern's light in 5 6 7, monsters warm or sickly, the hero in sky blue
+; (14 13) so he is the one cold-bright thing on a warm floor, the relic in ice (15).
+; Rows 0 and 4 are drawn here; init() copies each into the three rows below it,
+; recoloured for the lantern's mid light, its dim edge, and memory.
+;
+; 1: rock top (wall seen from above)
+# 1
+22222222
+22222232
+22222222
+22212222
+22222222
+22222222
+23222212
+22222222
+; 2: wall face, brick courses lit from above
+# 2
+44414444
+33313333
+22212222
+11111111
+44444441
+33333331
+22222221
+11111111
+; 3-5: floor flagstones
+# 3
+bbbbbbba
+bbbbbbbb
+bbabbbbb
+bbbbbbbb
+bbbbbbbb
+bbbbbabb
+bbbbbbbb
+abbbbbbb
+# 4
+bbbbbbbb
+bbbabbbb
+bbbbabbb
+bbbbabbb
+bbbabbbb
+bbbbbbbb
+bbbbbbba
+bbbbbbbb
+# 5
+bbbbbbbb
+baabbbbb
+babbbbbb
+bbbbbbbb
+bbbbbbab
+bbbbbaab
+bbbbbbbb
+bbbbbbbb
+; 6: stairs down, a well of steps into the dark
+# 6
+13333331
+3bbbbbb3
+3aaaaaa3
+31bbbb13
+31aaaa13
+311bb113
+31111113
+13333331
+; 7: stairs up
+# 7
+11144111
+11122111
+11444411
+11222211
+14444441
+12222221
+44444444
+22222222
+; 8: the way out: stairs up into daylight
+# 8
+11155111
+11111111
+11655611
+11466411
+16555561
+14666641
+65555556
+46666664
+; 65: a coin
+# 65
+........
+..1111..
+.166671.
+.167671.
+.167671.
+.177771.
+..1111..
+........
+; 66: red potion
+# 66
+...11...
+..1ba1..
+..1441..
+.158891.
+.158881.
+.188891.
+.189991.
+..1111..
+; 67: a can of lamp oil
+# 67
+......11
+.....1a1
+.11111a1
+16677771
+16777771
+17777b71
+177bbb71
+.111111.
+; 68: a flare
+# 68
+.....5..
+....545.
+.....51.
+....1a1.
+...1a1..
+..1a1...
+.1a1....
+.11.....
+; 69: a blade
+# 69
+......11
+.....1f1
+....1f41
+...1f41.
+1.1f41..
+1b141...
+.1b1....
+1b1.1...
+; 70: the relic, an ice chalice
+# 70
+.111111.
+1f5fffe1
+1fffffe1
+.1feee1.
+..1fe1..
+...1e1..
+..1fee1.
+.111111.
+; 128-129: the lamplighter (you), walking right with the lantern
+# 128
+..111...
+.1ee41..
+.1e551..
+1eeee11.
+1eedd161
+.1eed171
+.1d1d11.
+.11.11..
+# 129
+..111...
+.1ee41..
+.1e551..
+1eeee11.
+1eedd171
+.1eed161
+.1dd11..
+..111...
+; 130-131: rat
+# 130
+........
+........
+....111.
+.1114481
+13444441
+13344331
+91311311
+.9......
+# 131
+........
+........
+....111.
+.1114481
+13444441
+13344331
+.1131311
+9.......
+; 132-133: bat
+# 132
+1......1
+31....13
+321..123
+32211223
+.228822.
+..2222..
+...11...
+........
+# 133
+........
+........
+...11...
+..1221..
+.128821.
+13222231
+321..123
+21....12
+; 134-135: ooze
+# 134
+........
+...111..
+..1fcc1.
+.1fcccc1
+.1c5cc51
+1cccccd1
+1ccdddd1
+.111111.
+# 135
+........
+........
+..1111..
+.1fccc1.
+1fc5cc51
+1cccccd1
+1cddddd1
+11111111
+; 136-137: husk
+# 136
+..1111..
+.155541.
+.154841.
+..1551..
+.1a44a1.
+14155141
+..1aa1..
+.14..41.
+# 137
+..1111..
+.155541.
+.154841.
+..1551..
+.1a44a1.
+.415514.
+..1aa1..
+..14.41.
+; 138-139: shade
+# 138
+...11...
+..1221..
+.12f2f1.
+.122221.
+12222221
+12222221
+12121212
+.1.1.1.1
+# 139
+...11...
+..1221..
+.12f2f1.
+.122221.
+12222221
+12222221
+21212121
+1.1.1.1.
+; 140-141: eye
+# 140
+..1111..
+.195591.
+19555591
+19588591
+19581591
+19555591
+.195591.
+..1111..
+# 141
+..1111..
+.195591.
+19555591
+19885591
+19815591
+19555591
+.199991.
+..1111..
+; 142-143: wraith
+# 142
+..1111..
+.144441.
+14844841
+14444441
+14433441
+14444441
+.141414.
+..1.1.1.
+# 143
+..1111..
+.144441.
+14844841
+14444441
+14433441
+14444441
+1414141.
+.1.1.1..
+; 144: eye charging; 145: a shade beyond arm's reach, only its eyes
+# 144
+..1111..
+.1f55f1.
+1f5ff5f1
+1f5ee5f1
+1f5e15f1
+1f5ff5f1
+.1f55f1.
+..1111..
+# 145
+........
+........
+..f.f...
+........
+........
+........
+........
+........
+; 152-154: hearts; 155: lantern icon; 156: coin icon
+# 152
+.11.11..
+1851881.
+1888881.
+1988891.
+.19891..
+..191...
+...1....
+........
+# 153
+.11.11..
+1851221.
+1888221.
+1988221.
+.19821..
+..121...
+...1....
+........
+# 154
+.11.11..
+1221221.
+1222221.
+1222221.
+.12221..
+..121...
+...1....
+........
+# 155
+..1111..
+..1..1..
+.111111.
+.176671.
+.167761.
+.176671.
+.111111.
+........
+# 156
+........
+..111...
+.16671..
+.16771..
+.17771..
+..111...
+........
+........
+; 160: the title's hanging lantern (16 x 16)
+# 160 2x2
+.......11.......
+......1..1......
+......1..1......
+.....111111.....
+....12222221....
+...1111111111...
+...1a566665a1...
+...1a667766a1...
+...1a677776a1...
+...1a677776a1...
+...1a667766a1...
+...1a666666a1...
+...1111111111...
+....12222221....
+.....111111.....
+................
+== flags ==
+; bit 0 blocks movement, bit 1 blocks light
+1: 03
+2: 03
+== instruments ==
+; 0 lead, 1 bass, 2 kick, 3 hat, 4 soft arpeggio; 5-15 sound effects
+0: wave=1 attack=1 decay=10 sustain=7 release=8 vibrato=2 vibspeed=5
+1: wave=3 attack=0 decay=12 sustain=7 release=5
+2: wave=5 decay=5 release=1 sweep=-48
+3: wave=5 decay=2 release=1
+4: wave=0 attack=1 decay=8 sustain=3 release=6
+5: wave=4 decay=6 release=2 sweep=-24
+6: wave=2 decay=6 release=2
+7: wave=4 decay=12 release=3 sweep=-10
+8: wave=5 decay=24 release=6 sweep=-6
+9: wave=3 decay=4 sustain=8 release=4 vibrato=8 vibspeed=8
+10: wave=0 decay=12 release=3 sweep=-40
+11: wave=5 decay=4 release=1 sweep=-30
+12: wave=1 decay=3 release=1
+13: wave=5 attack=3 decay=14 release=4 sweep=24
+14: wave=1 attack=10 decay=2 sustain=10 release=2 sweep=10
+15: wave=3 decay=30 release=10 vibrato=3 vibspeed=6
+== patterns ==
+; SONG 0, the title: D minor, i - VI - iv - V (Dm Bb | Gm A), speed 10, 16 rows a row.
+; 0: melody over Dm | Bb
+# 0 speed=10
+D-5 0 b
+...
+A-4 0 9
+...
+F-4 0 a
+...
+A-4 0 9
+D-5 0 a
+F-5 0 b
+...
+D-5 0 a
+...
+A#4 0 9
+...
+F-4 0 8
+off
+; 1: melody over Gm | A
+# 1 speed=10
+G-4 0 a
+...
+A#4 0 a
+D-5 0 b
+...
+...
+C-5 0 9
+A#4 0 9
+A-4 0 b
+...
+C#5 0 a
+...
+E-5 0 b
+...
+...
+off
+; 2: melody over Dm | Bb, answering higher
+# 2 speed=10
+F-5 0 b
+...
+E-5 0 a
+D-5 0 a
+...
+A-4 0 9
+...
+...
+D-5 0 a
+...
+F-5 0 b
+...
+D-5 0 a
+...
+off
+...
+; 3: melody over Gm | A, the turn home
+# 3 speed=10
+D-5 0 a
+...
+A#4 0 9
+G-4 0 9
+...
+A#4 0 a
+A-4 0 a
+...
+E-4 0 9
+...
+G-4 0 9
+...
+A-4 0 b
+...
+...
+off
+; 4: bass under Dm | Bb
+# 4 speed=10
+D-2 1 d
+...
+D-3 1 a
+...
+A-2 1 c
+...
+D-3 1 a
+...
+A#2 1 d
+...
+A#3 1 a
+...
+F-3 1 c
+...
+A#3 1 a
+...
+; 5: bass under Gm | A
+# 5 speed=10
+G-2 1 d
+...
+G-3 1 a
+...
+D-3 1 c
+...
+G-2 1 a
+...
+A-2 1 d
+...
+A-3 1 a
+...
+E-3 1 c
+...
+C#3 1 a
+...
+; 8: drums
+# 8 speed=10
+C-3 2 c
+...
+...
+...
+C-7 3 5
+...
+...
+...
+C-3 2 a
+...
+...
+...
+C-7 3 5
+...
+...
+...
+# 9 speed=10
+C-3 2 c
+...
+...
+...
+C-7 3 5
+...
+...
+...
+C-3 2 a
+...
+C-3 2 8
+...
+C-7 3 5
+...
+C-7 3 3
+...
+; SONG 1, the descent: the same chords as a slow arpeggio over held bass and a
+; heartbeat, quiet so it can play for a long time. Speed 12.
+# 10 speed=12
+D-4 4 6
+...
+F-4 4 5
+...
+A-4 4 6
+...
+...
+...
+D-5 4 5
+...
+A-4 4 5
+...
+F-4 4 4
+...
+...
+...
+# 11 speed=12
+A#3 4 6
+...
+D-4 4 5
+...
+F-4 4 6
+...
+...
+...
+A#4 4 5
+...
+F-4 4 5
+...
+D-4 4 4
+...
+...
+...
+# 12 speed=12
+G-3 4 6
+...
+A#3 4 5
+...
+D-4 4 6
+...
+...
+...
+G-4 4 5
+...
+D-4 4 5
+...
+A#3 4 4
+...
+...
+...
+# 13 speed=12
+A-3 4 6
+...
+C#4 4 5
+...
+E-4 4 6
+...
+...
+...
+A-4 4 5
+...
+E-4 4 5
+...
+C#4 4 4
+...
+...
+...
+# 14 speed=12
+D-2 1 a
+...
+...
+...
+...
+...
+...
+...
+D-2 1 7
+...
+...
+...
+...
+...
+...
+...
+# 15 speed=12
+A#2 1 a
+...
+...
+...
+...
+...
+...
+...
+A#2 1 7
+...
+...
+...
+...
+...
+...
+...
+# 16 speed=12
+G-2 1 a
+...
+...
+...
+...
+...
+...
+...
+G-2 1 7
+...
+...
+...
+...
+...
+...
+...
+# 17 speed=12
+A-2 1 a
+...
+...
+...
+...
+...
+...
+...
+A-2 1 7
+...
+...
+...
+...
+...
+...
+...
+# 18 speed=12
+C-3 2 6
+...
+C-3 2 4
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+...
+; SONG 2, the climb with the relic: driving eighths, speed 6.
+# 19 speed=6
+D-2 1 d
+D-3 1 9
+D-2 1 c
+D-3 1 9
+D-2 1 c
+D-3 1 9
+C-3 1 b
+D-3 1 9
+A#2 1 d
+A#3 1 9
+A#2 1 c
+A#3 1 9
+A#2 1 c
+A#3 1 9
+C-3 1 b
+A#3 1 9
+# 20 speed=6
+G-2 1 d
+G-3 1 9
+G-2 1 c
+G-3 1 9
+G-2 1 c
+G-3 1 9
+F-3 1 b
+G-3 1 9
+A-2 1 d
+A-3 1 9
+A-2 1 c
+A-3 1 9
+A-2 1 c
+A-3 1 9
+G-3 1 b
+E-3 1 9
+# 21 speed=6
+D-5 0 c
+off
+D-5 0 a
+F-5 0 c
+...
+E-5 0 b
+D-5 0 b
+off
+F-5 0 c
+off
+F-5 0 a
+A#5 0 c
+...
+F-5 0 b
+D-5 0 b
+off
+# 22 speed=6
+G-5 0 c
+off
+G-5 0 a
+A#5 0 c
+...
+A-5 0 b
+G-5 0 b
+off
+A-5 0 c
+off
+C#6 0 b
+E-6 0 c
+...
+C#6 0 b
+A-5 0 b
+off
+# 23 speed=6
+C-3 2 d
+C-7 3 4
+C-7 3 6
+C-7 3 4
+C-3 2 d
+C-7 3 4
+C-7 3 6
+C-3 2 9
+C-3 2 d
+C-7 3 4
+C-7 3 6
+C-7 3 4
+C-3 2 d
+C-7 3 4
+C-3 2 b
+C-7 3 7
+; ---- sound effects (channel 3 is never used by the songs)
+; 24 hit
+# 24 speed=3
+D-4 5 e
+A-3 5 c
+; 25 kill
+# 25 speed=4
+C-4 8 f
+...
+...
+; 26 coin
+# 26 speed=3
+B-5 6 c
+E-6 6 c
+; 27 hurt
+# 27 speed=5
+G-3 7 f
+D#3 7 d
+; 28 potion
+# 28 speed=3
+C-5 9 b
+E-5 9 b
+G-5 9 b
+C-6 9 b
+; 29 oil
+# 29 speed=3
+C-4 d c
+G-4 9 a
+D-5 9 a
+G-5 9 a
+; 30 flare
+# 30 speed=4
+C-6 d f
+...
+G-6 9 c
+...
+...
+; 31 stairs down
+# 31 speed=5
+G-4 c b
+E-4 c b
+C-4 c b
+G-3 c b
+; 32 stairs up
+# 32 speed=5
+G-3 c b
+C-4 c b
+E-4 c b
+G-4 c b
+; 33 the eye fires
+# 33 speed=10
+G-5 a f
+; 34 the eye charges
+# 34 speed=12
+C-5 e 9
+...
+; 35 a monster wakes
+# 35 speed=3
+A-5 c 8
+E-6 c 8
+; 36 bump
+# 36 speed=4
+C-3 b c
+; 37 menu blip
+# 37 speed=2
+A-5 c 9
+; 38 item
+# 38 speed=3
+E-5 c b
+A-5 c b
+E-6 c 9
+; 39 the relic
+# 39 speed=6
+D-5 f f
+F-5 f e
+A-5 f e
+D-6 f f
+...
+...
+; 40 death
+# 40 speed=10
+A-3 7 f
+F-3 7 e
+D-3 7 d
+A-2 7 c
+...
+; 41 daylight
+# 41 speed=6
+D-5 0 f
+F-5 0 e
+A-5 0 e
+D-6 0 f
+...
+...
+...
+off
+; 42 a new blade
+# 42 speed=4
+C-5 6 c
+G-5 6 c
+C-6 6 c
+; 43 the shade drinks your oil
+# 43 speed=6
+E-5 7 c
+C-5 7 b
+A-4 7 a
+== order ==
+; rows 0-3 song 0 (title), 4-7 song 1 (descent), 8-11 song 2 (the climb)
+00 04 08 --
+01 05 08 --
+02 04 09 --
+03 05 09 --
+10 14 18 --
+11 15 18 --
+12 16 18 --
+13 17 18 --
+21 19 23 --
+22 20 23 --
+21 19 23 --
+22 20 23 --
+== songs ==
+0: start=0 end=3 loop=0
+1: start=4 end=7 loop=4
+2: start=8 end=11 loop=8
