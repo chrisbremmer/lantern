@@ -133,6 +133,13 @@ them).
 - **A throwing `onTrace`** is swallowed by the machine so that a host listener cannot
   corrupt a tick half-way through an instruction. The model lets it propagate. A host
   that wants to see its own listener's errors must catch them itself.
+- **Re-entering the machine from `onTrace`.** The listener runs in the middle of a
+  `SYS` instruction. It may read anything (`cpu.pc` is the address of the trace call),
+  and it may change `breakpoints`, which take effect at the next `tick()`. It must not
+  call `load()`, `reset()`, `tick()` or `step()`: the interrupted tick would carry on
+  with the old entry on top of the rebooted state. Nothing throws, but the result is
+  not meaningful. A host that wants "restart on trace" should set a flag and act after
+  `tick()` returns. 07-interfaces.md does not say this and probably should.
 - **Cross-engine `atan2`.** `round(atan2(dy, dx) / 2π × 65536)` depends on the host's
   `Math.atan2`, which ECMAScript does not require to be correctly rounded. A result
   that lands within one ulp of a rounding boundary could differ between engines by one
@@ -149,9 +156,13 @@ them).
   fault; no longer masks `ceil`, `round` and `lerp` inputs; two new hazards
   (`CALL` with too many arguments, popping an empty stack).
 - `tests/spec/cpu/corners.test.js` (new): sections A and B above.
-- `tests/unit/machine/`: tests for the `step()` changes, a table-driven check that
-  every `coord` parameter of every syscall is clamped and no other parameter is, the
-  sine table's rounding margin, and re-entrant-safe details listed in the file.
+- `tests/unit/machine/reconcile.test.js` (new): the `step()` changes; a table-driven
+  check, straight from `SYSCALLS`, that every `coord` parameter of every graphics
+  syscall is clamped to −32768 … 32767 and no other parameter is touched (the existing
+  test covered five of the fourteen calls with coordinates); the sine table's rounding
+  margin; a rejected `load()` leaves a running machine exactly as it was; long strings
+  (9,000 bytes, and 250 bytes running through the top of memory) reach `trace` and
+  `print` whole.
 
 No expectation was weakened or removed. The new black-box tests were checked the same
 way as the originals: they pass against the spec model
