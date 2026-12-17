@@ -3,8 +3,8 @@ title: Bit Garden
 author: Lantern Launch Team
 desc: Pour sand, water, seeds, wax and fire into a little night garden and watch them come alive: seeds drink and bloom, fire melts wax, water stops fire.
 genre: Sandbox
-poster: 900
-demo: 0:-
+poster: 840
+demo: 0:- 30:A 31:- 39:LEFT+DOWN 40:- 41:LEFT+DOWN 42:- 43:LEFT+DOWN 44:- 45:LEFT+DOWN 46:- 47:A 117:- 118:B 119:- 121:RIGHT+DOWN 147:RIGHT 165:- 166:RIGHT 167:- 168:RIGHT 169:- 170:RIGHT 171:- 172:A 232:- 233:B 234:- 236:LEFT+UP 257:LEFT 268:- 269:LEFT 270:- 271:LEFT 272:- 273:LEFT 274:- 275:A 305:- 306:B 307:- 308:B 309:- 310:B 311:- 312:B 313:- 314:B 315:- 317:UP+B 318:- 319:LEFT+A 336:- 337:A 357:- 419:B 420:- 421:B 422:- 424:DOWN+B 425:- 426:LEFT+DOWN 441:LEFT 463:- 464:LEFT 465:- 466:LEFT 467:- 468:LEFT 469:- 470:RIGHT+A 491:- 533:B 534:- 535:B 536:- 537:B 538:- 539:B 540:- 541:B 542:- 544:LEFT+UP 545:- 546:LEFT+UP 547:- 548:LEFT+UP 549:- 550:LEFT+UP 551:- 552:A 572:- 573:B 574:- 575:B 576:- 577:B 578:- 579:B 580:- 581:B 582:- 584:A 624:- 746:B 747:- 748:B 749:- 750:B 751:- 753:RIGHT+UP 763:RIGHT 796:- 797:RIGHT 798:- 799:RIGHT 800:- 801:RIGHT 802:- 803:A 823:- 824:RIGHT+UP 841:UP 846:- 847:UP 848:- 849:UP 850:- 851:UP 852:- 974:B 975:- 976:B 977:- 979:RIGHT+UP 990:RIGHT 1008:- 1009:RIGHT 1010:- 1011:RIGHT 1012:- 1013:RIGHT 1014:- 1015:A 1055:- 1056:B 1057:- 1058:B 1059:- 1061:LEFT+DOWN 1084:LEFT 1140:- 1141:LEFT 1142:- 1143:LEFT 1144:- 1145:LEFT 1146:- 1147:A 1167:- 1168:B 1169:- 1170:B 1171:- 1172:B 1173:- 1174:B 1175:- 1176:B 1177:- 1179:A 1219:-
 
 == code ==
 // BIT GARDEN — a falling-particle garden.
@@ -807,9 +807,14 @@ fn scene_title() {
       if pass == 0 {
         box_b(ox + x + 1, oy + y + 1, 2, 2, 0x21)
       } else {
+        // cream wax, shading to mist toward the foot of each letter
+        let fr = lit_y[k] & 7
         let top = 0x55
-        let bot = 0x45
-        if (y & 2) != 0 || lit_y[k] >= 12 { top = 0x45; bot = 0x44 }
+        let bot = 0x55
+        if fr >= 3 { bot = 0x45 }
+        if fr >= 4 { top = 0x45 }
+        if fr >= 5 { bot = 0x44 }
+        if fr >= 6 { top = 0x44 }
         put(ox + x, oy + y, top); put(ox + x + 1, oy + y, top)
         put(ox + x, oy + y + 1, bot); put(ox + x + 1, oy + y + 1, bot)
       }
@@ -1092,13 +1097,15 @@ fn attract() {
     put(x, 0, 0xA5)
     wake(x, 0)
   }
-  // keep the water from flooding the letters: the soil drinks the lowest row
-  if (attract_t & 3) == 0 {
-    let x = 1 + rnd(GW - 2)
-    for y in 40..GH - 1 {
-      let i = idx(x, y)
-      if kindt[grid[i]] == K_WATER && kindt[grid[i + GW]] == K_WALL { grid[i] = 0; wake(x, y); break }
-    }
+  if (attract_t & 1) == 0 { soak() }
+}
+
+// the soil drinks: water resting on soil in a random column sinks away (title and free garden)
+fn soak() {
+  let x = 1 + rnd(GW - 2)
+  for y in 20..GH - 1 {
+    let i = idx(x, y)
+    if kindt[grid[i]] == K_WATER && kindt[grid[i + GW]] == K_WALL { grid[i] = 0; wake(x, y); return }
   }
 }
 
@@ -1139,8 +1146,9 @@ fn update_play() {
       let r = check_goal()
       if r > 0 { clear_chal() } else if r < 0 { state = ST_FAIL; state_t = 0; play(28); shake = 12 }
     }
-  } else if (state_t % 90) == 0 && rnd(3) == 0 {
-    spawn(fix(10 + rnd(170)), fix(10 + rnd(60)), P_FLY)
+  } else {
+    if (state_t & 1) == 0 { soak() }
+    if (state_t % 90) == 0 && rnd(3) == 0 { spawn(fix(10 + rnd(170)), fix(10 + rnd(60)), P_FLY) }
   }
 }
 
