@@ -667,6 +667,33 @@ test('code of exactly 65,536 bytes is accepted and runs; one byte more is E_LIMI
   assert.match(over.message, /65536/)
 })
 
+test('jumps reach across almost the whole code ROM', () => {
+  // jump operands are 16-bit absolute addresses; a loop body and an if/else of about
+  // 63 KB put targets above 0x8000 and close to the end of the ROM
+  const rep = (k, line) => Array.from({ length: k }, () => line).join('\n')
+  const loop = `var n = 0\nfn init() {\n for i in 0..2 {\n${rep(7200, 'n += 1')}\n }\n trace(n)\n}`
+  assert.ok(good(loop).code.length > 64000)
+  assert.deepEqual(out(loop), ['14400'])
+  const branches = `var n = 0
+fn init() {
+  let k = 0
+  while true {
+    k += 1
+    if k > 2 { break }
+    if k == 1 {
+${rep(3500, 'n += 1')}
+    } else {
+${rep(3500, 'n += 2')}
+    }
+  }
+  trace(n)
+  last()
+}
+fn last() { trace(77) }`
+  assert.ok(good(branches).code.length > 63000)
+  assert.deepEqual(out(branches), ['10500', '77'])
+})
+
 test('one function with too many parameters gets one E_LIMIT', () => {
   const params = (k) => Array.from({ length: k }, (_, i) => `p${i}: int`).join(', ')
   good(`fn f(${params(255)}) { }`)
