@@ -1,5 +1,7 @@
 // The on-screen piano of the instrument editor: two octaves of keys you can press with
-// the mouse or a finger, each labelled with the computer key that plays it.
+// the mouse or a finger, each labelled with the computer key that plays it. For the
+// keyboard the piano is one Tab stop: the arrow keys move along the keys in pitch
+// order (Home / End to the ends) and Enter or Space plays the focused key.
 
 import { h } from '../../lib/ui.js'
 import { BLACK_KEYS, noteName, noteNumber } from './notes.js'
@@ -20,10 +22,23 @@ export function piano({ octave, onDown, onUp }) {
   const keysByNote = new Map()
   /** @type {Map<number, any>} pointerId → token */
   const held = new Map()
+  /** @type {HTMLElement[]} the playable keys in pitch order */
+  let ordered = []
+  /** Semitone (0–23) of the key that takes the Tab stop. */
+  let rover = 0
+
+  const setRover = (i, focus) => {
+    if (ordered.length === 0) return
+    const index = Math.max(0, Math.min(ordered.length - 1, i))
+    ordered.forEach((key, k) => (key.tabIndex = k === index ? 0 : -1))
+    rover = Number(ordered[index].dataset.semis)
+    if (focus) ordered[index].focus({ preventScroll: false })
+  }
 
   const build = (first) => {
     el.textContent = ''
     keysByNote.clear()
+    ordered = []
     const whites = h('div.sound-piano__whites')
     const blacks = h('div.sound-piano__blacks', { 'aria-hidden': 'false' })
     let whiteIndex = 0
@@ -39,14 +54,17 @@ export function piano({ octave, onDown, onUp }) {
           type: 'button',
           class: [black ? 'sound-key--black' : 'sound-key--white'],
           disabled: note === 0,
-          dataset: { note },
+          dataset: { note, semis },
           'aria-label': note ? `${noteName(note)}, computer key ${label}` : 'No note',
           style: black ? { '--at': String(whiteIndex) } : undefined,
         },
         h('span.sound-key__label', { 'aria-hidden': 'true' }, label),
         s === 0 && !black ? h('span.sound-key__name', { 'aria-hidden': 'true' }, note ? noteName(note) : '') : null
       )
-      if (note) keysByNote.set(note, key)
+      if (note) {
+        keysByNote.set(note, key)
+        ordered.push(key)
+      }
       if (black) blacks.append(key)
       else {
         whites.append(key)
@@ -55,6 +73,8 @@ export function piano({ octave, onDown, onUp }) {
     }
     el.style.setProperty('--whites', String(whiteIndex))
     el.append(whites, blacks)
+    const keep = ordered.findIndex((key) => Number(key.dataset.semis) >= rover)
+    setRover(keep < 0 ? ordered.length - 1 : keep, false)
   }
 
   const press = (event) => {
@@ -67,6 +87,7 @@ export function piano({ octave, onDown, onUp }) {
     } catch {
       // Synthetic events have no capture; the up still arrives.
     }
+    setRover(ordered.indexOf(key), false)
     const note = Number(key.dataset.note)
     held.set(event.pointerId, { token: onDown(note), note })
     key.classList.add('is-down')
@@ -78,10 +99,21 @@ export function piano({ octave, onDown, onUp }) {
     keysByNote.get(entry.note)?.classList.remove('is-down')
     onUp(entry.token)
   }
-  // Enter or Space on a focused key plays a short note.
+  const MOVES = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }
+  // Enter or Space on a focused key plays a short note; arrows move between keys.
   const keyPress = (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return
     const key = event.target instanceof Element ? event.target.closest('.sound-key') : null
+    if (key && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const at = ordered.indexOf(key)
+      const to = event.key in MOVES ? at + MOVES[event.key] : event.key === 'Home' ? 0 : event.key === 'End' ? ordered.length - 1 : null
+      if (to !== null) {
+        event.preventDefault()
+        event.stopPropagation()
+        setRover(to, true)
+        return
+      }
+    }
+    if (event.key !== 'Enter' && event.key !== ' ') return
     if (!key || event.repeat) return
     event.preventDefault()
     event.stopPropagation()

@@ -6,7 +6,7 @@
 import { h } from '../../lib/ui.js'
 import {
   PATTERN_COUNT, PATTERN_ROWS, readRows, patternLength, patternSpeed, patternUses, patternTicks,
-  setRow, setRowPart, setSpeed, setLength, clearRows, insertRow, deleteRow, transposeRows,
+  setRow, setRowPart, setSpeed, setLength, clearRows, insertRow, deleteRow, transposeRows, transposeBlocker,
   copyRows, pasteRows, copyPattern, DEFAULT_SPEED,
 } from './audio-data.js'
 import { noteName, NOTE_OFF, OCTAVE_MIN, OCTAVE_MAX } from './notes.js'
@@ -350,6 +350,13 @@ export function patternsView(S) {
       case 'transpose': {
         let moved = 0
         const n = action.semitones
+        const blocker = transposeBlocker(S.audio(), p, whole.from, whole.to, n)
+        if (blocker !== null) {
+          // Non-breaking hyphens keep a note name such as B-8 on one line.
+          const nb = (text) => text.replace(/-/g, '\u2011')
+          say(`Cannot move ${selected ? 'the selection' : 'the pattern'} ${n > 0 ? 'up' : 'down'}: ${nb(noteName(blocker))} would go ${n > 0 ? `above ${nb('B-8')}` : `below ${nb('C-1')}`}, the ${n > 0 ? 'highest' : 'lowest'} note`)
+          break
+        }
         S.edit(`Transpose pattern ${p} ${n > 0 ? 'up' : 'down'}`, (a) => {
           moved = transposeRows(a, p, whole.from, whole.to, n)
         })

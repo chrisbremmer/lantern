@@ -249,11 +249,27 @@ export function deleteRow(audio, p, row) {
 }
 
 /**
- * Move the notes on rows `from`…`to` by some semitones (12 = an octave). A note that
- * would leave the range C-1…B-8 stays where it is.
+ * The first note on rows `from`…`to` that cannot move by `semitones` without leaving
+ * the range C-1…B-8, or null when they all can.
+ * @returns {number | null}
+ */
+export function transposeBlocker(audio, p, from, to, semitones) {
+  const length = patternLength(audio, p)
+  for (let r = Math.max(0, from); r <= Math.min(to, length - 1); r++) {
+    const note = readRow(audio, p, r).note
+    if (note >= NOTE_FIRST && note <= NOTE_LAST && transposeNote(note, semitones) === note && semitones !== 0) return note
+  }
+  return null
+}
+
+/**
+ * Move the notes on rows `from`…`to` by some semitones (12 = an octave). The notes move
+ * together or not at all: if any of them would leave the range C-1…B-8 nothing changes
+ * (moving only some would bend the melody), see transposeBlocker.
  * @returns {number} how many notes moved
  */
 export function transposeRows(audio, p, from, to, semitones) {
+  if (transposeBlocker(audio, p, from, to, semitones) !== null) return 0
   const length = patternLength(audio, p)
   let moved = 0
   for (let r = Math.max(0, from); r <= Math.min(to, length - 1); r++) {
