@@ -800,7 +800,7 @@ export function mount(el, ctx) {
   listen(workspace, 'change', (event) => {
     const section = event.detail?.section
     if (section === 'map') {
-      if (!committing) editor.mapChangedOutside()
+      if (!committing) editor.mapChangedOutside({ kind: event.detail?.kind })
       schedule('view', 'minimap', 'status')
     } else if (section === 'sprites') {
       schedule('pictures', 'minimap', 'status')

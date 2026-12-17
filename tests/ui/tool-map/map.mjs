@@ -131,6 +131,19 @@ export default async (page) => {
   await dragCells(page, [[20, 5], [20, 6], [20, 8]])
   equal(await cells(page, [[20, 5], [21, 5], [20, 8], [21, 8]]), [0, 0, 1, 2], 'dragging the selection moves the tiles')
   equal([(await mapState(page)).selection, (await mapState(page)).undoLabel], ['20,8,2,1', 'Move tiles'], 'the selection follows; one step')
+  // Undo takes the outline back with the tiles (it used to stay, dashed, over the empty
+  // cells the tiles were moved to); redo moves both again.
+  await page.click('[data-action=undo]')
+  await page.frames(2)
+  equal(await cells(page, [[20, 5], [21, 5], [20, 8], [21, 8]]), [1, 2, 0, 0], 'undo puts the tiles back')
+  s = await mapState(page)
+  equal([s.selection, s.statusSel], ['20,5,2,1', 'selection 2 × 1 at 20, 5'], 'and the selection with them')
+  await shot('02b-move-undone')
+  await page.click('[data-action=redo]')
+  await page.frames(2)
+  equal(await cells(page, [[20, 5], [20, 8], [21, 8]]), [0, 1, 2], 'redo moves the tiles again')
+  equal((await mapState(page)).selection, '20,8,2,1', 'and the selection with them')
+  await page.eval(() => document.querySelector('.map-canvas').focus())
 
   await page.key('c', { mods: [mod] })
   await page.key('Escape')

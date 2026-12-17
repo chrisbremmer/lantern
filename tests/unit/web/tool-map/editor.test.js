@@ -352,3 +352,149 @@ describe('staying in sync', () => {
     assert.ok(events.includes('map'))
   })
 })
+
+describe('the selection follows undo and redo', () => {
+  /** As web/tools/map.js wires it: the workspace's changes reach mapChangedOutside. */
+  function wired(text = EMPTY) {
+    const ws = new Workspace({ cart: text })
+    let committing = false
+    const editor = createEditor({
+      getMap: () => ws.cart.map,
+      commit: (label, map, { merge }) => {
+        committing = true
+        try {
+          return ws.edit('map', label, (cart) => cart.map.set(map), { merge })
+        } finally {
+          committing = false
+        }
+      },
+    })
+    ws.addEventListener('change', (event) => {
+      if (event.detail.section === 'map' && !committing) editor.mapChangedOutside({ kind: event.detail.kind })
+    })
+    ws.addEventListener('load', () => editor.mapChangedOutside({ newCart: true }))
+    return { ws, editor, map: () => ws.cart.map }
+  }
+
+  /** Paint a 2 x 2 block of tile 5 at (1, 1) and select it. */
+  function block(editor) {
+    editor.setBrush({ w: 2, h: 2, tiles: Uint8Array.of(5, 5, 5, 5) })
+    drag(editor, [[1, 1]])
+    editor.setTool('select')
+    drag(editor, [[1, 1], [2, 2]])
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 })
+  }
+
+  test('undoing a move puts the outline back with the tiles; redo moves both again', () => {
+    const { ws, editor, map } = wired()
+    block(editor)
+    drag(editor, [[1, 1], [6, 4]])
+    assert.deepEqual(editor.selection, { x: 6, y: 4, w: 2, h: 2 })
+    assert.equal(map()[at(6, 4)], 5)
+    assert.equal(ws.undoLabel, LABELS.move)
+
+    ws.undo()
+    assert.equal(map()[at(1, 1)], 5, 'the tiles are back')
+    assert.equal(map()[at(6, 4)], 0, 'and gone from where they were moved to')
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 }, 'the outline is around the tiles again, not over empty cells')
+
+    ws.redo()
+    assert.equal(map()[at(6, 4)], 5)
+    assert.deepEqual(editor.selection, { x: 6, y: 4, w: 2, h: 2 })
+  })
+
+  test('nudges merged into one undo step come back as one', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    editor.nudge(1, 0)
+    editor.nudge(1, 0)
+    editor.nudge(0, 1)
+    assert.deepEqual(editor.selection, { x: 3, y: 2, w: 2, h: 2 })
+    assert.equal(ws.undoLabel, LABELS.nudge)
+    ws.undo()
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 })
+    assert.equal(ws.undoLabel, LABELS.paint, 'the three nudges were one step')
+    ws.redo()
+    assert.deepEqual(editor.selection, { x: 3, y: 2, w: 2, h: 2 })
+  })
+
+  test('a duplicate (alt-drag) and a paste: undo restores the selection before them', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    drag(editor, [[1, 1], [10, 1]], { alt: true })
+    assert.deepEqual(editor.selection, { x: 10, y: 1, w: 2, h: 2 })
+    editor.copy()
+    editor.paste(20, 5)
+    assert.deepEqual(editor.selection, { x: 20, y: 5, w: 2, h: 2 })
+    ws.undo()
+    assert.deepEqual(editor.selection, { x: 10, y: 1, w: 2, h: 2 }, 'undoing the paste')
+    ws.undo()
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 }, 'undoing the duplicate')
+    ws.redo()
+    ws.redo()
+    assert.deepEqual(editor.selection, { x: 20, y: 5, w: 2, h: 2 })
+  })
+
+  test('undo several steps back and redo them one by one', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    drag(editor, [[1, 1], [4, 1]])
+    drag(editor, [[4, 1], [4, 6]])
+    ws.undo()
+    assert.deepEqual(editor.selection, { x: 4, y: 1, w: 2, h: 2 })
+    ws.undo()
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 })
+    ws.undo()
+    assert.equal(editor.selection, null, 'before the paint stroke there was no selection')
+    ws.redo()
+    assert.equal(editor.selection, null)
+    ws.redo()
+    assert.deepEqual(editor.selection, { x: 4, y: 1, w: 2, h: 2 })
+    ws.redo()
+    assert.deepEqual(editor.selection, { x: 4, y: 6, w: 2, h: 2 })
+  })
+
+  test('a new step after an undo starts history afresh', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    drag(editor, [[1, 1], [6, 1]])
+    ws.undo()
+    editor.nudge(0, 3)
+    assert.equal(ws.canRedo, false)
+    ws.undo()
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 })
+    ws.redo()
+    assert.deepEqual(editor.selection, { x: 1, y: 4, w: 2, h: 2 })
+  })
+
+  test('undoing a map change the editor did not make clears the selection', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    ws.edit('map', 'From elsewhere', (cart) => cart.map.fill(9, 0, 50))
+    assert.deepEqual(editor.selection, { x: 1, y: 1, w: 2, h: 2 }, 'an edit from elsewhere leaves it alone')
+    ws.undo()
+    assert.equal(editor.selection, null)
+  })
+
+  test('undo in the middle of a move drops the move and its outline', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    editor.pointerDown(1, 1)
+    editor.pointerMove(5, 5)
+    assert.deepEqual(editor.selection, { x: 5, y: 5, w: 2, h: 2 })
+    ws.undo() // the paint stroke
+    assert.equal(editor.busy, false)
+    assert.equal(editor.selection, null, 'back to before the stroke, when nothing was selected')
+  })
+
+  test('a new cart forgets the history', () => {
+    const { ws, editor } = wired()
+    block(editor)
+    drag(editor, [[1, 1], [6, 1]])
+    ws.load(EMPTY)
+    assert.equal(editor.selection, null)
+    ws.edit('map', 'Elsewhere', (cart) => (cart.map[0] = 3))
+    ws.undo()
+    assert.equal(editor.selection, null)
+  })
+})

@@ -7,6 +7,11 @@
 // *draft* (a private copy of the map); the cart is written once, on release, through
 // the `commit` function the page provides (which calls `workspace.edit`). Until then
 // `editor.map` is the draft, and that is what the page draws.
+//
+// The selection is not part of the cart, but it goes with the tiles it outlines: each
+// step the editor commits remembers the selection before and after it, and when the
+// workspace undoes or redoes one of those steps (`mapChangedOutside({ kind })`), the
+// selection comes back with the tiles instead of staying where they were moved to.
 
 import {
   MAP_W,
@@ -60,6 +65,17 @@ export const LABELS = Object.freeze({
   nudge: 'Nudge tiles',
 })
 
+/** How many of its own steps the editor remembers the selection for. */
+const SELECTION_HISTORY = 100
+
+/**
+ * @typedef {object} SelectionStep  one committed step, as the editor saw it
+ * @property {Rect | null} before   the selection before the step
+ * @property {Rect | null} after    the selection after it
+ * @property {Uint8Array} mapBefore the map before the step
+ * @property {Uint8Array} mapAfter  the map after it
+ */
+
 /**
  * @param {object} o
  * @param {() => Uint8Array} o.getMap  the cart's map as it is now (8192 bytes)
@@ -83,23 +99,67 @@ export function createEditor({ getMap, commit, onChange = () => {} }) {
   let draft = null
   /** @type {any} */
   let gesture = null
+  /** The map and selection when the draft was started. */
+  let draftFrom = /** @type {{ map: Uint8Array, selection: Rect | null } | null} */ (null)
+  /** Steps this editor committed (newest last), and the ones undone (most recent last). */
+  /** @type {SelectionStep[]} */
+  let done = []
+  /** @type {SelectionStep[]} */
+  let undone = []
 
   const clampX = (x) => Math.max(0, Math.min(MAP_W - 1, x))
   const clampY = (y) => Math.max(0, Math.min(MAP_H - 1, y))
 
   const startDraft = () => {
     draft = new Uint8Array(getMap())
+    draftFrom = { map: new Uint8Array(draft), selection }
     return draft
   }
 
-  /** End the gesture or action: write the draft to the cart as one step. */
+  /**
+   * End the gesture or action: write the draft to the cart as one step. The selection
+   * must already be where the step leaves it.
+   */
   const finish = (label, merge = false) => {
     const map = draft
+    const from = draftFrom
     draft = null
+    draftFrom = null
     gesture = null
     const changed = map ? commit(label, map, { merge }) : false
+    if (changed && from) {
+      done.push({ before: from.selection, after: selection, mapBefore: from.map, mapAfter: new Uint8Array(getMap()) })
+      if (done.length > SELECTION_HISTORY) done = done.slice(-SELECTION_HISTORY)
+      undone = []
+    }
     onChange('map')
     return changed
+  }
+
+  /**
+   * The map was undone or redone to `now`: find the step of ours that did it (several,
+   * when the workspace merged them into one) and put the selection where it was.
+   * @returns {boolean} true when the step was ours and the selection was restored
+   */
+  const followHistory = (kind, now) => {
+    if (kind === 'undo') {
+      for (let i = done.length - 1; i >= 0; i--) {
+        if (!sameMap(done[i].mapBefore, now)) continue
+        const steps = done.splice(i)
+        for (let k = steps.length - 1; k >= 0; k--) undone.push(steps[k])
+        selection = steps[0].before
+        return true
+      }
+    } else if (kind === 'redo') {
+      for (let i = undone.length - 1; i >= 0; i--) {
+        if (!sameMap(undone[i].mapAfter, now)) continue
+        const steps = undone.splice(i).reverse()
+        done.push(...steps)
+        selection = steps[steps.length - 1].after
+        return true
+      }
+    }
+    return false
   }
 
   const setSelection = (rect) => {
@@ -332,6 +392,7 @@ export function createEditor({ getMap, commit, onChange = () => {} }) {
       const g = gesture
       gesture = null
       draft = null
+      draftFrom = null
       if (g.kind === 'move') selection = g.from
       if (g.kind === 'select' && !g.moved && !g.had) selection = null
       onChange('map')
@@ -341,13 +402,26 @@ export function createEditor({ getMap, commit, onChange = () => {} }) {
 
     /**
      * The map was changed by somebody else (undo, redo, another tool, a new cart):
-     * whatever was in progress is dropped. `newCart` also drops the selection.
-     * @param {{ newCart?: boolean }} [o]
+     * whatever was in progress is dropped. `newCart` also drops the selection and
+     * what the editor remembers of its steps. An undo or redo of a step this editor
+     * made puts the selection back where it was at that point (after undoing a move,
+     * the outline goes back with the tiles). An undo or redo of a step it does not
+     * know clears the selection, which may no longer outline anything.
+     * @param {{ newCart?: boolean, kind?: string }} [o]  kind: the workspace change's
+     *   kind ('edit', 'undo' or 'redo')
      */
-    mapChangedOutside({ newCart = false } = {}) {
+    mapChangedOutside({ newCart = false, kind = 'edit' } = {}) {
+      if (gesture?.kind === 'move') selection = gesture.from
       gesture = null
       draft = null
-      if (newCart) selection = null
+      draftFrom = null
+      if (newCart) {
+        selection = null
+        done = []
+        undone = []
+      } else if (kind === 'undo' || kind === 'redo') {
+        if (!followHistory(kind, getMap())) selection = null
+      }
       onChange('map')
       onChange('selection')
     },
@@ -391,12 +465,13 @@ export function createEditor({ getMap, commit, onChange = () => {} }) {
       const want = given ? { x, y } : selection ? { x: selection.x, y: selection.y } : { x: 0, y: 0 }
       const at = clampPosition(want.x, want.y, clipboard.w, clipboard.h)
       stamp(startDraft(), at.x, at.y, clipboard)
+      selection = clipRect({ x: at.x, y: at.y, w: clipboard.w, h: clipboard.h })
       finish(LABELS.paste)
       if (tool !== 'select') {
         tool = 'select'
         onChange('tool')
       }
-      setSelection({ x: at.x, y: at.y, w: clipboard.w, h: clipboard.h })
+      onChange('selection')
       return selection
     },
 
@@ -412,13 +487,20 @@ export function createEditor({ getMap, commit, onChange = () => {} }) {
       const to = clampPosition(selection.x + dx, selection.y + dy, selection.w, selection.h)
       if (to.x === selection.x && to.y === selection.y) return false
       const map = startDraft()
-      const moved = moveRegion(map, getMap(), selection, to.x, to.y)
+      selection = clipRect(moveRegion(map, getMap(), selection, to.x, to.y))
       finish(LABELS.nudge, true)
-      setSelection(moved)
+      onChange('selection')
       return true
     },
   }
   return editor
+}
+
+/** @param {Uint8Array} a @param {Uint8Array} b */
+function sameMap(a, b) {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
 }
 
 function sameRect(a, b) {
