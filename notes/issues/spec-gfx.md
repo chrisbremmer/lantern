@@ -74,3 +74,20 @@ on it.
 "Must be fast" has no number in the spec. The guards in `perf.test.js` use 100 ms for
 the fastest of five tries; a correct implementation needs microseconds, a loop over the
 whole shape needs a second or more.
+
+## What the Gpu did in the open corners when these tests were written
+
+Black-box probes of `src/machine/gpu.js` (commit `72e4a29`), recorded for whoever
+settles the questions above. None of this is asserted by a test.
+
+| Question | Observed |
+|---|---|
+| 1. Are `w`, `h`, `r` clamped to 16 bits? | Yes: `fill(-32768, 0, 65736, 1, c)` and `disc(-32768, 0, 65536, c)` stop where a clamped size would. |
+| 2. Are `tiles()` cells past 32767 clamped again? | No: with `x = 32000` the cells keep their 8-pixel spacing past 32767. (The reference model in `tests/spec/gfx/model.js` does clamp again, by calling its own `sprite`; the tests avoid the case.) |
+| 3. `print("AB", 40000, 0, 7)` returns | 32779 — the clamped x plus 12. `print("AB", 32760, 0, 7)` returns 32772: the pen is not clamped. |
+| 5. `clip(100, 60, 2147483647, 2147483647)` stores | `100, 60, 92, 68` — exact arithmetic, as the test expects. |
+
+## Running a longer soak
+
+`GFX_FUZZ_SCALE=12 GFX_FUZZ_SEED=99 node --test "tests/spec/gfx/differential.test.js"`
+runs twelve times as many random cases on different seeds (about a minute).

@@ -304,7 +304,8 @@ function tilesArgs(rng, camX, camY, win = FULL) {
     if (lastRow >= 0 && clamp16(y) + 8 * lastRow > 32767) continue
     return [mx, my, x, y, w, h, mask]
   }
-  return [0, 0, camX, camY, 4, 4, mask]
+  // (only reached when the camera sits at the very end of the range) 4 × 4 cells that end at the camera origin
+  return [0, 0, camX - 24, camY - 24, 4, 4, mask]
 }
 
 function tilesCase(rng) {
