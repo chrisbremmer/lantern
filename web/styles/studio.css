@@ -1,1 +1,463 @@
-/* Styles for the studio view (web/views/studio.js). Use the tokens in tokens.css and your own class prefix; see docs/web-style-guide.md. */
+/* The studio frame (web/views/studio.js): the tool area with its tabs, the preview
+ * console, and the studio's controls in the top bar. Tools style themselves in
+ * tool-<name>.css. Tokens only; see docs/web-style-guide.md.
+ */
+
+/* ── Frame ─────────────────────────────────────────────────────────────── */
+
+.studio {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.studio[data-state='loading'] {
+  cursor: progress;
+}
+
+.studio-work {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.studio-work__tabs {
+  min-width: 0;
+  background: var(--bg-bench);
+}
+
+/* Every tool gets the same cell; only the one being shown is laid out. */
+.studio-stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.studio-tool {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-tool[hidden] {
+  display: none;
+}
+
+/* A tool that loads at once never shows this; a slow one shows it after a moment. */
+.studio-tool__loading {
+  display: grid;
+  place-items: center;
+  animation: studio-appear var(--t-slow) linear 200ms backwards;
+}
+
+@keyframes studio-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.studio-tool__failure {
+  overflow: auto;
+}
+
+.studio-tool__error {
+  display: block;
+  max-width: 100%;
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 4px solid var(--danger);
+  background: var(--bg-bench);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ── Preview console ───────────────────────────────────────────────────── */
+
+.studio-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-bench);
+}
+
+.studio-preview__controls {
+  border-bottom: var(--border) solid var(--line);
+}
+
+/* The wall the screen throws its light on: the room, not the bench. */
+.studio-preview__stage {
+  position: relative;
+  flex: none;
+  min-height: 176px;
+  padding: var(--sp-5);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.studio-preview__canvas:focus-visible {
+  outline-offset: 4px;
+}
+
+.studio-preview__hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.studio-preview__hint[hidden] {
+  display: none;
+}
+
+.studio-lamp {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.studio-lamp__light {
+  width: 8px;
+  height: 8px;
+  background: var(--c-dusk);
+}
+
+.studio-lamp[data-state='running'] {
+  color: var(--text-body);
+}
+
+.studio-lamp[data-state='running'] > .studio-lamp__light {
+  background: var(--ok);
+}
+
+.studio-lamp[data-state='paused'] > .studio-lamp__light {
+  background: var(--warn);
+}
+
+.studio-lamp[data-state='fault'] {
+  color: var(--text);
+}
+
+.studio-lamp[data-state='fault'] > .studio-lamp__light {
+  background: var(--danger);
+}
+
+.studio-lamp[data-state='halted'] > .studio-lamp__light {
+  background: var(--c-lavender);
+}
+
+.studio-preview__readout {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-top: var(--border) solid var(--line);
+}
+
+/* ── Build status and problems ─────────────────────────────────────────── */
+
+.studio-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--ctl);
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: var(--border) solid var(--line-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.studio-status__icon {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.studio-status[data-kind='ok'] > .studio-status__icon {
+  color: var(--ok);
+}
+
+.studio-status[data-kind='warn'] > .studio-status__icon {
+  color: var(--warn);
+}
+
+.studio-status[data-kind='error'] > .studio-status__icon {
+  color: var(--danger);
+}
+
+.studio-status[data-kind='none'] {
+  color: var(--text-dim);
+  font-weight: 400;
+}
+
+.studio-status__text {
+  min-width: 0;
+}
+
+.studio-status.is-flashing {
+  animation: studio-flash 0.6s steps(3, end);
+}
+
+@keyframes studio-flash {
+  0%,
+  66% {
+    background: var(--danger-edge);
+  }
+  33%,
+  100% {
+    background: none;
+  }
+}
+
+.studio-fault {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-bottom: var(--border) solid var(--line-soft);
+  box-shadow: inset 4px 0 0 var(--danger);
+  background: var(--bg-raised);
+}
+
+.studio-fault[hidden] {
+  display: none;
+}
+
+.studio-fault__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--danger);
+}
+
+.studio-fault__name {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.studio-fault__where {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.studio-fault__message {
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.studio-problems__scroll {
+  flex: 1 1 auto;
+}
+
+.studio-problems__scroll[hidden] {
+  display: none;
+}
+
+.studio-problem {
+  display: grid;
+  grid-template-columns: auto minmax(5ch, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 6px var(--sp-3);
+  border-bottom: var(--hair) solid var(--line-soft);
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-tight);
+  text-align: left;
+}
+
+.studio-problem__icon {
+  align-self: start;
+  margin-top: 1px;
+}
+
+.studio-problem--error > .studio-problem__icon {
+  color: var(--danger);
+}
+
+.studio-problem--warning > .studio-problem__icon {
+  color: var(--warn);
+}
+
+.studio-problem__where {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.studio-problem__message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+button.studio-problem:hover {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+button.studio-problem:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ── Meters ────────────────────────────────────────────────────────────── */
+
+.studio-meters {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  margin-top: auto;
+  padding: var(--sp-3);
+  border-top: var(--border) solid var(--line-soft);
+  font-size: var(--fs-sm);
+}
+
+/* ── The studio's part of the top bar ──────────────────────────────────── */
+
+.studio-bar {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.studio-bar__group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.studio-title {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 64px;
+  max-width: 320px;
+  height: var(--ctl);
+  padding: 0 var(--sp-2);
+  border: var(--border) solid transparent;
+  color: var(--text);
+  font-weight: 600;
+  transition: background-color var(--t-fast) linear, border-color var(--t-fast) linear;
+}
+
+.studio-title:hover {
+  border-color: var(--line-strong);
+  background: var(--bg-control);
+}
+
+.studio-title__icon {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.studio-title__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-title__mark {
+  flex: none;
+  padding: 0 var(--sp-1);
+  border: var(--hair) solid var(--line-strong);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.studio-title__mark[hidden] {
+  display: none;
+}
+
+/* ── Dialogs ───────────────────────────────────────────────────────────── */
+
+.studio-meta {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.studio-meta__group {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-1);
+  padding-top: var(--sp-3);
+  border-top: var(--border) solid var(--line-soft);
+}
+
+.studio-meta__legend {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.studio-meta__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.studio-import__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.studio-import__file {
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.studio-import__error {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 4px solid var(--warn);
+  background: var(--bg-well);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.studio-import__error[hidden] {
+  display: none;
+}
+
+.studio-prewrap {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-tool__loading,
+  .studio-status.is-flashing {
+    animation: none;
+  }
+}
