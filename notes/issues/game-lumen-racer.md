@@ -12,8 +12,12 @@ Notes that may help other game makers (not bugs):
 
 ## Takeover after the playtest (2026-12-17)
 
-No bugs found in the console, compiler or tools while fixing the playtest items. One
-note for other game makers, not a bug: `--text` can miss a number printed right after
-a label in the same colour family on a panel (it read "TIME LEFT   SEC" where the
-screenshot clearly shows "TIME LEFT 6 SEC"); the guide already says the screenshot
-wins.
+No bugs found in the console, compiler or tools while fixing the playtest items.
+
+Possible `--text` quirk (tools, minor): a single character in one colour printed
+between two words of another colour on the same line is dropped. Reproduce with
+`node src/cli/lantern.js run games/lumen-racer.lantern --input <the win script in
+games/notes/lumen-racer.md> --ticks 10226 --text 10225 --dump 10225`: the text output
+reads `@(36,52) c3: TIME LEFT   SEC`, while the dump shows the colour-5 "6" between
+the words. With a two-digit number ("TIME LEFT 20 SEC" at tick 3330) the number is
+reported as its own item. Work-around: trust the screenshot, as the guide says.
