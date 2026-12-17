@@ -133,12 +133,13 @@ export class Machine {
     /** @type {Fault | null} */
     this.fault = null
     /**
-     * The last presented frame, one colour index per pixel. Updated in place by every
-     * present: copy it if you need to keep a frame.
+     * The last presented frame, one colour index per pixel. Every present installs a
+     * new array, so a reference a host keeps is a stable snapshot of that frame —
+     * read `machine.front` again to see the next one.
      * @type {Uint8Array}
      */
     this.front = new Uint8Array(SCREEN_W * SCREEN_H)
-    /** The PALETTE bytes at the last present. Updated in place, like `front`. */
+    /** The PALETTE bytes at the last present; a new array per present, like `front`. */
     this.frontPalette = new Uint8Array(PALETTE_BYTES)
     /** Text of every trace() so far (at most TRACE_LIMIT entries). @type {string[]} */
     this.traceLog = []
@@ -310,8 +311,8 @@ export class Machine {
     this.paused = false
     this.fault = null
     this.traceLog = []
-    this.front.fill(0)
-    this.frontPalette.set(ram.subarray(REG.PALETTE, REG.PALETTE + PALETTE_BYTES))
+    this.front = new Uint8Array(SCREEN_W * SCREEN_H)
+    this.frontPalette = ram.slice(REG.PALETTE, REG.PALETTE + PALETTE_BYTES)
   }
 
   // -------------------------------------------------------------------------
@@ -466,13 +467,15 @@ export class Machine {
 
   _present() {
     const ram = this.ram
-    const front = this.front
+    // New arrays each time: a frame a host kept (a screenshot) must not change under it.
+    const front = new Uint8Array(SCREEN_W * SCREEN_H)
     for (let i = 0, j = 0; i < MEM.VRAM_SIZE; i++) {
       const b = ram[MEM.VRAM + i]
       front[j++] = b & 15
       front[j++] = b >> 4
     }
-    this.frontPalette.set(ram.subarray(REG.PALETTE, REG.PALETTE + PALETTE_BYTES))
+    this.front = front
+    this.frontPalette = ram.slice(REG.PALETTE, REG.PALETTE + PALETTE_BYTES)
     this._write32(REG.FRAME, this._read32(REG.FRAME) + 1)
   }
 

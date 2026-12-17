@@ -143,9 +143,11 @@ test('reset: the front buffer is cleared and the trace log starts empty', () => 
   const { m } = bootAsm(`PUSH8 0x55\nSTG8 0x0000\n${trace(1)}${END}`)
   m.tick(0, 0)
   const oldLog = m.traceLog
+  const shown = m.front
   assert.equal(m.front[0], 5)
   m.reset()
   assert.equal(m.front[0], 0)
+  assert.equal(shown[0], 5, 'a frame taken before the reset is left alone')
   assert.deepEqual(m.traceLog, [])
   assert.deepEqual(oldLog, ['1'], 'a log taken before the reset is not emptied behind the host’s back')
 })
@@ -285,6 +287,7 @@ test('the front buffer and palette snapshot only change at a present', () => {
   const front = m.front
   const palette = m.frontPalette
   m.tick(0, 0)
+  const first = { front: m.front, palette: m.frontPalette }
   assert.equal(m.front[0], 1)
   assert.equal(m.frontPalette[0], 101)
   m.ram[0x0000] = 9
@@ -295,9 +298,13 @@ test('the front buffer and palette snapshot only change at a present', () => {
   m.tick(0, 0)
   assert.equal(m.front[0], 2)
   assert.equal(m.frontPalette[0], 102)
-  assert.equal(m.front, front, 'front is updated in place')
-  assert.equal(m.frontPalette, palette)
   assert.equal(m.frontPalette.length, 48)
+  // a frame the host kept is a snapshot: later presents do not change it
+  assert.notEqual(m.front, first.front)
+  assert.equal(first.front[0], 1)
+  assert.equal(first.palette[0], 101)
+  assert.ok(front.every((c) => c === 0), 'nor the blank frame from before the first present')
+  assert.equal(palette[0], 0x0d)
 })
 
 // ---------------------------------------------------------------------------

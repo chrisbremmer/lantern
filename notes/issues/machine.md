@@ -61,9 +61,10 @@ proceed; each is covered by a test in `tests/unit/machine/`.
 
 ## Host-facing behaviour not pinned down by 07-interfaces.md
 
-17. **`front` / `frontPalette` are updated in place** (same typed arrays for the life
-    of the machine; zeroed / reset to the default palette on load and reset). A host
-    that keeps a frame — screenshots, replays — must copy them.
+17. **`front` / `frontPalette` are new arrays at every present** (and on load/reset,
+    where they are a blank frame and the default palette). A reference a host keeps —
+    a screenshot, a replay frame — is therefore a stable snapshot; a host must read
+    `machine.front` again after each presented tick rather than cache it once.
 18. **`traceLog` is replaced by a new array** on load/reset, so a log a host took
     earlier is not emptied behind its back.
 19. **Breakpoints.** `tick()` checks them before each instruction, sets `paused` and
