@@ -95,7 +95,7 @@ test('usage mistakes exit 2 and say what to do', () => {
     [['run', 'hello.lantern', '--shot-every', '0'], /--shot-every must be a whole number/],
     [['run', 'hello.lantern', '--quiet=yes'], /--quiet does not take a value/],
     [['run', 'hello.lantern', '--keys', '0:JUMP'], /--keys: input script line 1, token "0:JUMP": unknown button "JUMP"/],
-    [['run', 'hello.lantern', '--keys', '0:A', '--input', 'x.txt'], /either with --keys .* or with --input FILE, not both/],
+    [['run', 'hello.lantern', '--keys', '0:A', '--input', 'x.txt'], /give the input one way only: --keys "…", --input FILE or --demo \(got --keys and --input\)/],
     [['run', 'hello.lantern', '--watch', 'nope'], /--watch: cannot watch "nope": there is no global named "nope". The globals are: t\./],
     [['build', 'hello.lantern'], /needs to know where to write the ROM: lantern build hello.lantern -o hello.rom/],
     [['sheet', 'hello.lantern'], /needs to know where to write the picture: lantern sheet hello.lantern -o hello-sheet.png/],
