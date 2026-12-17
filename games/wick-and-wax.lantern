@@ -537,9 +537,14 @@ fn undo() -> bool {
   u_head = (u_head + UMAX - 1) % UMAX
   u_len -= 1
   let r = u_head
+  let crate_to = -1
+  let crate_from = -1
   for k in 0..u_n[r] {
     let j = u_n[r] - 1 - k
-    grid[u_ci[r * 3 + j]] = u_cv[r * 3 + j]
+    let i = u_ci[r * 3 + j]
+    let was = u_cv[r * 3 + j]
+    if was >> 4 == O_CRATE { crate_to = i } else if thing(i) == O_CRATE || ground(i) == T_BRIDGE { crate_from = i }
+    grid[i] = was
   }
   let old = ppos
   ppos = u_pos[r]
@@ -553,6 +558,12 @@ fn undo() -> bool {
   from_y = vis_y
   move_t = 0
   mc_from = -1
+  if crate_to >= 0 && crate_from >= 0 {
+    mc_from = crate_from
+    mc_to = crate_to
+    mc_t = 0
+    mc_splash = false
+  }
   if old != ppos { lean = fix(sgn(cell_x(old) - cell_x(ppos))) * 2.0 }
   return true
 }
@@ -802,20 +813,23 @@ fn update_pause() {
   if pressed(BTN_UP) { pause_sel = (pause_sel + 2) % 3; play(SFX_MOVE) }
   if pressed(BTN_DOWN) { pause_sel = (pause_sel + 1) % 3; play(SFX_MOVE) }
   if pressed(BTN_START) || pressed(BTN_B) {
-    pstate = P_PLAY
-    if wax <= 0 { pstate = P_BURNT }
+    resume()
     play(SFX_SELECT)
     return
   }
   if pressed(BTN_A) {
     play(SFX_SELECT)
-    if pause_sel == 0 {
-      pstate = P_PLAY
-      if wax <= 0 { pstate = P_BURNT }
-      else if draft[ppos] != 0 { pstate = P_BLOWN }
-    } else if pause_sel == 1 { restart() }
+    if pause_sel == 0 { resume() }
+    else if pause_sel == 1 { restart() }
     else { go(ST_SELECT) }
   }
+}
+
+// Leave the pause menu for whatever the candle was doing.
+fn resume() {
+  pstate = P_PLAY
+  if draft[ppos] != 0 { pstate = P_BLOWN }
+  else if wax <= 0 { pstate = P_BURNT }
 }
 
 fn ease_out(t: fix) -> fix { return 1.0 - (1.0 - t) * (1.0 - t) }
@@ -1250,20 +1264,23 @@ fn draw_failed() {
 fn draw_pause() {
   // darken the room behind the menu with dark scanlines
   for yy in OY..SCREEN_H step 2 { line(0, yy, SCREEN_W - 1, yy, 0) }
-  panel(56, 34, 80, 62)
-  shadow_center("PAUSED", 40, 6)
-  pause_item("RESUME", 0, 56)
-  pause_item("RESTART", 1, 68)
-  pause_item("ROOMS", 2, 80)
+  panel(40, 26, 112, 82)
+  shadow_center("PAUSED", 32, 6)
+  pause_item("RESUME", 0, 48)
+  pause_item("RESTART", 1, 60)
+  pause_item("ROOMS", 2, 72)
+  line(48, 86, 143, 86, 2)
+  print("B      UNDO", 52, 90, 3)
+  print("HOLD A RESTART", 52, 99, 3)
 }
 
 fn pause_item(s: str, n: int, y: int) {
   let c = 3
   if pause_sel == n {
     c = 5
-    sprite(SPR_FLAME + (state_t / 5) % 3, 66, y - 1)
+    sprite(SPR_FLAME + (state_t / 5) % 3, 64, y - 1)
   }
-  print(s, 78, y, c)
+  print(s, 76, y, c)
 }
 
 // ---------------------------------------------------------------- title
@@ -1335,7 +1352,9 @@ fn draw_title() {
   center("LIGHT THE FIRES BEFORE YOU MELT", 52, 4)
   // progress from save memory
   let sc = solved_count()
-  if sc > 0 {
+  if sc == 0 {
+    center("16 ROOMS WAIT IN THE DARK", 66, 3)
+  } else {
     let x = print("ROOMS LIT ", 34, 66, 3)
     x = print(sc, x, 66, 6)
     x = print("/16  ", x, 66, 3)
