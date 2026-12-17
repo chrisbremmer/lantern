@@ -1,0 +1,286 @@
+lantern cart v1
+title: Pools
+author: Lantern examples
+desc: Entity pools: shots, moths and sparks in fixed arrays, with particles and screen shake.
+genre: Example
+poster: 400
+demo: 0:A 40:A+LEFT 80:A 120:A+RIGHT 200:A 260:A+LEFT 330:A 380:A+RIGHT 450:A 520:A+LEFT 580:A+RIGHT 640:A
+
+== code ==
+// POOLS — many things on screen without a heap.
+//
+// Wick has no new/delete. Instead each kind of thing lives in a fixed-size array of
+// structs with an `alive` flag: spawning finds a slot that is not alive and fills it;
+// removing just clears the flag. Size each pool for the busiest moment you want, and
+// decide what happens when it is full (here: the new thing is simply not made).
+//
+// Hold A to fire, LEFT/RIGHT to move. Hits throw sparks; a moth that dies shakes the
+// screen.
+
+const MAX_SHOTS = 12
+const MAX_MOTHS = 8
+const MAX_SPARKS = 64
+const GROUND = 112
+
+struct Shot { x: fix, y: fix, alive: bool }
+struct Moth { x: fix, y: fix, phase: int, hp: int, flash: int, alive: bool }
+struct Spark { x: fix, y: fix, vx: fix, vy: fix, life: int, alive: bool }
+
+var shots: Shot[MAX_SHOTS]
+var moths: Moth[MAX_MOTHS]
+var sparks: Spark[MAX_SPARKS]
+
+var gun_x = 92.0
+var cooldown = 0          // frames until the next shot may be fired
+var spawn_in = 20         // frames until the next moth
+var shake = 0             // frames of screen shake left
+var score = 0
+
+// --- spawning -------------------------------------------------------------
+// A spawner returns a ref to the slot it filled, or nil when the pool is full. The
+// caller must check for nil: writing through a nil ref is not caught by the machine.
+
+fn new_spark() -> ref Spark {
+  for i in 0..MAX_SPARKS {
+    let s = &sparks[i]
+    if !s.alive {
+      s.alive = true
+      return s
+    }
+  }
+  return nil
+}
+
+// Throw n sparks out from (x, y) in random directions.
+fn burst(x: fix, y: fix, n: int, power: fix) {
+  for k in 0..n {
+    let s = new_spark()
+    if s == nil { return }                 // pool full: drop the rest
+    let angle = rndf()                     // a turn, 0 … 1
+    let speed = power * (0.3 + rndf())
+    s.x = x
+    s.y = y
+    s.vx = cos(angle) * speed
+    s.vy = sin(angle) * speed - 0.5
+    s.life = 14 + rnd(16)
+  }
+}
+
+fn fire() {
+  for i in 0..MAX_SHOTS {
+    let s = &shots[i]
+    if !s.alive {
+      s.alive = true
+      s.x = gun_x + 3
+      s.y = GROUND - 10
+      play(0)
+      return
+    }
+  }
+}
+
+fn spawn_moth() {
+  for i in 0..MAX_MOTHS {
+    let m = &moths[i]
+    if !m.alive {
+      m.alive = true
+      m.x = 16 + rnd(160)
+      m.y = -8
+      m.phase = rnd(256)
+      m.hp = 2
+      m.flash = 0
+      return
+    }
+  }
+}
+
+// --- the frame ------------------------------------------------------------
+
+fn update() {
+  if held(BTN_LEFT) { gun_x -= 1.5 }
+  if held(BTN_RIGHT) { gun_x += 1.5 }
+  gun_x = clamp(gun_x, 4, 180)
+  if cooldown > 0 { cooldown -= 1 }
+  if held(BTN_A) && cooldown == 0 {
+    fire()
+    cooldown = 7
+  }
+
+  spawn_in -= 1
+  if spawn_in <= 0 {
+    spawn_moth()
+    spawn_in = 25 + rnd(30)
+  }
+  if shake > 0 { shake -= 1 }
+
+  for i in 0..MAX_SHOTS {
+    let s = &shots[i]
+    if s.alive {
+      s.y -= 3.0
+      if s.y < -4.0 { s.alive = false }     // removal: clear the flag
+    }
+  }
+
+  for i in 0..MAX_MOTHS {
+    let m = &moths[i]
+    if !m.alive { continue }
+    m.phase += 3
+    m.y += 0.4
+    m.x += sin(fix(m.phase) / 256) * 0.7
+    if m.flash > 0 { m.flash -= 1 }
+    // Any shot inside the moth's box hits it. The box is a little smaller than the art.
+    for j in 0..MAX_SHOTS {
+      let s = &shots[j]
+      if s.alive && abs(s.x - (m.x + 4)) < 5.0 && abs(s.y - (m.y + 4)) < 5.0 {
+        s.alive = false
+        m.hp -= 1
+        m.flash = 4
+        burst(s.x, s.y, 4, 1.0)
+        if m.hp <= 0 {
+          m.alive = false
+          burst(m.x + 4, m.y + 4, 18, 1.8)
+          shake = 10
+          score += 10
+          play(1)
+        } else {
+          play(2)
+        }
+        break
+      }
+    }
+    if m.alive && m.y > fix(GROUND - 8) {
+      m.alive = false
+      burst(m.x + 4, fix(GROUND), 8, 1.0)
+      shake = 5
+    }
+  }
+
+  for i in 0..MAX_SPARKS {
+    let s = &sparks[i]
+    if !s.alive { continue }
+    s.x += s.vx
+    s.y += s.vy
+    s.vy += 0.06               // a little gravity
+    s.vx = s.vx * 0.95         // and air drag
+    s.life -= 1
+    if s.life <= 0 || s.y > fix(GROUND) { s.alive = false }
+  }
+}
+
+fn count_shots() -> int {
+  let n = 0
+  for i in 0..MAX_SHOTS { if shots[i].alive { n += 1 } }
+  return n
+}
+
+fn count_moths() -> int {
+  let n = 0
+  for i in 0..MAX_MOTHS { if moths[i].alive { n += 1 } }
+  return n
+}
+
+fn count_sparks() -> int {
+  let n = 0
+  for i in 0..MAX_SPARKS { if sparks[i].alive { n += 1 } }
+  return n
+}
+
+fn draw() {
+  clear(0)
+  // Screen shake: move the camera a few random pixels while `shake` lasts. The
+  // amount shrinks as the shake runs out.
+  if shake > 0 {
+    let a = shake / 3 + 1
+    camera(rnd(a * 2 + 1) - a, rnd(a * 2 + 1) - a)
+  }
+
+  for i in 0..10 { plot((i * 71 + 13) % 192, (i * 37 + 7) % 90 + 4, 2) }
+  fill(-8, GROUND, 208, 24, 1)
+  line(-8, GROUND, 200, GROUND, 2)
+
+  for i in 0..MAX_MOTHS {
+    let m = &moths[i]
+    if m.alive {
+      // A hit flashes the moth white for a few frames by remapping its colours.
+      if m.flash > 0 {
+        remap(3, 5)
+        remap(4, 5)
+      }
+      sprite(16 + frame() / 6 % 2, m.x, m.y)
+      remap()
+    }
+  }
+  for i in 0..MAX_SHOTS {
+    let s = &shots[i]
+    if s.alive {
+      fill(s.x, s.y, 2, 4, 6)
+      plot(s.x, s.y + 4, 7)
+      plot(s.x + 1, s.y + 5, 8)
+    }
+  }
+  for i in 0..MAX_SPARKS {
+    let s = &sparks[i]
+    if s.alive {
+      // Sparks cool as they age: white, yellow, orange, red.
+      let c = 8
+      if s.life > 6 { c = 7 }
+      if s.life > 12 { c = 6 }
+      if s.life > 20 { c = 5 }
+      plot(s.x, s.y, c)
+    }
+  }
+  sprite(1, gun_x, GROUND - 8)
+
+  camera()
+  print("POOLS", 4, 3, 6)
+  print(score, 160, 3, 5)
+  print("SHOTS", 4, 118, 3)
+  print(count_shots(), 36, 118, 4)
+  print("MOTHS", 62, 118, 3)
+  print(count_moths(), 94, 118, 4)
+  print("SPARKS", 118, 118, 3)
+  print(count_sparks(), 156, 118, 4)
+}
+== sprites ==
+; 1: the lantern turret
+# 1
+...33...
+..3..3..
+.666666.
+.677776.
+.678876.
+.677776.
+.666666.
+..2222..
+; 16, 17: a moth, wings up and wings level (drawn side by side as one 2x1 block)
+# 16 2x1
+4......4........
+44.88.44........
+44438444...88...
+.443344.44438444
+..4334..44433444
+..4334...443344.
+...33.....4..4..
+................
+== instruments ==
+0: wave=0 attack=0 decay=3 sustain=0 release=2 sweep=-24
+1: wave=5 attack=0 decay=14 sustain=0 release=4
+2: wave=1 attack=0 decay=4 sustain=0 release=2
+== patterns ==
+; 0: shot — a short falling chirp
+# 0 speed=1
+C-6 0 6
+...
+...
+; 1: a moth bursts — noise falling away
+# 1 speed=2
+C-4 1 f
+...
+G-3 1 c
+...
+...
+...
+; 2: a hit that does not kill
+# 2 speed=2
+A-5 2 a
+E-5 2 8
