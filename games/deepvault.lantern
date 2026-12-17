@@ -614,7 +614,6 @@ fn new_game() {
   red_t = 0
   white_t = 0
   cur = 0
-  say("THE VAULT IS DARK.", nil, nil, 4)
 }
 
 fn enter_floor(f: int, down: bool) {
@@ -666,6 +665,7 @@ fn enter_floor(f: int, down: bool) {
   act_t = 0
   buf_dir = -1
   buf_a = false
+  msg_t = 999                     // the last floor's news stays on the last floor
 }
 
 fn shove(i: int) {
@@ -1047,7 +1047,7 @@ fn update_stairs() {
   // Fade out, change floor at the darkest moment, fade in.
   if state_t == 31 && heart_t > 0 {
     heart_t = 0
-    say("THE DEEP HARDENS YOU. +1 HEART", nil, nil, 8)
+    say("YOU FEEL HARDIER. +1 HEART", nil, nil, 8)
     play(28)
   }
   if state_t == 12 && stairs_to >= 0 && !generated[stairs_to] {
@@ -1063,6 +1063,7 @@ fn update_stairs() {
   } else if state_t == 14 {
     fade = 0.0
     if stairs_to >= 0 { enter_floor(stairs_to, stairs_down) }
+    if starting { say("THE VAULT IS DARK.", nil, nil, 4) }
     starting = false
     banner_t = 0
   } else if state_t < 32 {
@@ -1097,11 +1098,25 @@ fn update_inv() {
   }
 }
 
+// A flask is worth pouring only if at least half of it fits in the lantern.
+fn flask_useful() -> bool { return oil <= OIL_MAX - FLASK / 2 }
+
+// Would using item k (0 potion, 1 oil, 2 flare) do anything now?
+fn item_useful(k: int) -> bool {
+  if k == 0 { return potions > 0 && hp < hp_max }
+  if k == 1 { return flasks > 0 && flask_useful() }
+  return flares > 0
+}
+
 fn use_item(k: int) -> bool {
   let cx = pfx + 4
   let cy = pfy + 4
   if k == 0 {
     if potions <= 0 { return false }
+    if hp >= hp_max {
+      say("YOU ARE WHOLE. KEEP IT.", nil, nil, 4)
+      return false
+    }
     potions -= 1
     let before = hp
     hp = min(hp_max, hp + 6)
@@ -1113,6 +1128,10 @@ fn use_item(k: int) -> bool {
   }
   if k == 1 {
     if flasks <= 0 { return false }
+    if !flask_useful() {
+      say("THE LANTERN IS NEARLY FULL.", nil, nil, 4)
+      return false
+    }
     flasks -= 1
     oil = min(OIL_MAX, oil + FLASK)
     burst(cx, cy - 2, 12, 7, 1.0)
@@ -1784,18 +1803,22 @@ fn draw_hud() {
   // Message bar.
   fill(0, 0, SCREEN_W, VIEW_Y - 1, 1)
   line(0, VIEW_Y - 1, SCREEN_W - 1, VIEW_Y - 1, 2)
+  let x = 2
   if msg_t < 240 {
     let c = msg_col
     if msg_t > 200 { c = 2 }
-    let x = print(msg_a, 2, 1, c)
+    x = print(msg_a, 2, 1, c)
     x = print(msg_b, x, 1, c)
     if msg_n != NO_NUM { x = print(msg_n, x, 1, c) }
-    print(msg_c, x, 1, c)
+    x = print(msg_c, x, 1, c)
   } else {
-    print(floor_name[cur], 2, 1, 2)
+    x = print(floor_name[cur], 2, 1, 2)
   }
-  let fx = print("B", 178, 1, 3)
-  print(cur + 1, fx, 1, 5)
+  // The floor number, unless a long message needs the room.
+  if x <= 176 {
+    let fx = print("B", 178, 1, 3)
+    print(cur + 1, fx, 1, 5)
+  }
 
   // Status bar.
   fill(0, HUD_Y, SCREEN_W, SCREEN_H - HUD_Y, 1)
@@ -1883,14 +1906,23 @@ fn draw_inv() {
   let what = "HEALS 6 (3 HEARTS)"
   if inv_sel == 1 { what = "REFILLS THE LANTERN" }
   if inv_sel == 2 { what = "BLINDS ALL IN SIGHT" }
-  print_c(what, 80, 4)
+  let wc = 4
+  if inv_sel == 0 && potions > 0 && hp >= hp_max {
+    what = "YOU ARE ALREADY WHOLE"
+    wc = 3
+  }
+  if inv_sel == 1 && flasks > 0 && !flask_useful() {
+    what = "LANTERN NEARLY FULL"
+    wc = 3
+  }
+  print_c(what, 80, wc)
   print_c("A USE    B CLOSE", 91, 3)
 }
 
 fn inv_row(k: int, spr: int, name: str, n: int) {
   let y = 39 + k * 13
   let c = 5
-  if n == 0 { c = 3 }
+  if !item_useful(k) { c = 3 }
   if k == inv_sel {
     fill(32, y - 2, 128, 12, 2)
     print(">", 34 + (gt >> 3) % 2, y, 6)
