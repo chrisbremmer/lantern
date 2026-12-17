@@ -14,6 +14,7 @@ import { CodeEditor } from './code/editor.js'
 import { createFindBar } from './code/find-bar.js'
 import { codeMarkers, buildSizes, formatBytes, plural } from './code/diagnostics.js'
 import { signatureOf } from './code/complete.js'
+import { SelectionHistory } from './code/history.js'
 
 /** How long after the last keystroke the code is checked by the compiler (ms). */
 const CHECK_DELAY = 250
@@ -33,6 +34,10 @@ export function mount(el, ctx) {
   let stale = false
   /** @type {any} */
   let lastResult = null
+  /** Sizes of the last build that worked, shown (dimmed) while the code does not build. */
+  let lastSizes = null
+  /** The selection before and after each of the editor's undo steps. */
+  const selections = new SelectionHistory()
 
   // ── Status bar ──
   const where = h('span.code-status__where', { 'aria-live': 'off' })
@@ -44,12 +49,13 @@ export function mount(el, ctx) {
   // ── Editor ──
   const editor = new CodeEditor({
     text: workspace.cart.code ?? '',
-    onEdit(text, label, merge) {
+    onEdit(text, label, merge, info) {
       editing = true
       try {
-        workspace.edit('code', label, (cart) => {
+        const changed = workspace.edit('code', label, (cart) => {
           cart.code = text
         }, { merge })
+        if (changed) selections.edit(label, merge, info.before, info.after, text, info.lengthBefore, Date.now())
       } catch (error) {
         console.error('Lantern code tool: an edit was refused', error)
         ui.toast(`That edit could not be kept: ${error.message}`, 'error')
@@ -62,7 +68,10 @@ export function mount(el, ctx) {
       find.refresh()
       scheduleCheck()
     },
-    onBreakMerge: () => workspace.breakMerge?.(),
+    onBreakMerge() {
+      workspace.breakMerge?.()
+      selections.breakMerge()
+    },
     onUndo: () => workspace.canUndo && workspace.undo(),
     onRedo: () => workspace.canRedo && workspace.redo(),
     onCaret(info) {
@@ -151,9 +160,14 @@ export function mount(el, ctx) {
     else [text, kind] = ['No problems', 'ok']
     check.textContent = text
     check.dataset.kind = kind
-    const s = buildSizes(lastResult)
-    sizes.textContent = s ? `Code ${formatBytes(s.code)} · Data ${formatBytes(s.data)} · RAM ${formatBytes(s.ram)} of 32 KB` : ''
-    sizes.title = s ? `Bytecode: ${s.code.toLocaleString('en-US')} of ${s.codeLimit.toLocaleString('en-US')} bytes. Data image: ${s.data.toLocaleString('en-US')} bytes. Globals reach ${s.ram.toLocaleString('en-US')} of ${s.ramLimit.toLocaleString('en-US')} bytes of RAM.` : ''
+    const fresh = buildSizes(lastResult)
+    if (fresh) lastSizes = fresh
+    const s = fresh ?? lastSizes
+    sizes.textContent = s ? `${fresh ? '' : 'Last good build: '}Code ${formatBytes(s.code)} · Data ${formatBytes(s.data)} · RAM ${formatBytes(s.ram)} of 32 KB` : ''
+    sizes.classList.toggle('is-stale', Boolean(s && !fresh))
+    sizes.title = s
+      ? `${fresh ? '' : 'From the last build that worked. '}Bytecode: ${s.code.toLocaleString('en-US')} of ${s.codeLimit.toLocaleString('en-US')} bytes. Data image: ${s.data.toLocaleString('en-US')} bytes. Globals reach ${s.ram.toLocaleString('en-US')} of ${s.ramLimit.toLocaleString('en-US')} bytes of RAM.`
+      : ''
   }
 
   function drawProblems() {
@@ -217,10 +231,18 @@ export function mount(el, ctx) {
   }
 
   function onChange(event) {
-    const sections = event.detail?.sections ?? [event.detail?.section]
-    if (editing || !sections.includes('code')) return
+    const detail = event.detail ?? {}
+    const sections = detail.sections ?? [detail.section]
+    // One event per section changed: count each step once.
+    if (editing || detail.section !== sections[0]) return
+    const code = workspace.cart.code ?? ''
+    let selection = null
+    if (detail.kind === 'undo') selection = selections.undo(code)
+    else if (detail.kind === 'redo') selection = selections.redo(code)
+    else selections.other()
+    if (!sections.includes('code')) return
     // Undo, redo or another tool changed the code.
-    editor.setText(workspace.cart.code ?? '', { cause: 'history' })
+    editor.setText(code, { cause: 'history', selection })
     stale = true
     showCheck()
     find.refresh()
@@ -228,6 +250,8 @@ export function mount(el, ctx) {
   }
 
   function onLoad() {
+    selections.clear()
+    lastSizes = null
     editor.setText(workspace.cart.code ?? '', { cause: 'load' })
     lastResult = null
     stale = true

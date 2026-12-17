@@ -136,6 +136,7 @@
 .code-sizer {
   display: flex;
   min-width: 100%;
+  min-height: 100%; /* a short program still has a gutter all the way down */
   width: max-content;
 }
 
@@ -418,6 +419,11 @@
   display: none;
 }
 
+/* The message pinned under a line after a jump: it scrolls with the text. */
+.code-note {
+  z-index: 3;
+}
+
 /* ── Completion ───────────────────────────────────────────────────────────── */
 
 .code-complete {
@@ -546,6 +552,10 @@
 .code-status__sizes {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.code-status__sizes.is-stale {
+  font-style: italic;
 }
 
 .code-status__check::before {

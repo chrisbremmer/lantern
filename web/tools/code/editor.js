@@ -43,11 +43,16 @@ const NAVIGATION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDow
  *
  * @typedef {object} EditorOptions
  * @property {string} text
- * @property {(text: string, label: string, merge: boolean) => void} onEdit  the text changed under the user's hands
+ * @property {(text: string, label: string, merge: boolean, info: EditInfo) => void} onEdit  the text changed under the user's hands
  * @property {() => void} [onBreakMerge]  the caret jumped: the next typing is a new undo step
  * @property {() => void} [onUndo]   the browser asked for an undo (Edit menu, context menu)
  * @property {() => void} [onRedo]
  * @property {(info: CaretInfo) => void} [onCaret]  the caret or selection moved
+ *
+ * @typedef {object} EditInfo
+ * @property {{ start: number, end: number }} before  the selection before the edit
+ * @property {{ start: number, end: number }} after   the selection after it
+ * @property {number} lengthBefore  the length of the text before it
  *
  * @typedef {object} CaretInfo
  * @property {number} line      1-based
@@ -77,6 +82,8 @@ export class CodeEditor {
   #current
   #hover
   #flash
+  #note
+  #noteTimer = 0
   #complete
   /** @type {Map<number, HTMLElement>} drawn line elements by line index */
   #lineEls = new Map()
@@ -100,6 +107,8 @@ export class CodeEditor {
   #declared = { version: -1, names: [] }
   /** @type {(() => void)[]} */
   #cleanup = []
+  /** The selection and length before the edit the browser is about to make. */
+  #before = { start: 0, end: 0, length: 0 }
 
   /** @param {EditorOptions} opts */
   constructor(opts) {
@@ -117,8 +126,9 @@ export class CodeEditor {
     this.#lines = h('div.code-lines', { 'aria-hidden': 'true' })
     this.#current = h('div.code-current', { 'aria-hidden': 'true' })
     this.#flash = h('div.code-flash', { 'aria-hidden': 'true', hidden: true })
+    this.#note = h('div.code-hover.code-note', { role: 'status', hidden: true })
     this.#complete = h('div.code-complete', { id: `${id}-complete`, role: 'listbox', 'aria-label': 'Completions', hidden: true })
-    this.#body = h('div.code-body', null, h('div.code-layer', { 'aria-hidden': 'true' }, this.#current, this.#flash, this.#lines), this.input, this.#complete)
+    this.#body = h('div.code-body', null, h('div.code-layer', { 'aria-hidden': 'true' }, this.#current, this.#flash, this.#lines), this.input, this.#note, this.#complete)
     this.#numbers = h('div.code-numbers')
     this.#gutter = h('div.code-gutter', { 'aria-hidden': 'true' }, this.#numbers)
     this.#sizer = h('div.code-sizer', null, this.#gutter, this.#body)
@@ -135,6 +145,7 @@ export class CodeEditor {
     this.#listen(this.input, 'beforeinput', (e) => this.#onBeforeInput(/** @type {InputEvent} */ (e)))
     this.#listen(this.input, 'keydown', (e) => this.#onKeyDown(/** @type {KeyboardEvent} */ (e)))
     this.#listen(this.input, 'pointerdown', () => {
+      this.#hideNote()
       this.#closeCompletion()
       this.#opts.onBreakMerge?.()
     })
@@ -196,18 +207,22 @@ export class CodeEditor {
    * Put text in from outside (a load, an undo or redo, another tool). Keeps the scroll
    * position; after an undo or redo the caret goes to the place that changed.
    * @param {string} text
-   * @param {{ cause?: 'load' | 'history' }} [opts]
+   * @param {{ cause?: 'load' | 'history', selection?: { start: number, end: number } | null }} [opts]
+   *   selection: where the caret goes (the selection before the undone step); without
+   *   it, to the end of what changed
    */
-  setText(text, { cause = 'history' } = {}) {
+  setText(text, { cause = 'history', selection = null } = {}) {
     const next = String(text ?? '')
     const before = this.input.value
     if (next === before && cause !== 'load') return
     const top = this.#scroller.scrollTop
     const left = this.#scroller.scrollLeft
-    const change = cause === 'load' ? null : diffText(before, next)
+    // When the change could be in several places ("\n  " taken out before another
+    // "\n  "), take the leftmost: that is where the undone typing began.
+    const change = cause === 'load' ? null : diffText(before, next, 0)
     const offsets = this.#markerOffsets()
     this.input.value = next
-    const docChange = this.doc.setText(next)
+    const docChange = this.doc.setText(next, 0)
     this.#closeCompletion()
     if (cause === 'load') {
       this.#markers = []
@@ -217,9 +232,13 @@ export class CodeEditor {
       this.#scroller.scrollLeft = 0
     } else {
       this.#setMarkersQuiet(moveMarkers(this.#markers, offsets, docChange, (o) => this.doc.positionOf(o)))
-      // The caret goes where the change happened: after what came back, or where text went.
-      const caret = change ? change.endAfter : Math.min(this.input.selectionEnd, next.length)
-      this.input.setSelectionRange(caret, caret)
+      if (selection && selection.end <= next.length && selection.start <= selection.end) {
+        this.input.setSelectionRange(selection.start, selection.end)
+      } else {
+        // The caret goes where the change happened: after what came back, or where text went.
+        const caret = change ? change.endAfter : Math.min(this.input.selectionEnd, next.length)
+        this.input.setSelectionRange(caret, caret)
+      }
       this.#scroller.scrollTop = top
       this.#scroller.scrollLeft = left
     }
@@ -237,6 +256,7 @@ export class CodeEditor {
    * @param {boolean} [merge]
    */
   apply(edit, label, merge = false) {
+    this.#before = { start: this.input.selectionStart, end: this.input.selectionEnd, length: this.input.value.length }
     const offsets = this.#markerOffsets()
     this.input.setRangeText(edit.insert, edit.from, edit.to, 'end')
     this.input.setSelectionRange(edit.selStart, edit.selEnd)
@@ -263,7 +283,12 @@ export class CodeEditor {
     this.#render()
     this.#revealCaret = true
     this.#updateCaret(true)
-    this.#opts.onEdit(this.input.value, label, merge)
+    const before = this.#before
+    this.#opts.onEdit(this.input.value, label, merge, {
+      before: { start: before.start, end: before.end },
+      after: { start: this.input.selectionStart, end: this.input.selectionEnd },
+      lengthBefore: before.length,
+    })
   }
 
   #onBeforeInput(event) {
@@ -274,6 +299,8 @@ export class CodeEditor {
     } else if (event.inputType === 'historyRedo') {
       event.preventDefault()
       this.#opts.onRedo?.()
+    } else {
+      this.#before = { start: this.input.selectionStart, end: this.input.selectionEnd, length: this.input.value.length }
     }
   }
 
@@ -295,6 +322,7 @@ export class CodeEditor {
   #onKeyDown(event) {
     if (event.isComposing || event.defaultPrevented) return
     const { key } = event
+    if (!['Shift', 'Control', 'Meta', 'Alt'].includes(key)) this.#hideNote()
     const mod = event.metaKey || event.ctrlKey
     const tabEscapes = this.#tabEscapes
     this.#tabEscapes = false
@@ -465,11 +493,25 @@ export class CodeEditor {
     this.#renderAll()
   }
 
-  /** Show a message by a line (0-based), as hovering its marker would. */
+  /**
+   * Pin a message under a line (0-based), for a jump from elsewhere: it scrolls with
+   * the text and goes away at the next key or click, or after a while.
+   */
   showMessageAt(index, text, severity = 'error') {
-    const top = this.#padTop + index * this.#lineHeight - this.#scroller.scrollTop
-    const box = this.#scroller.getBoundingClientRect()
-    this.#showHover(text, severity, box.left + this.#gutterWidth + this.#padLeft, box.top + top + this.#lineHeight + 4)
+    const note = this.#note
+    note.textContent = text
+    note.dataset.severity = severity
+    note.hidden = false
+    note.style.left = `${this.#padLeft}px`
+    note.style.top = `${this.#padTop + (index + 1) * this.#lineHeight + 2}px`
+    clearTimeout(this.#noteTimer)
+    this.#noteTimer = setTimeout(() => this.#hideNote(), 8000)
+  }
+
+  #hideNote() {
+    if (this.#note.hidden) return
+    clearTimeout(this.#noteTimer)
+    this.#note.hidden = true
   }
 
   /** The scroll position of the text, to keep across a remount. */
@@ -494,6 +536,7 @@ export class CodeEditor {
 
   destroy() {
     this.#destroyed = true
+    clearTimeout(this.#noteTimer)
     cancelAnimationFrame(this.#frame)
     cancelAnimationFrame(this.#caretFrame)
     for (const fn of this.#cleanup.splice(0)) fn()
@@ -928,12 +971,10 @@ export class CodeEditor {
     if (!c || !item) return
     this.#closeCompletion()
     const ta = this.input
-    const caret = ta.selectionEnd
-    // Take the rest of the word after the caret too, so completing in the middle of a name replaces it.
-    let to = caret
-    while (to < ta.value.length && /[A-Za-z0-9_]/.test(ta.value[to])) to++
+    // Insert, do not overwrite: a word right after the caret stays as it is.
+    const to = ta.selectionEnd
     const callable = item.kind === 'builtin' || item.kind === 'cast' || (item.kind === 'declared' && /^fn\b/.test(this.#declarationOf(item.name)))
-    const opensCall = callable && ta.value[to] !== '('
+    const opensCall = callable && ta.value[to] !== '(' && !/[A-Za-z0-9_]/.test(ta.value[to] ?? '')
     const insert = opensCall ? `${item.name}()` : item.name
     const at = c.start + item.name.length + (opensCall ? 1 : 0)
     this.apply({ from: c.start, to, insert, selStart: at, selEnd: at }, 'typing', true)

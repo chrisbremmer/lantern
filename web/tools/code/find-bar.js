@@ -103,10 +103,14 @@ export function createFindBar(editor, { storage }) {
     }
     editor.setMatches(matches, current)
     const none = matches.length === 0
+    // A button that is disabled while it has focus drops the focus on the page body,
+    // where Escape and the tool's keys no longer reach: keep it in the bar.
+    const lost = none && [prev, next, replaceOne, replaceEvery].includes(/** @type {any} */ (document.activeElement))
     prev.disabled = none
     next.disabled = none
     replaceOne.disabled = none
     replaceEvery.disabled = none
+    if (lost) replace.input.focus()
   }
 
   function showCount(capped = false) {

@@ -42,6 +42,11 @@ test('diffText uses the caret to pick among equal answers', () => {
   assert.deepEqual(diffText('hello', 'helllo'), { start: 4, endBefore: 4, endAfter: 5 })
   assert.deepEqual(diffText('hello', 'helllo', 3), { start: 2, endBefore: 2, endAfter: 3 })
   assert.equal(diffText('same', 'same'), null)
+  // A deletion slides left too: taking out "\n  " before another "\n  ".
+  assert.deepEqual(diffText('a\n  \n  b', 'a\n  b'), { start: 4, endBefore: 7, endAfter: 4 })
+  assert.deepEqual(diffText('a\n  \n  b', 'a\n  b', 0), { start: 1, endBefore: 4, endAfter: 1 })
+  // A replacement only slides when both sides allow it.
+  assert.deepEqual(diffText('xaay', 'xaby', 0), { start: 2, endBefore: 3, endAfter: 3 })
   assert.equal(countBreaks('a\nb\nc'), 2)
   assert.equal(countBreaks('a\nb\nc', 2), 1)
 })

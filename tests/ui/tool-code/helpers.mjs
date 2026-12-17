@@ -31,12 +31,17 @@ export function editorState(page) {
   })
 }
 
-/** Put the caret (or a selection) in the editor at offsets. */
-export function setCaret(page, start, end = start) {
-  return page.eval((a, b) => {
+/** Put the caret (or a selection) in the editor at offsets, and scroll its line into the middle of the view. */
+export async function setCaret(page, start, end = start) {
+  await page.eval((a, b) => {
     const ta = document.querySelector('.code-input')
-    ta.focus()
+    const sc = document.querySelector('.code-scroll')
+    ta.focus({ preventScroll: true })
     ta.setSelectionRange(a, b)
+    const line = ta.value.slice(0, b).split('\n').length - 1
+    const top = line * 20
+    if (top < sc.scrollTop || top > sc.scrollTop + sc.clientHeight - 40) sc.scrollTop = Math.max(0, top - sc.clientHeight / 2)
     ta.dispatchEvent(new Event('select'))
   }, start, end)
+  await page.frames(2)
 }

@@ -34,16 +34,23 @@ export function diffText(before, after, hint) {
   let tail = 0
   const maxTail = limit - start
   while (tail < maxTail && before.charCodeAt(a - 1 - tail) === after.charCodeAt(b - 1 - tail)) tail++
-  // "aab" → "aaab": the new 'a' may be any of them. Slide the change to end at the hint.
+  let endBefore = a - tail
+  let endAfter = b - tail
+  // "aab" → "aaab": the new 'a' may be any of them. Slide the change left (both the
+  // removed and the inserted text move by one) while it still ends after the hint.
   if (typeof hint === 'number') {
-    let endAfter = b - tail
-    while (endAfter > hint && start > 0 && before.charCodeAt(start - 1) === after.charCodeAt(endAfter - 1) && before.charCodeAt(start - 1) === after.charCodeAt(start - 1)) {
+    while (
+      endAfter > hint &&
+      start > 0 &&
+      (endBefore === start || before.charCodeAt(start - 1) === before.charCodeAt(endBefore - 1)) &&
+      (endAfter === start || after.charCodeAt(start - 1) === after.charCodeAt(endAfter - 1))
+    ) {
       start--
-      tail++
+      endBefore--
       endAfter--
     }
   }
-  return { start, endBefore: a - tail, endAfter: b - tail }
+  return { start, endBefore, endAfter }
 }
 
 /** How many line breaks there are in `text` from `from` up to (not including) `to`. */
