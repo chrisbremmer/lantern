@@ -267,9 +267,21 @@ Cavern 3 — THE DEEP HEARTH (map rows 42-62)
 
 ## Known weak spots
 
-See the end of the report in `notes/issues/game-ember-run.md` (if any) and the list
-below, kept honest:
-
-- Three caverns is the whole game: a good player finishes in two to three minutes.
-- The bot that recorded the demo plays perfectly and ignores bats; it is not a test of
-  difficulty for people.
+- Three caverns is the whole game: a strong player finishes in two to three minutes.
+  Replay comes from the score (ember left at each arch, cinders, stomps, sparks kept)
+  and the time on the win screen, not from more content.
+- The demo was recorded by a bot that plays every jump perfectly and ignores bats; it
+  never loses a spark, so it says nothing about difficulty for people. A "sloppy" bot
+  (jumps up to 6 frames late, holds A for a varying time) mostly dies on cavern 3's
+  crumbling bridge and sometimes on cavern 2's crumbling run over the deep pit; that
+  matches the intended curve but has not been checked by a person.
+- The first wall-jump (end of cavern 1) is taught only by carved arrows and a zig-zag
+  of cinders up the shaft. A player who never tries jumping off a wall will be stuck
+  there until the ember dies.
+- DOWN+A (drop through a thin ledge) is never needed and nothing teaches it.
+- B does nothing.
+- The ember's glow is a flat two-tone disc drawn on the back wall; it does not light
+  the rock itself, and in big open spaces it reads more as a halo than as light.
+- Falling in water is instant death; there is no grace frame at the surface.
+- Sound and music were judged from `lantern sound` (envelopes, notes, warnings: none),
+  not by listening.
