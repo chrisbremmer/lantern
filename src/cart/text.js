@@ -126,6 +126,7 @@ export function parseCart(text) {
   let current = 'header' // 'header', a section name, or '' while skipping
 
   const enter = (name, lineNo) => {
+    body = { first: lineNo + 1, lines: [] }
     if (bodies.has(name)) {
       problems.error(
         lineNo,
@@ -134,10 +135,8 @@ export function parseCart(text) {
           'each section may appear at most once, so merge the two'
       )
       // Still read it, so that problems inside are reported too.
-      body = { first: lineNo + 1, lines: [] }
       bodies.set(`${name}\u0000${lineNo}`, body)
     } else {
-      body = { first: lineNo + 1, lines: [] }
       bodies.set(name, body)
     }
     current = name
@@ -198,13 +197,10 @@ export function parseCart(text) {
   // Pass 2: read each part.
   parseHeader(headerLines, cart.meta, problems)
   for (const [key, section] of bodies) {
-    const name = key.split('\u0000')[0]
-    const repeated = key !== name
+    const name = key.split('\u0000')[0] // a repeated section is stored under "name\0line"
     if (name === 'code') {
-      if (!repeated) {
-        cart.code = joinCode(section.lines)
-        codeStartLine = section.first
-      }
+      cart.code = joinCode(section.lines)
+      codeStartLine = section.first
       continue
     }
     SECTION_PARSERS[name](contentLines(section), cart, new SectionProblems(problems, name))

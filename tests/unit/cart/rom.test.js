@@ -285,6 +285,17 @@ test('decode: any single flipped bit after the entry fields is detected', () => 
   assert.throws(() => decodeRom(longer), /checksum/)
 })
 
+test('the bytes before the checksum are not protected by it (06-cart.md §4, see notes/issues/cart.md)', () => {
+  const bytes = encodeRom({ ...minimalRom(), source: 'x' })
+  assert.equal(bytes[5], 2)
+  const fewer = bytes.slice()
+  fewer[5] = 1 // the section count: the source section silently disappears
+  assert.equal('source' in decodeRom(fewer), false)
+  const moved = bytes.slice()
+  moved[6] ^= 0x40 // the init entry
+  assert.equal(decodeRom(moved).entries.init, 0x40)
+})
+
 test('decode: a section table that does not fit in the file', () => {
   const bytes = craft([])
   bytes[5] = 3
