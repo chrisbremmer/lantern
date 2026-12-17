@@ -55,7 +55,8 @@ const SLOT_BEST = 0
 const SLOT_STAGE = 1
 
 // ---------------------------------------------------------------- track
-const MAX_SEG = 2800
+const MAX_SEG = 2200           // longest stage (2020 with its run-out) plus room to coast
+const POS_MAX = 2100.0         // the camera never goes further: drawing reads DRAW_N + 2 ahead
 var trk_curve: byte[MAX_SEG]   // curve * 4096 + 128
 var trk_y: fix[MAX_SEG]
 var trk_obj: byte[MAX_SEG]     // low nibble: left object, high nibble: right object
@@ -1037,7 +1038,7 @@ fn drive(ai: bool) {
   pos += speed
   if state == PLAY || ai { score += int(pos) - before }
   if offroad && speed > 0.05 && frame() % 3 == 0 {
-    dust(80 + rnd(32), CAR_Y + 20, g_a)
+    dust(80 + rnd(32), CAR_Y + 20, 11)
   }
 }
 
@@ -1139,9 +1140,17 @@ fn init() {
 }
 
 fn update() {
+  update_game()
+  if pos > POS_MAX { pos = POS_MAX }
+}
+
+fn update_game() {
   state_t += 1
   if flash > 0 { flash -= 1 }
-  if state == PLAY && pressed(BTN_START) { paused = !paused }
+  if state == PLAY && pressed(BTN_START) {
+    paused = !paused
+    if paused { music(); silence() } else { music(0) }
+  }
   if paused { return }
   update_parts()                 // sparks keep flying through a freeze frame
   if freeze > 0 {
@@ -1379,6 +1388,7 @@ fn draw_hud() {
   let secs = (time_left + 59) / 60
   let tc = 6
   if secs <= 10 && (time_left / 15) % 2 == 0 { tc = 8 }
+  if banner_t > 70 && (banner_t / 4) % 2 == 0 { tc = 12 }
   big_number(secs, 96, 10, 2, tc, 1)
   // stage and progress, top right
   print("STAGE", 152, 2, 3)
