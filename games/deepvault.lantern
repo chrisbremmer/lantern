@@ -1990,7 +1990,7 @@ fn draw_dead() {
   if state_t < 40 { return }
   let t = min(20, state_t - 40)
   let y = 30 + (20 - t) * (20 - t) / 10
-  panel(26, y, 140, 67)
+  panel(16, y, 160, 67)
   print_c("THE DARK TAKES YOU", y + 6, 8)
   let x = print("SLAIN BY ", (SCREEN_W - 6 * (15 + len(mon_name[killer]))) / 2, y + 18, 4)
   x = print(mon_name[killer], x, y + 18, 5)
