@@ -1,0 +1,301 @@
+// Shared support for the Gpu unit tests: a fresh machine-less Gpu, pixel helpers,
+// a tiny deterministic random source, and SlowGpu — a deliberately naive model that
+// follows docs/spec/02-graphics.md one pixel at a time with no clipping shortcuts.
+// The real Gpu must light exactly the pixels the model lights.
+import assert from 'node:assert/strict'
+import { Gpu } from '../../../src/machine/gpu.js'
+import { FONT } from '../../../src/machine/font.js'
+import {
+  SCREEN_W,
+  SCREEN_H,
+  VRAM_STRIDE,
+  SHEET_W,
+  SHEET_H,
+  SHEET_STRIDE,
+  MAP_W,
+  MAP_H,
+  MEM,
+  REG,
+} from '../../../src/spec/memory.js'
+
+/** A Gpu on its own zeroed 64 KB of RAM, with boot register values. */
+export function fresh() {
+  const ram = new Uint8Array(65536)
+  const gpu = new Gpu(ram)
+  gpu.reset()
+  return { ram, gpu }
+}
+
+/** Colour of screen pixel (x, y) read straight from VRAM. */
+export function px(ram, x, y) {
+  assert.ok(x >= 0 && x < SCREEN_W && y >= 0 && y < SCREEN_H, `px(${x}, ${y}) is off screen`)
+  const b = ram[MEM.VRAM + y * VRAM_STRIDE + (x >> 1)]
+  return x & 1 ? b >> 4 : b & 15
+}
+
+/** Write one sprite-sheet pixel. */
+export function setSheet(ram, sx, sy, c) {
+  const a = MEM.SPRITES + sy * SHEET_STRIDE + (sx >> 1)
+  ram[a] = sx & 1 ? (ram[a] & 0x0f) | (c << 4) : (ram[a] & 0xf0) | c
+}
+
+/** Read one sprite-sheet pixel. */
+export function getSheet(ram, sx, sy) {
+  const b = ram[MEM.SPRITES + sy * SHEET_STRIDE + (sx >> 1)]
+  return sx & 1 ? b >> 4 : b & 15
+}
+
+/** All lit (non-zero) screen pixels as sorted "x,y:c" strings. */
+export function lit(ram) {
+  const out = []
+  for (let y = 0; y < SCREEN_H; y++) {
+    for (let x = 0; x < SCREEN_W; x++) {
+      const c = px(ram, x, y)
+      if (c !== 0) out.push(`${x},${y}:${c}`)
+    }
+  }
+  return out
+}
+
+/** The screen region [x, x+w) × [y, y+h) as rows of hex digits ('.' for colour 0). */
+export function grab(ram, x, y, w, h) {
+  const rows = []
+  for (let j = 0; j < h; j++) {
+    let row = ''
+    for (let i = 0; i < w; i++) {
+      const c = px(ram, x + i, y + j)
+      row += c === 0 ? '.' : c.toString(16)
+    }
+    rows.push(row)
+  }
+  return rows
+}
+
+/** Number of non-zero screen pixels. */
+export function countLit(ram) {
+  let n = 0
+  for (let y = 0; y < SCREEN_H; y++) for (let x = 0; x < SCREEN_W; x++) if (px(ram, x, y) !== 0) n++
+  return n
+}
+
+/** Assert two RAM images are identical; on failure name the first differing byte/pixel. */
+export function assertSameRam(actual, expected, label) {
+  for (let a = 0; a < 65536; a++) {
+    if (actual[a] === expected[a]) continue
+    let where = `address 0x${a.toString(16)}`
+    if (a < MEM.VRAM + MEM.VRAM_SIZE) {
+      const y = Math.floor(a / VRAM_STRIDE)
+      const x = (a % VRAM_STRIDE) * 2
+      const lowDiffers = (actual[a] & 15) !== (expected[a] & 15)
+      const sx = lowDiffers ? x : x + 1
+      where = `screen pixel (${sx}, ${y}): got ${px(actual, sx, y)}, expected ${px(expected, sx, y)}`
+    }
+    assert.fail(`${label}: RAM differs at ${where}`)
+  }
+}
+
+/** Deterministic xorshift32 random source for the fuzz tests. */
+export function rng(seed) {
+  let s = seed >>> 0 || 1
+  const next = () => {
+    s ^= s << 13
+    s >>>= 0
+    s ^= s >>> 17
+    s ^= s << 5
+    s >>>= 0
+    return s
+  }
+  return {
+    /** integer in [lo, hi] */
+    int: (lo, hi) => lo + (next() % (hi - lo + 1)),
+    /** true with probability 1/n */
+    oneIn: (n) => next() % n === 0,
+    pick: (list) => list[next() % list.length],
+  }
+}
+
+const clampCoord = (v) => Math.max(-32768, Math.min(32767, v))
+
+/**
+ * The slow, literal model of 02-graphics.md. Every drawn pixel goes through put(),
+ * which is the three-step pipeline of §1 and nothing else. Shapes loop over their
+ * whole extent, so only call it with modest sizes.
+ */
+export class SlowGpu {
+  constructor(ram) {
+    this.ram = ram
+  }
+
+  s16(addr) {
+    const v = this.ram[addr] | (this.ram[addr + 1] << 8)
+    return v >= 0x8000 ? v - 0x10000 : v
+  }
+
+  /** §1: camera, clip (and screen), remap. */
+  put(x, y, c) {
+    const ram = this.ram
+    const sx = x - this.s16(REG.CAMERA_X)
+    const sy = y - this.s16(REG.CAMERA_Y)
+    const clipX = ram[REG.CLIP_X]
+    const clipY = ram[REG.CLIP_Y]
+    if (sx < clipX || sx >= clipX + ram[REG.CLIP_W] || sy < clipY || sy >= clipY + ram[REG.CLIP_H]) return
+    if (sx < 0 || sx >= SCREEN_W || sy < 0 || sy >= SCREEN_H) return
+    const ink = ram[REG.REMAP + (c & 15)] & 15
+    const a = MEM.VRAM + sy * VRAM_STRIDE + (sx >> 1)
+    ram[a] = sx & 1 ? (ram[a] & 0x0f) | (ink << 4) : (ram[a] & 0xf0) | ink
+  }
+
+  plot(x, y, c) {
+    this.put(clampCoord(x), clampCoord(y), c)
+  }
+
+  line(x0, y0, x1, y1, c) {
+    x0 = clampCoord(x0)
+    y0 = clampCoord(y0)
+    x1 = clampCoord(x1)
+    y1 = clampCoord(y1)
+    const dx = Math.abs(x1 - x0)
+    const sx = x0 < x1 ? 1 : -1
+    const dy = -Math.abs(y1 - y0)
+    const sy = y0 < y1 ? 1 : -1
+    let err = dx + dy
+    for (;;) {
+      this.put(x0, y0, c)
+      if (x0 === x1 && y0 === y1) break
+      const e2 = 2 * err
+      if (e2 >= dy) {
+        err += dy
+        x0 += sx
+      }
+      if (e2 <= dx) {
+        err += dx
+        y0 += sy
+      }
+    }
+  }
+
+  fill(x, y, w, h, c) {
+    x = clampCoord(x)
+    y = clampCoord(y)
+    w = clampCoord(w)
+    h = clampCoord(h)
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.put(x + i, y + j, c)
+  }
+
+  rect(x, y, w, h, c) {
+    x = clampCoord(x)
+    y = clampCoord(y)
+    w = clampCoord(w)
+    h = clampCoord(h)
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        if (i === 0 || j === 0 || i === w - 1 || j === h - 1) this.put(x + i, y + j, c)
+      }
+    }
+  }
+
+  disc(x, y, r, c) {
+    x = clampCoord(x)
+    y = clampCoord(y)
+    r = clampCoord(r)
+    const inside = (dx, dy) => dx * dx + dy * dy <= r * r + r
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inside(dx, dy)) this.put(x + dx, y + dy, c)
+  }
+
+  ring(x, y, r, c) {
+    x = clampCoord(x)
+    y = clampCoord(y)
+    r = clampCoord(r)
+    const inside = (dx, dy) => dx * dx + dy * dy <= r * r + r
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (!inside(dx, dy)) continue
+        if (!inside(dx - 1, dy) || !inside(dx + 1, dy) || !inside(dx, dy - 1) || !inside(dx, dy + 1)) {
+          this.put(x + dx, y + dy, c)
+        }
+      }
+    }
+  }
+
+  sprite(n, x, y, flip, w, h) {
+    x = clampCoord(x)
+    y = clampCoord(y)
+    n &= 255
+    const left = (n % 16) * 8
+    const top = (n >> 4) * 8
+    const key = this.ram[REG.KEY]
+    for (let py = 0; py < 8 * h; py++) {
+      for (let px = 0; px < 8 * w; px++) {
+        const u = left + (flip & 1 ? 8 * w - 1 - px : px)
+        const v = top + (flip & 2 ? 8 * h - 1 - py : py)
+        if (u >= SHEET_W || v >= SHEET_H) continue
+        const s = getSheet(this.ram, u, v)
+        if (s === key) continue
+        this.put(x + px, y + py, s)
+      }
+    }
+  }
+
+  tiles(mx, my, x, y, w, h, mask) {
+    x = clampCoord(x)
+    y = clampCoord(y)
+    for (let row = 0; row < h; row++) {
+      for (let col = 0; col < w; col++) {
+        const cx = mx + col
+        const cy = my + row
+        if (cx < 0 || cx >= MAP_W || cy < 0 || cy >= MAP_H) continue
+        const t = this.ram[MEM.MAP + cy * MAP_W + cx]
+        if (t === 0) continue
+        if (mask !== 0 && (this.ram[MEM.FLAGS + t] & mask) === 0) continue
+        this.sprite(t, x + 8 * col, y + 8 * row, 0, 1, 1)
+      }
+    }
+  }
+
+  print(text, x, y, c) {
+    const startX = clampCoord(x)
+    let penX = startX
+    let penY = clampCoord(y)
+    for (const ch of text) {
+      const code = ch.charCodeAt(0)
+      if (code === 10) {
+        penX = startX
+        penY += 8
+        continue
+      }
+      if (code >= 32 && code <= 126) {
+        for (let row = 0; row < 8; row++) {
+          for (let col = 0; col < 6; col++) {
+            if (FONT[(code - 32) * 8 + row] & (32 >> col)) this.put(penX + col, penY + row, c)
+          }
+        }
+      }
+      penX += 6
+    }
+    return penX
+  }
+}
+
+/** The points the spec's line algorithm visits, in order, as [x, y] pairs. */
+export function linePoints(x0, y0, x1, y1) {
+  const out = []
+  const dx = Math.abs(x1 - x0)
+  const sx = x0 < x1 ? 1 : -1
+  const dy = -Math.abs(y1 - y0)
+  const sy = y0 < y1 ? 1 : -1
+  let err = dx + dy
+  for (;;) {
+    out.push([x0, y0])
+    if (x0 === x1 && y0 === y1) break
+    const e2 = 2 * err
+    if (e2 >= dy) {
+      err += dy
+      x0 += sx
+    }
+    if (e2 <= dx) {
+      err += dx
+      y0 += sy
+    }
+  }
+  return out
+}
