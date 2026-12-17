@@ -10,6 +10,12 @@ const call = (name, ...args) => args.map((a) => `PUSH32 ${a}`).join('\n') + `\nS
 
 describe('SYS: every system call pops its arguments and pushes exactly one cell', () => {
   const SENTINEL = 0x5a5a5a5a
+  // 01-machine.md §2, extra cycles of each call with every argument 0: clear is 768;
+  // line(0, 0, 0, 0) and ring(0, 0, 0) are one pixel, at the screen's top-left; disc of
+  // radius 0 is one pixel too, ⌊1 / 32⌋ = 0; print of 0 is the text "0" (int) or "0.00"
+  // (fix, two digits) at 16 a character; a null string has no characters; every size
+  // is 0, so fill, rect, sprite, tiles, memcpy and memset cost nothing.
+  const EXTRA = { clear: 768, line: 1, ring: 1, print_int: 16, print_fix: 64 }
 
   for (const sys of SYSCALLS) {
     const n = sys.params.length
@@ -22,7 +28,7 @@ describe('SYS: every system call pops its arguments and pushes exactly one cell'
       assert.equal(m.cpu.stack[0], SENTINEL)
       if (sys.returns === 'void') assert.equal(m.cpu.stack[1], 0)
       if (sys.returns === 'bool') assert.ok(m.cpu.stack[1] === 0 || m.cpu.stack[1] === 1)
-      assert.equal(m.cpu.cycles, n + 3)
+      assert.equal(m.cpu.cycles, n + 3 + (EXTRA[sys.name] ?? 0))
     })
   }
 

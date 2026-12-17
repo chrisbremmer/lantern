@@ -8,9 +8,14 @@
 //      that the hand-written expectations agree with a second reading of the spec.
 //
 // It is written to be obviously right rather than fast: one instruction at a time,
-// every check spelled out, BigInt wherever 32 bits are not enough. Graphics and sound
-// syscalls are NOT modelled (they pop their arguments and push 0); the tests that use
-// this model never rely on them.
+// every check spelled out, BigInt wherever 32 bits are not enough. Sound syscalls and
+// the drawing itself (but for clear) are NOT modelled (those calls pop their arguments and push 0); the
+// tests that use this model never rely on them. What graphics calls *cost* is modelled
+// (01-machine.md §2): the graphics model of tests/spec/gfx/model.js, itself written from
+// the spec, counts the pixels and cells of each shape over a copy of this machine's RAM,
+// and the register-writing calls (camera, clip, remap, key, palette, tile_set, flag_set)
+// and their readers (tile, flag) go through it too, so the camera and clip a cost
+// depends on are the ones the program set.
 //
 // Where the spec leaves a corner open, the model follows the reading settled in
 // notes/issues/machine-reconcile.md; each such place is marked "settled:" below.
@@ -34,11 +39,36 @@ import {
   DEFAULT_SEED,
   SAVE_SLOTS,
 } from '../../../src/spec/memory.js'
+import { Model as GfxModel } from '../gfx/model.js'
 
 const OP_BY_CODE = new Map(OPCODES.map((o) => [o.op, o]))
 const SYS_BY_ID = new Map(SYSCALLS.map((s) => [s.id, s]))
 
 const s32 = (big) => Number(BigInt.asIntN(32, big))
+
+/** 01-machine.md §2: ⌊n / 32⌋ for memcpy, memset, len and trace_str. */
+const perByteCost = (n) => Math.floor(n / 32)
+
+/** Graphics calls whose cost (and effect on registers) the graphics model works out. */
+const GFX_METHODS = {
+  line: 'line',
+  rect: 'rect',
+  fill: 'fill',
+  ring: 'ring',
+  disc: 'disc',
+  sprite: 'sprite',
+  tiles: 'tiles',
+  camera: 'camera',
+  clip: 'clip',
+  remap: 'remap',
+  key: 'key',
+  palette: 'palette',
+  tile: 'tile',
+  tile_set: 'tileSet',
+  flag: 'flag',
+  flag_set: 'flagSet',
+}
+const RETURNS_VALUE = new Set(['tile', 'flag'])
 
 class Trap extends Error {
   constructor(name, message) {
@@ -90,6 +120,9 @@ export class RefMachine {
     this._next = 'init'
     this._skipBreakAt = -1
     this._buttons = [0, 0]
+    this._gfx = new GfxModel()
+    /** Extra cycles of the instruction being executed (01-machine.md §2). */
+    this._extra = 0
   }
 
   // --- boot -----------------------------------------------------------------
@@ -199,9 +232,11 @@ export class RefMachine {
     return { presented }
   }
 
+  // 01-machine.md §3 step 2: "An instruction starts only while fewer than 500,000
+  // cycles have been used this tick"; the overrun of a costly syscall is not carried.
   _cpuWork(b0, b1) {
-    let budget = CYCLES_PER_TICK
-    while (budget > 0) {
+    let used = 0
+    while (used < CYCLES_PER_TICK) {
       if (!this._inEntry) {
         if (this._firmware(b0, b1)) return true
         continue
@@ -212,8 +247,7 @@ export class RefMachine {
         return false
       }
       this._skipBreakAt = -1
-      this._execute()
-      budget -= 1
+      used += this._execute()
       if (this.state !== 'running') return false
     }
     return false
@@ -313,12 +347,17 @@ export class RefMachine {
 
   // --- the CPU (01-machine.md §2) -------------------------------------------
 
+  /** Execute one instruction; returns the cycles it used (0 when it faulted). */
   _execute() {
     const cpu = this.cpu
     const at = cpu.pc
     const cyclesBefore = cpu.cycles
+    this._extra = 0
     try {
       this._instruction(at)
+      // "The extra cycles are added to `cycles` when the SYS instruction completes."
+      cpu.cycles += this._extra
+      return 1 + this._extra
     } catch (e) {
       if (!(e instanceof Trap)) throw e
       // 01-machine.md §2: "cycles (instructions executed since boot)" and "The PC
@@ -329,6 +368,7 @@ export class RefMachine {
       cpu.pc = at
       this.state = 'fault'
       this.fault = { code: FAULTS[e.faultName], name: e.faultName, pc: at, message: e.message }
+      return 0 // "A syscall that faults costs nothing."
     }
   }
 
@@ -621,9 +661,40 @@ export class RefMachine {
     return (now ^ 1) & before
   }
 
+  /** A graphics call on the graphics model, over a copy of RAM; registers are copied back. */
+  _gfxCall(name, a) {
+    const gfx = this._gfx
+    gfx.mem.set(this.ram)
+    const result = gfx[GFX_METHODS[name]](...a)
+    // the model draws into its own screen, never into mem, so this copies back only the
+    // registers, map and flags the call wrote
+    this.ram.set(gfx.mem)
+    return result
+  }
+
   _syscall(name, a) {
     const ram = this.ram
+    if (name in GFX_METHODS) {
+      const gfx = this._gfx
+      gfx.cost = 0
+      const result = this._gfxCall(name, a)
+      this._extra = gfx.cost
+      return RETURNS_VALUE.has(name) ? result : 0
+    }
     switch (name) {
+      case 'clear': // the one drawing call that is modelled: every pixel, no clip
+        ram.fill((a[0] & 15) * 0x11, MEM.VRAM, MEM.VRAM + MEM.VRAM_SIZE)
+        this._extra = 768
+        return 0
+      case 'print_str':
+        this._extra = 16 * this._string(a[0]).length
+        return 0
+      case 'print_int':
+        this._extra = 16 * String(a[0]).length
+        return 0
+      case 'print_fix':
+        this._extra = 16 * formatFix(a[0], 2).length // 02-graphics.md §5: two digits
+        return 0
       case 'held':
       case 'pressed':
       case 'released':
@@ -683,6 +754,7 @@ export class RefMachine {
         const [dst, src] = a
         const n = Math.min(a[2], 65536)
         if (n <= 0) return 0
+        this._extra = perByteCost(n)
         const temp = new Uint8Array(n)
         for (let i = 0; i < n; i++) temp[i] = ram[(src + i) & 0xffff]
         for (let i = 0; i < n; i++) ram[(dst + i) & 0xffff] = temp[i]
@@ -690,6 +762,7 @@ export class RefMachine {
       }
       case 'memset': {
         const n = Math.min(a[2], 65536)
+        if (n > 0) this._extra = perByteCost(n)
         for (let i = 0; i < n; i++) ram[(a[0] + i) & 0xffff] = a[1] & 0xff
         return 0
       }
@@ -701,11 +774,17 @@ export class RefMachine {
       case 'trace_fix':
         this._trace(formatFix(a[0], 4))
         return 0
-      case 'trace_str':
-        this._trace(this._string(a[0]))
+      case 'trace_str': {
+        const text = this._string(a[0])
+        this._extra = perByteCost(text.length)
+        this._trace(text)
         return 0
-      case 'len':
-        return this._string(a[0]).length
+      }
+      case 'len': {
+        const n = this._string(a[0]).length
+        this._extra = perByteCost(n)
+        return n
+      }
       case 'char_at':
         return a[0] === 0 ? 0 : ram[(a[0] + a[1]) & 0xffff]
       case 'save':

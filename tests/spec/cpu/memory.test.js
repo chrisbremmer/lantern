@@ -365,7 +365,8 @@ describe('memcpy', () => {
     const expected = new Uint8Array(65536)
     for (let a = 0; a < 65536; a++) expected[(a + 1) & 0xffff] = model[a]
     assertSameRam(m.ram, expected, isSoundReg)
-    assert.equal(m.cpu.cycles, 5, 'still one cycle for the system call')
+    // 01-machine.md §2: memcpy costs ⌊n / 32⌋ extra cycles: 3 PUSH32 + SYS + HALT + 2048
+    assert.equal(m.cpu.cycles, 5 + 2048, 'one cycle for SYS and ⌊65,536 / 32⌋ extra')
   })
 
   test('n is capped at 65,536: a larger n behaves exactly like 65,536', () => {
@@ -424,7 +425,7 @@ describe('memset', () => {
     assert.equal(m.ram[0x3000], 0)
     assert.equal(m.pixel(0, 0), 3)
     assert.equal(m.pixel(191, 127), 3)
-    assert.equal(m.cpu.cycles, 5)
+    assert.equal(m.cpu.cycles, 5 + 0x3000 / 32, '⌊12,288 / 32⌋ = 384 extra cycles, the cost of clear() less one half')
   })
 
   test('n = 65,536 fills all of memory, and a larger n does the same', () => {
