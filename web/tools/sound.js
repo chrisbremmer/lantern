@@ -233,7 +233,7 @@ export function mount(el, ctx) {
     const muted = Boolean(runtime?.muted)
     lamp.dataset.state = muted ? 'muted' : state === 'running' ? 'on' : state === 'none' ? 'idle' : 'off'
     lamp.textContent = muted ? 'Muted' : state === 'running' ? 'Sound on' : state === 'none' ? 'Sound off' : state === 'failed' ? 'No sound' : 'Sound waiting'
-    lamp.title = muted ? 'The preview is muted: unmute it to hear the sound tool.' : state === 'failed' ? 'The browser refused to start sound.' : state === 'running' ? 'Sound is playing through the speakers.' : 'Sound starts the first time you play something.'
+    lamp.title = muted ? 'The preview is muted: unmute it to hear the sound tool.' : state === 'failed' ? 'The browser refused to start sound.' : state === 'running' ? 'Sound output is on: what you play is heard through the speakers.' : 'Sound starts the first time you play something.'
   }
 
   /** Move the row cursors to what can be heard now. */

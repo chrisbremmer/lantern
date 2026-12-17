@@ -1,7 +1,8 @@
 // Review regressions for the Sound tool:
 //  1. the audition piano is one Tab stop (it was 24, whites then blacks); arrows move
 //     along the keys in pitch order and Enter plays the focused key;
-//  2. a transpose that does not fit is refused with a message, and records no undo step.
+//  2. a transpose that does not fit is refused with a message, and records no undo step;
+//  3. an untouched song is not labelled "not set": music(n) on it loops order row 0.
 import { OUT, check, equal, openStudioHooked, tool, area, patternBytes, modKey } from './helpers.mjs'
 
 const focused = (page) => page.eval(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)
@@ -60,4 +61,11 @@ export default async (page) => {
   check(/Cannot move the selection up: C-8 would go above B-8/.test(status), `the refusal says why (status: "${status}")`)
   equal(await page.eval(() => window.lantern.workspace.canUndo && document.querySelector('[data-action=undo]')?.title), undoBefore, 'no undo step for a refused transpose')
   await page.screenshot(`${OUT}/94-transpose-refused.png`)
+
+  // 3. Songs list wording.
+  await area(page, 'songs')
+  const subs = await page.eval(() => [...document.querySelectorAll('.sound-song-list [role=option]')].map((o) => o.textContent))
+  check(subs.every((t) => !/not set/.test(t)), `no song says "not set" (${subs.join(' | ')})`)
+  check(/untouched: loops row 00/.test(subs[3]), `song 3 says what it does: ${subs[3]}`)
+  await page.screenshot(`${OUT}/99-songs-list.png`)
 }

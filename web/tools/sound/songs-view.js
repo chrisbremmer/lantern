@@ -266,7 +266,7 @@ export function songsView(S) {
       item.classList.toggle('is-unused', !used)
       sub.textContent = used || s === song
         ? `rows ${two(info.start)}–${two(info.end)}${info.loop === null ? ', stops' : `, loops to ${two(info.loop)}`}`
-        : 'not set'
+        : 'untouched: loops row 00' // an all-zero song still plays: music(n) loops order row 0
     }
     songList.setAttribute('aria-activedescendant', `sound-song-${song}`)
 
