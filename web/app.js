@@ -302,19 +302,24 @@ async function boot() {
   }))
 
   let saveTimer = 0
-  const autosave = () => {
+  // A change that makes the cart clean again (undo back to the loaded cart) must be
+  // saved too, or a reload brings back the edits that were undone.
+  let changedSinceSave = false
+  const saveNow = () => {
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => {
-      if (workspace.dirty) saveWorkspace(workspace, workspaceModule, draftStore)
-    }, 800)
+    if (workspace.dirty || changedSinceSave) saveWorkspace(workspace, workspaceModule, draftStore)
+    changedSinceSave = false
+  }
+  const autosave = (event) => {
+    if (event?.type === 'change') changedSinceSave = true
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveNow, 800)
   }
   workspace.addEventListener('change', autosave)
   workspace.addEventListener('load', autosave)
-  window.addEventListener('pagehide', () => {
-    if (workspace.dirty) saveWorkspace(workspace, workspaceModule, draftStore)
-  })
+  window.addEventListener('pagehide', saveNow)
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && workspace.dirty) saveWorkspace(workspace, workspaceModule, draftStore)
+    if (document.visibilityState === 'hidden') saveNow()
   })
 
   // ── global shortcuts ────────────────────────────────────────────────────────────
