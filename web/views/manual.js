@@ -12,7 +12,7 @@
 // index it for the search and turn it into DOM. This file is the view: layout,
 // navigation, search box, "Try it".
 
-import { loadManual } from './manual/book.js'
+import { manualLoader } from './manual/book.js'
 import { buildIndex, search } from './manual/search.js'
 import { renderBlocks, anchorId } from './manual/render.js'
 import { createPictures } from './manual/pictures.js'
@@ -24,26 +24,23 @@ const MANUAL_URL = new URL('../manual/', import.meta.url)
 /** Words of a mistyped address that say nothing about what was meant. */
 const FILLER = new Set(['the', 'and', 'for', 'not', 'such', 'page', 'manual', 'with', 'how'])
 
-/** The manual is parsed once per page load and shared by every mount. */
-let manualPromise = null
+/**
+ * The manual, fetched and parsed once per page load and shared by every mount. A load
+ * that failed is not kept: the next call fetches again.
+ */
+const fetchManual = manualLoader(
+  async (file) => {
+    const response = await fetch(new URL(file, MANUAL_URL))
+    if (!response.ok) throw new Error(`web/manual/${file} could not be loaded (HTTP ${response.status}).`)
+    return response.text()
+  },
+  (manual) => ({ manual, index: buildIndex(manual) })
+)
 
 /** Where the reader was (web/views/manual/place.js); also kept in storage for reloads. */
 const PLACE_KEY = 'lantern.manual.place'
 /** @type {import('./manual/place.js').Place | null} */
 let readingPlace = null
-
-function fetchManual() {
-  manualPromise ??= loadManual(async (file) => {
-    const response = await fetch(new URL(file, MANUAL_URL))
-    if (!response.ok) throw new Error(`web/manual/${file} could not be loaded (HTTP ${response.status}).`)
-    return response.text()
-  }).then((manual) => ({ manual, index: buildIndex(manual) }))
-  // A failed load may be retried by opening the manual again.
-  manualPromise.catch(() => {
-    manualPromise = null
-  })
-  return manualPromise
-}
 
 /**
  * @param {HTMLElement} el
@@ -173,30 +170,41 @@ export function mount(el, ctx) {
       : null
   resizeObserver?.observe(main)
 
-  fetchManual().then(
-    (loaded) => {
-      if (!alive) return
-      book = loaded
-      readingPlace = readPlace(readingPlace ?? placeStore.get(), (id) => book.manual.byId.has(id))
-      root.dataset.state = 'ready'
-      pictures = createPictures(book.manual.assetsText, main)
-      renderNav()
-      show({ moveFocus: false })
-    },
-    (error) => {
-      if (!alive) return
-      console.error('Lantern: the manual could not be loaded.', error)
-      root.dataset.state = 'failed'
-      article.replaceChildren(
-        ui.emptyState({
-          icon: 'error',
-          title: 'The manual did not open',
-          text: String(error?.message ?? error),
-          actions: ui.button({ label: 'Try again', icon: 'reset', onClick: () => app.navigate(route.hash) }),
-        })
-      )
-    }
-  )
+  /** Fetch the manual (again, after a failure) and show the page or the error card. */
+  function open() {
+    root.dataset.state = 'loading'
+    article.replaceChildren(h('div.manual-wait', null, ui.loading('Opening the manual')))
+    fetchManual().then(onOpened, onFailed)
+  }
+
+  function onOpened(loaded) {
+    if (!alive) return
+    book = loaded
+    readingPlace = readPlace(readingPlace ?? placeStore.get(), (id) => book.manual.byId.has(id))
+    root.dataset.state = 'ready'
+    pictures = createPictures(book.manual.assetsText, main)
+    renderNav()
+    show({ moveFocus: false })
+  }
+
+  function onFailed(error) {
+    if (!alive) return
+    console.error('Lantern: the manual could not be loaded.', error)
+    root.dataset.state = 'failed'
+    // Try again fetches in place: navigating to the same address would change nothing.
+    const retry = ui.button({ label: 'Try again', icon: 'reset', class: 'manual-retry', onClick: () => open() })
+    article.replaceChildren(
+      ui.emptyState({
+        icon: 'error',
+        title: 'The manual did not open',
+        text: String(error?.message ?? error),
+        actions: retry,
+      })
+    )
+    if (main.contains(document.activeElement) || document.activeElement === document.body) retry.focus({ preventScroll: true })
+  }
+
+  open()
 
   // ── what the address means ──────────────────────────────────────────────────
   function target() {

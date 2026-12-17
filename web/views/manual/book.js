@@ -80,6 +80,34 @@ export async function loadManual(readText) {
   return buildManual(Object.fromEntries(names.map((name, index) => [name, texts[index]])))
 }
 
+/**
+ * Share one load of the manual between everyone who asks, but never a failed one: when
+ * a load fails, the next call starts a fresh one (the "Try again" of the error card).
+ *
+ *   const open = manualLoader(readText, (manual) => ({ manual, index: buildIndex(manual) }))
+ *   await open()   // fetches and builds
+ *   await open()   // the same result, no fetch
+ *
+ * @template T
+ * @param {(file: string) => Promise<string>} readText  reads web/manual/<file>
+ * @param {(manual: Awaited<ReturnType<typeof loadManual>>) => T} [then]  what to make of it
+ * @returns {() => Promise<T>}
+ */
+export function manualLoader(readText, then = (manual) => /** @type {any} */ (manual)) {
+  /** @type {Promise<T> | null} */
+  let loading = null
+  return () => {
+    if (loading === null) {
+      const attempt = loadManual(readText).then(then)
+      loading = attempt
+      attempt.catch(() => {
+        if (loading === attempt) loading = null
+      })
+    }
+    return loading
+  }
+}
+
 function assemble(files) {
   const assetsText = files[ASSETS_FILE]
   const assets = parseCart(assetsText)
