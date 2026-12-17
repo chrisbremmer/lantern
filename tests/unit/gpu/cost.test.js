@@ -433,6 +433,43 @@ test('cost: disc and ring draw exactly the pixels they are charged for', () => {
   }
 })
 
+test('cost: discs in narrow clips, every alignment, drawn and charged exactly', () => {
+  // The tall, narrow parts are written a word column (or two) at a time, farthest
+  // column first; sweep clip widths and offsets across word boundaries and centres on
+  // either side, inside, and at the edges of the clip.
+  const { ram, gpu } = fresh()
+  for (const radius of [1, 2, 5, 13, 63, 200, 32767]) {
+    for (let width = 1; width <= 18; width += width < 4 ? 1 : 5) {
+      for (let x0 = 96; x0 < 112; x0++) {
+        for (const dx of [-radius, -radius + 1, -3, -1, 0, 1, 2, width, width + 4, radius - 1, radius]) {
+          gpu.reset()
+          gpu.clip(x0, 0, width, 128)
+          const cx = x0 + dx
+          const cy = 64 + (radius % 7)
+          ram.fill(0, MEM.VRAM, MEM.VRAM + MEM.VRAM_SIZE)
+          gpu.disc(cx, cy, radius, 5)
+          const has = (px, py) => inDisc(px - cx, py - cy, radius)
+          const want = countPixels(ram, has)
+          let lit = 0
+          let stray = 0
+          for (let sy = 0; sy < SCREEN_H; sy++) {
+            for (let sx = 0; sx < SCREEN_W; sx++) {
+              const b = ram[MEM.VRAM + sy * 96 + (sx >> 1)]
+              if ((sx & 1 ? b >> 4 : b & 15) === 0) continue
+              lit++
+              if (sx < x0 || sx >= x0 + width || !has(sx, sy)) stray++
+            }
+          }
+          const what = `disc(${cx}, ${cy}, ${radius}) in clip(${x0}, 0, ${width}, 128)`
+          assert.equal(stray, 0, `${what}: pixels outside the disc or the clip`)
+          assert.equal(lit, want, `${what}: pixels lit`)
+          assert.equal(gpu.cost, Math.floor(want / 32), `${what}: cost`)
+        }
+      }
+    }
+  }
+})
+
 // --------------------------------------------------------------- sprites, tiles
 
 test('cost: sprite is 32 for each cell on the sheet that is at least partly inside the clip rectangle', () => {

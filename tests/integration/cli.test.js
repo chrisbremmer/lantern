@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { inflateSync } from 'node:zlib'
 import path from 'node:path'
 import { DEFAULT_PALETTE } from '../../src/spec/memory.js'
+import { SYSCALLS } from '../../src/spec/isa.js'
 import { REPO, HELLO_PATH, HELLO_TEXT, expectedFrame } from './kit.js'
 
 const CLI = path.join(REPO, 'src/cli/lantern.js')
@@ -169,8 +170,17 @@ test('scripts/bench.js runs and reports a full-budget tick well inside a frame',
   const report = JSON.parse(r.stdout)
   assert.ok(report.rows.length >= 8)
   for (const row of report.rows) assert.ok(row.cpuMs > 0 && Number.isFinite(row.wallMedian), row.program)
-  // 07-interfaces.md §1: "well under 16 ms (aim for < 5 ms)" for 500,000 instructions.
+  // 07-interfaces.md §1: "well under 16 ms (aim for < 5 ms)" for a full budget.
   // Processor time, so a busy computer does not change the answer much; the typical
   // program is the counting loop (about 1 to 2.5 ms).
   assert.ok(report.typicalCpuMsPerTick < 16, `typical full-budget tick: ${report.typicalCpuMsPerTick} ms`)
+  // The worst-case section covers every syscall, each with a full-budget tick (or a
+  // little more: a costly call may overrun the budget, 01-machine.md §3). Its timings
+  // are reported, not asserted here: see the bench's own summary.
+  const covered = new Set(report.worstCase.map((r) => r.syscall))
+  for (const s of SYSCALLS) assert.ok(covered.has(s.name), `no worst case for ${s.name}`)
+  for (const row of report.worstCase) {
+    assert.ok(row.cyclesPerTick >= 500000, `${row.syscall}: ${row.call}: ${row.cyclesPerTick} cycles per tick`)
+    assert.ok(row.cpuMs > 0, `${row.syscall}: ${row.call}`)
+  }
 })

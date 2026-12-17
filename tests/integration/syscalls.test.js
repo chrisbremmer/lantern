@@ -412,9 +412,10 @@ test('memcpy: any ranges, wrapping or overlapping, copy as if through a buffer',
     const ref = m.ram.slice()
     for (let i = 0; i < 12; i++) assert.equal(m.step(), true)
     assert.equal(m.fault, null)
-    assert.equal(m.cpu.cycles, 12)
-
     const count = Math.max(0, Math.min(n, 65536))
+    // twelve instructions, and ⌊n / 32⌋ extra cycles for the copy (01-machine.md §2)
+    assert.equal(m.cpu.cycles, 12 + (count >> 5))
+
     const tmp = new Uint8Array(count)
     for (let i = 0; i < count; i++) tmp[i] = ref[(src + i) & 0xffff]
     for (let i = 0; i < count; i++) ref[(dst + i) & 0xffff] = tmp[i]

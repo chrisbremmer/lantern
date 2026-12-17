@@ -68,6 +68,24 @@ function coord(v) {
   return v < -32768 ? -32768 : v > 32767 ? 32767 : v
 }
 
+/**
+ * formatFix(raw, 4) for trace, which is free: the same text with integer arithmetic only
+ * (Math.pow, a division and padStart made it the slowest free call). The fraction
+ * (raw & 0xFFFF) · 10,000 is below 2^30, so the shift is the floor of the division.
+ * @param {number} raw
+ * @returns {string}
+ */
+export function traceFix(raw) {
+  if (raw < 0) {
+    if (raw === -2147483648) return '-32768.0000'
+    raw = -raw
+    const fp = ((raw & 0xffff) * 10000) >> 16
+    return '-' + (raw >> 16) + (fp < 10 ? '.000' : fp < 100 ? '.00' : fp < 1000 ? '.0' : '.') + fp
+  }
+  const fp = ((raw & 0xffff) * 10000) >> 16
+  return (raw >> 16) + (fp < 10 ? '.000' : fp < 100 ? '.00' : fp < 1000 ? '.0' : '.') + fp
+}
+
 /** Copy `src` (if any) into ram at `base`, at most `size` bytes. */
 function copySection(ram, base, size, src) {
   if (!src) return
@@ -1348,7 +1366,7 @@ export class Machine {
           if (this._traceWanted()) this._trace(String(a0))
           return 0
         case 52: // trace_fix(v)
-          if (this._traceWanted()) this._trace(formatFix(a0, 4))
+          if (this._traceWanted()) this._trace(traceFix(a0))
           return 0
         case 53: { // trace_str(v)
           const n = a0 === 0 ? 0 : this._stringLength(a0 & 0xffff)

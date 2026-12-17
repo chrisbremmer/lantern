@@ -40,6 +40,10 @@ const LAST_GLYPH = 126
 const NEWLINE = 10
 const KEY_NONE = 0xff
 const SHEET_COLUMNS = SHEET_W / SPRITE_SIZE
+/** The 48 bytes of the default palette, as PALETTE holds them, for palette(-1). */
+const DEFAULT_PALETTE_BYTES = Uint8Array.from(DEFAULT_PALETTE.flat())
+/** REMAP's identity, for remap(-1). */
+const IDENTITY_REMAP = Uint8Array.from({ length: 16 }, (_, i) => i)
 
 // Extra cycles (01-machine.md §2).
 const COST_CLEAR = 768
@@ -238,6 +242,24 @@ export class Gpu {
   }
 
   /**
+   * The pixels `left` of word index `i` and `right` of the word after it, in each row
+   * from `i` down the screen to (not including) index `end`.
+   */
+  _columns2(i, end, left, right, fill) {
+    const words = this._words
+    left = hostMask(left)
+    right = hostMask(right)
+    const leftBits = fill & left
+    const rightBits = fill & right
+    const leftKeep = ~left
+    const rightKeep = ~right
+    for (; i < end; i += ROW_WORDS) {
+      words[i] = (words[i] & leftKeep) | leftBits
+      words[i + 1] = (words[i + 1] & rightKeep) | rightBits
+    }
+  }
+
+  /**
    * The rectangle of screen pixels xa…xb × ya…yb (inclusive, not empty).
    *
    * A block of some height is written one word column at a time: going down a column
@@ -260,6 +282,12 @@ export class Gpu {
     const bottom = VRAM_WORD + (yb + 1) * ROW_WORDS
     const head = ALL << ((xa & 7) << 2)
     const tail = ~(-16 << ((xb & 7) << 2))
+    if (last === first + 1) {
+      // Two words: a narrow block across a word boundary is a store per pixel or two,
+      // so both go in one pass down the screen.
+      this._columns2(top + first, bottom + first, head, tail, fill)
+      return
+    }
     for (let w = first; w <= last; w++) {
       let mask = ALL
       if (w === first) mask &= head
@@ -694,13 +722,12 @@ export class Gpu {
     const byColumns = words > 2 ? h * 3 > w && (bandBottom - bandTop + 1) * 2 < h : h * 2 > w * 3
 
     if (byColumns) {
-      for (let word = firstWord; word <= lastWord; word++) {
+      // Two words at a time: a pass down the screen costs a loop turn per row, and a
+      // narrow part across a word boundary would otherwise take two passes.
+      for (let word = firstWord; word <= lastWord; word += 2) {
         const lo = word === firstWord ? xa : word << 3
-        const hi = word === lastWord ? xb : (word << 3) + 7
-        // Left of the centre column and on it, then right of it: on each side the
-        // chords get longer toward the centre.
-        if (lo <= mx) pixels += this._chords(lo, hi < mx ? hi : mx, 1, mx, my, ya, yb, limit, fill)
-        if (hi > mx) pixels += this._chords(hi, lo > mx ? lo : mx + 1, -1, mx, my, ya, yb, limit, fill)
+        const hi = word + 1 >= lastWord ? xb : (word << 3) + 15
+        pixels += this._chords(lo, hi, mx, my, ya, yb, limit, fill)
       }
     } else if (words <= 2) {
       // Every row is a mask over the same one or two words: no loop along the row.
@@ -747,41 +774,65 @@ export class Gpu {
   }
 
   /**
-   * The disc's columns `from` … `to` (stepping by `step`), which lie in one VRAM word,
-   * on one side of the centre column, `from` the farthest from it. Rows ya…yb only.
-   * Returns the number of pixels.
+   * The disc's columns lo … hi, which lie in one VRAM word or two neighbouring ones,
+   * on rows ya…yb only. Returns the number of pixels.
    *
-   * Every column's chord is centred on row my, and they get longer toward the centre,
-   * so each column adds rows above and below the ones before it. On the first column's
-   * rows all the columns are lit; on the rows the second adds, all but the first; and
-   * so on. Each of those is one mask written straight down the word column, so the
-   * whole word costs a store per row however many of its eight pixels are lit.
+   * Every column's chord is centred on row my, and a column's chord is longer the
+   * nearer the column is to the centre column mx (columns at the same distance on
+   * either side have the same chord). So the columns are taken farthest first: the
+   * first one's rows have every column lit; the rows the next distance adds have all
+   * but the columns already done; and so on. Each of those is one mask (a pair of
+   * masks over two words) written straight down the screen, so a word costs a store
+   * per row however many of its eight pixels are lit.
    */
-  _chords(from, to, step, mx, my, ya, yb, limit, fill) {
-    const lo = from < to ? from : to
-    const hi = from < to ? to : from
-    let mask = (ALL << ((lo & 7) << 2)) & ~(-16 << ((hi & 7) << 2))
-    const base = VRAM_WORD + (from >> 3)
-    let d = from - mx
-    let half = isqrt(limit - d * d)
+  _chords(lo, hi, mx, my, ya, yb, limit, fill) {
+    const left = lo >> 3 // the first word; the second, if any, is left + 1
+    const two = hi >> 3 !== left
+    // masks over the first and second word
+    let maskA = (ALL << ((lo & 7) << 2)) & (two ? ALL : ~(-16 << ((hi & 7) << 2)))
+    let maskB = two ? ~(-16 << ((hi & 7) << 2)) : 0
+    const base = VRAM_WORD + left
+    const dLo = mx - lo // distance of each end from the centre column, signed
+    const dHi = hi - mx
+    const far = dLo > dHi ? dLo : dHi
+    const near = lo <= mx && mx <= hi ? 0 : dLo < 0 ? -dLo : -dHi
+    let half = isqrt(limit - far * far)
     let top = my - half > ya ? my - half : ya
     let bottom = my + half < yb ? my + half : yb
-    let pixels = bottom - top + 1
-    this._column(base + top * ROW_WORDS, base + (bottom + 1) * ROW_WORDS, mask, fill)
-    for (let sx = from; sx !== to; ) {
-      mask &= ~(15 << ((sx & 7) << 2)) // the column just done is dark on the rows to come
-      sx += step
-      d = sx - mx
-      half = widen(half, limit - d * d)
+    let pixels = 0
+    let rows = bottom - top + 1
+    this._pair(base + top * ROW_WORDS, base + (bottom + 1) * ROW_WORDS, maskA, maskB, fill)
+    for (let d = far; ; d--) {
+      // the columns at distance d: lit on the rows so far, dark on the rows to come
+      const a = mx - d
+      const b = mx + d
+      if (a >= lo && a <= hi) {
+        pixels += rows
+        if (a >> 3 === left) maskA &= ~(15 << ((a & 7) << 2))
+        else maskB &= ~(15 << ((a & 7) << 2))
+      }
+      if (d !== 0 && b >= lo && b <= hi) {
+        pixels += rows
+        if (b >> 3 === left) maskA &= ~(15 << ((b & 7) << 2))
+        else maskB &= ~(15 << ((b & 7) << 2))
+      }
+      if (d === near) return pixels
+      half = widen(half, limit - (d - 1) * (d - 1))
       const t = my - half > ya ? my - half : ya
-      const b = my + half < yb ? my + half : yb
-      pixels += b - t + 1
-      if (t < top) this._column(base + t * ROW_WORDS, base + top * ROW_WORDS, mask, fill)
-      if (b > bottom) this._column(base + (bottom + 1) * ROW_WORDS, base + (b + 1) * ROW_WORDS, mask, fill)
+      const btm = my + half < yb ? my + half : yb
+      rows = btm - t + 1
+      if (t < top) this._pair(base + t * ROW_WORDS, base + top * ROW_WORDS, maskA, maskB, fill)
+      if (btm > bottom) this._pair(base + (bottom + 1) * ROW_WORDS, base + (btm + 1) * ROW_WORDS, maskA, maskB, fill)
       top = t
-      bottom = b
+      bottom = btm
     }
-    return pixels
+  }
+
+  /** _column() of word index `i` with `maskA` and, unless it is 0, of the next word with `maskB`. */
+  _pair(i, end, maskA, maskB, fill) {
+    if (maskB === 0) this._column(i, end, maskA, fill)
+    else if (maskA === 0) this._column(i + 1, end + 1, maskB, fill)
+    else this._columns2(i, end, maskA, maskB, fill)
   }
 
   // ------------------------------------------------------------------ sprites
@@ -1006,7 +1057,7 @@ export class Gpu {
   remap(from = -1, to = 0) {
     const ram = this.ram
     if (from < 0) {
-      for (let i = 0; i < 16; i++) ram[REG.REMAP + i] = i
+      ram.set(IDENTITY_REMAP, REG.REMAP)
     } else {
       ram[REG.REMAP + (from & 15)] = to & 15
     }
@@ -1021,12 +1072,8 @@ export class Gpu {
   palette(i = -1, r = 0, g = 0, b = 0) {
     const ram = this.ram
     if (i < 0) {
-      for (let k = 0; k < 16; k++) {
-        const rgb = DEFAULT_PALETTE[k]
-        ram[REG.PALETTE + k * 3] = rgb[0]
-        ram[REG.PALETTE + k * 3 + 1] = rgb[1]
-        ram[REG.PALETTE + k * 3 + 2] = rgb[2]
-      }
+      // A free call, so one block move rather than 48 stores through nested arrays.
+      ram.set(DEFAULT_PALETTE_BYTES, REG.PALETTE)
     } else {
       const a = REG.PALETTE + (i & 15) * 3
       ram[a] = r & 255
