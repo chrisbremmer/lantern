@@ -374,6 +374,10 @@
 /* ── The on-screen pad ─────────────────────────────────────────────────── */
 
 .play-pad {
+  /* Sizes of the d-pad's arms and of A and B; narrow phones take them down a step. */
+  --pad-arm: 56px;
+  --pad-key: 68px;
+  --pad-reach: 40px;
   display: none;
   flex: 1 0 auto;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -406,8 +410,8 @@
 .play-pad__dpad {
   grid-area: dpad;
   display: grid;
-  grid-template-columns: repeat(3, 56px);
-  grid-template-rows: repeat(3, 56px);
+  grid-template-columns: repeat(3, var(--pad-arm));
+  grid-template-rows: repeat(3, var(--pad-arm));
 }
 
 .play-pad__arm,
@@ -453,14 +457,14 @@
 .play-pad__buttons {
   grid-area: buttons;
   display: grid;
-  grid-template-columns: repeat(2, 68px);
+  grid-template-columns: repeat(2, var(--pad-key));
   gap: var(--sp-3);
 }
 
 .play-pad__key {
   display: grid;
   place-items: center;
-  height: 68px;
+  height: var(--pad-key);
   border: var(--border) solid var(--line-strong);
   background: var(--bg-control);
   box-shadow: 0 4px 0 var(--bg-well);
@@ -468,11 +472,11 @@
 
 /* A sits higher and further out, under the tip of the thumb. */
 .play-pad__key--a {
-  margin-bottom: 40px;
+  margin-bottom: var(--pad-reach);
 }
 
 .play-pad__key--b {
-  margin-top: 40px;
+  margin-top: var(--pad-reach);
 }
 
 .play-pad__start {
@@ -550,6 +554,29 @@
 
   .play-controls__studio-icon {
     display: inline-flex;
+  }
+}
+
+/* Phones under 380 px (360, 375, 320 wide): at full size the d-pad would touch B, or
+   push A off the edge. A step smaller keeps a thumb's width between them. */
+@media (max-width: 380px) {
+  .play-pad {
+    --pad-arm: 48px;
+    --pad-key: 58px;
+    --pad-reach: 32px;
+    padding-inline: var(--sp-3);
+  }
+}
+
+/* The narrowest phones: seven 44 px controls only fit without the gaps between them. */
+@media (max-width: 340px) {
+  .play-pad {
+    --pad-arm: 44px;
+    --pad-key: 54px;
+  }
+
+  .play-controls {
+    gap: 0;
   }
 }
 
