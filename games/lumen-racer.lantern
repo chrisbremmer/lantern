@@ -36,10 +36,10 @@ const MAX_SPEED = 0.75
 const ACCEL = 0.0042
 const BRAKE = 0.016
 const COAST = 0.0018
-const OFF_MAX = 0.32           // top speed on the verge
-const OFF_DRAG = 0.009
+const OFF_MAX = 0.28           // top speed on the verge
+const OFF_DRAG = 0.013
 const STEER = 0.034
-const CENTRIFUGAL = 2.3
+const CENTRIFUGAL = 3.4
 const KMH = 320                // speed 1.0 is shown as this many km/h
 
 // ---------------------------------------------------------------- states
@@ -119,6 +119,27 @@ var es: fix[DRAW_N + 2]        // scale (pixels per world unit)
 var eclip: int[DRAW_N + 2]
 var seg_car: int[DRAW_N + 2]   // first traffic car in each drawn segment, -1 none
 
+// Effects and the engine share channel 3: the engine is retriggered only when no
+// effect is playing (fx_t counts down the current effect's length in ticks).
+var fx_t = 0
+var sfx_len: int[11] = [6, 8, 24, 20, 12, 30, 6, 21, 50, 60, 9]
+
+fn sfx(p: int) {
+  play(p, 3)
+  fx_t = sfx_len[p - SFX_PASS]
+}
+
+fn engine_sound(rev: bool) {
+  if fx_t > 0 {
+    fx_t -= 1
+    return
+  }
+  if frame() % 6 != 0 { return }
+  let band = int(speed / MAX_SPEED * 7.9)
+  if rev { band = max(band, 3 + frame() / 6 % 2) }
+  play(32 + clamp(band, 0, 7), 3)
+}
+
 // ---------------------------------------------------------------- player
 var pos = 0.0                  // camera position, segments
 var px = 0.0
@@ -126,6 +147,7 @@ var pvx = 0.0                  // lateral velocity
 var speed = 0.0
 var steer_dir = 0
 var offroad = false
+var skid = false
 var cam_y = 0.0
 var bg_x = 0.0                 // background scroll from curves
 
@@ -134,8 +156,8 @@ struct Car { z: fix, x: fix, tx: fix, spd: fix, kind: int, col: int, passed: boo
 const MAX_CARS = 10
 var cars: Car[MAX_CARS]
 var n_traffic = 4
-var car_cols: int[5] = [9, 13, 14, 10, 2]   // body colours for remap
-var car_hi: int[5] = [8, 12, 15, 11, 3]
+var car_cols: int[4] = [9, 13, 10, 3]       // body colours for remap
+var car_hi: int[4] = [8, 12, 11, 4]
 
 // ---------------------------------------------------------------- game
 var state = TITLE
@@ -148,6 +170,7 @@ var time_left = 0              // frames
 var passes = 0
 var paused = false
 var new_best = false
+var win_bonus = 0
 
 // ---------------------------------------------------------------- feel
 var shake = 0
@@ -350,7 +373,7 @@ fn build_stage(s: int) {
   else if s == 1 { build_stage2() }
   else { build_stage3() }
   // seconds per leg: the distance at a pace a little under top speed
-  let pace = 34 + s * 2
+  let pace = 29 + s * 2
   let prev = 0
   for j in 0..n_cp {
     cp_time[j] = (cp_seg[j] - prev) / pace + 1
@@ -505,8 +528,8 @@ fn project() {
   }
 }
 
-var g_a = 13                   // grass colours of this stage
-var g_b = 1
+const g_a = 14                 // ground colours: palette entries set per stage
+const g_b = 15
 
 fn draw_road() {
   let base = int(pos)
@@ -609,16 +632,13 @@ fn draw_obj(o: int, side: int, k: int, i: int) {
   if o == OB_CHEV { flip = side > 0 }
   else if o == OB_LANTERN { flip = side < 0 }
   else if o == OB_PINE || o == OB_COTTAGE { flip = hash(i) & 2 == 0 }
-  bb_draw(obj_bb(o), cx, ey[k], s, flip)
-  if o == OB_LANTERN && k < 60 {
-    // a halo around the paper lantern
-    let lx = cx + fix(side) * -1.5 * s
-    if flip { lx = cx + 1.5 * s }
-    else { lx = cx - 1.5 * s }
-    let ly = ey[k] - 33.0 * s
-    let r = int(4.0 * s)
-    if r >= 2 { ring(lx, ly, r, 7) }
+  if o == OB_CHEV && k > 26 {
+    if k > 52 { remap(6, 2) } else { remap(6, 11) }
+    bb_draw(BB_CHEV, cx, ey[k], s, flip)
+    remap(6, 6)
+    return
   }
+  bb_draw(obj_bb(o), cx, ey[k], s, flip)
 }
 
 fn draw_arch(k: int, finish: bool) {
@@ -757,7 +777,7 @@ fn spawn_car(c: ref Car, z: fix) {
   c.spd = 0.26 + rndf() * 0.2 + fix(stage) * 0.03
   c.kind = 0
   if rnd(3) == 0 { c.kind = 1; c.spd -= 0.06 }
-  c.col = rnd(5)
+  c.col = rnd(4)
   c.passed = false
 }
 
@@ -791,7 +811,7 @@ fn update_traffic() {
         passes += 1
         score += 50
         add_pop(50)
-        play(SFX_PASS, 3)
+        sfx(SFX_PASS)
       }
       if dz > -0.6 && dz < 1.1 && abs(c.x - px) < 0.3 && state == PLAY {
         bump_car(c)
@@ -813,7 +833,7 @@ fn bump_car(c: ref Car) {
   flash = 3
   flash_c = 8
   sparks(96, 112, 10, 7)
-  play(SFX_BUMP, 3)
+  sfx(SFX_BUMP)
 }
 
 // ---------------------------------------------------------------- particles
@@ -865,6 +885,35 @@ fn draw_parts() {
   }
 }
 
+// Sky lanterns: they rise from the fields when you make it home.
+struct Sky { x: fix, y: fix, vx: fix, life: int }
+const MAX_SKY = 20
+var sky: Sky[MAX_SKY]
+
+fn update_sky() {
+  if state_t % 9 == 0 {
+    for q in 0..MAX_SKY {
+      let l = &sky[q]
+      if l.life <= 0 {
+        l.x = fix(8 + rnd(176))
+        l.y = 120.0
+        l.vx = (rndf() - 0.5) * 0.2
+        l.life = 400
+        break
+      }
+    }
+  }
+  for q in 0..MAX_SKY {
+    let l = &sky[q]
+    if l.life > 0 {
+      l.life -= 1
+      l.y -= 0.35 + fix(q % 4) * 0.08
+      l.x += l.vx + sin(fix(l.life + q * 13) / 90) * 0.15
+      if l.y < -4.0 { l.life = 0 }
+    }
+  }
+}
+
 fn add_pop(v: int) {
   for q in 0..MAX_POPS {
     let p = &pops[q]
@@ -889,6 +938,7 @@ const SFX_TICK = 26
 const SFX_START = 27
 const SFX_OVER = 28
 const SFX_WIN = 29
+const SFX_SKID = 30
 
 // ---------------------------------------------------------------- player
 fn drive(ai: bool) {
@@ -922,8 +972,18 @@ fn drive(ai: bool) {
   pvx = lerp(pvx, fix(dir) * STEER * grip, 0.3)
   px += pvx
   let seg = int(pos + PLAYER_DZ)
-  px -= curve_at(seg) * ratio * ratio * CENTRIFUGAL
-  px = clamp(px, -2.3, 2.3)
+  let push = curve_at(seg) * ratio * ratio * CENTRIFUGAL
+  px -= push
+  px = clamp(px, -1.95, 1.95)
+  // tyres at the limit: steering against a strong push squeals and smokes
+  skid = abs(push) > 0.014 && dir != 0 && (push > 0.0) == (dir > 0) && !offroad
+  if skid && state == PLAY {
+    if frame() % 4 == 0 {
+      dust(78 + rnd(6), CAR_Y + 19, 4)
+      dust(110 + rnd(6), CAR_Y + 19, 4)
+    }
+    if fx_t == 0 && frame() % 12 == 0 { sfx(SFX_SKID) }
+  }
   bg_x += curve_at(seg) * speed * 60.0
 
   let before = int(pos)
@@ -966,7 +1026,7 @@ fn crash(side: int) {
   flash = 4
   flash_c = 7
   sparks(96 + side * 20, 108, 16, 7)
-  play(SFX_CRASH, 3)
+  sfx(SFX_CRASH)
 }
 
 // ---------------------------------------------------------------- states
@@ -985,9 +1045,7 @@ fn start_stage(s: int) {
   bg_x = 0.0
   n_traffic = 4 + s * 2
   reset_traffic()
-  if s == 0 { g_a = 13; g_b = 1 }
-  else if s == 1 { g_a = 2; g_b = 1 }
-  else { g_a = 10; g_b = 1 }
+  set_look(s)
   time_left += cp_time[0] * 60
   next_cp = 0
   go(COUNT)
@@ -1002,8 +1060,10 @@ fn new_game() {
 }
 
 fn finish_run(won: bool) {
+  win_bonus = 0
   if won {
-    score += time_left / 60 * 100
+    win_bonus = time_left / 60 * 100
+    score += win_bonus
   }
   let reached = stage + 1
   if won { reached = 4 }
@@ -1016,7 +1076,9 @@ fn finish_run(won: bool) {
     save(SLOT_BEST, best)
     new_best = true
   }
-  if won { go(WIN); play(SFX_WIN, 3) } else { go(OVER); play(SFX_OVER, 3) }
+  music()
+  for q in 0..MAX_SKY { sky[q].life = 0 }
+  if won { go(WIN); sfx(SFX_WIN) } else { sfx(SFX_OVER) }
 }
 
 fn init() {
@@ -1025,11 +1087,8 @@ fn init() {
   build_runs()
   capture_digits()
   build_bg()
-  build_stage(0)
-  n_traffic = 5
-  reset_traffic()
-  pos = 0.0
-  px = 0.0
+  capture_logo()
+  go_title()
 }
 
 fn update() {
@@ -1051,29 +1110,31 @@ fn update() {
     if pos > fix(finish_seg - 20) { pos = 0.0; reset_traffic() }
     if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
       srand(frame())
-      play(SFX_START, 3)
+      sfx(SFX_START)
       new_game()
     }
   } else if state == COUNT {
     drive(false)
+    engine_sound(held(BTN_A))
     update_traffic()
-    if state_t % 40 == 0 && state_t < 160 { play(SFX_BEEP, 3) }
+    if state_t % 40 == 0 && state_t < 160 { sfx(SFX_BEEP) }
     if state_t == 160 {
-      play(SFX_GO, 3)
+      sfx(SFX_GO)
       go(PLAY)
     }
   } else if state == PLAY {
     drive(false)
+    engine_sound(false)
     update_traffic()
     check_roadside()
     time_left -= 1
-    if time_left < 600 && time_left > 0 && time_left % 60 == 0 { play(SFX_TICK, 3) }
+    if time_left < 600 && time_left > 0 && time_left % 60 == 0 { sfx(SFX_TICK) }
     let pz = int(pos + PLAYER_DZ)
     if next_cp < n_cp && pz >= cp_seg[next_cp] {
       next_cp += 1
       if next_cp >= n_cp {
         go(CLEAR)
-        play(SFX_CHECK, 3)
+        sfx(SFX_CHECK)
         flash = 6
         flash_c = 6
       } else {
@@ -1082,16 +1143,16 @@ fn update() {
         banner_t = 100
         flash = 6
         flash_c = 6
-        play(SFX_CHECK, 3)
+        sfx(SFX_CHECK)
       }
     }
     if time_left <= 0 && state == PLAY {
       time_left = 0
       go(OVER)
-      play(SFX_OVER, 3)
     }
   } else if state == CLEAR {
     // coast through the finish, then the next stage
+    engine_sound(false)
     speed = max(0.2, speed - 0.004)
     pos += speed
     px = lerp(px, 0.0, 0.03)
@@ -1108,6 +1169,7 @@ fn update() {
   } else if state == WIN {
     speed = max(0.0, speed - 0.004)
     pos += speed
+    update_sky()
     if state_t > 60 && (pressed(BTN_A) || pressed(BTN_START)) { go_title() }
   }
 }
@@ -1120,8 +1182,8 @@ fn go_title() {
   stage = 0
   n_traffic = 5
   reset_traffic()
-  g_a = 13
-  g_b = 1
+  set_look(0)
+  music(0)
   go(TITLE)
 }
 
@@ -1133,15 +1195,10 @@ var star_x: byte[N_STARS]
 var star_y: byte[N_STARS]
 
 fn build_bg() {
-  let h = 10
   for i in 0..128 {
-    h = clamp(h + rnd(5) - 2, 4, 22)
-    mtn[i] = h
-  }
-  h = 4
-  for i in 0..128 {
-    h = clamp(h + rnd(3) - 1, 1, 9)
-    hill[i] = h
+    let a = fix(i) / 128
+    mtn[i] = int(13.0 + sin(a * 3) * 6.0 + sin(a * 7 + 0.3) * 3.0 + sin(a * 17) * 1.2)
+    hill[i] = int(5.0 + sin(a * 5 + 0.6) * 2.5 + sin(a * 11) * 1.5)
   }
   for i in 0..N_STARS {
     star_x[i] = rnd(256)
@@ -1157,17 +1214,25 @@ fn draw_bg() {
     if sx < 192 {
       let c = 2
       if i % 5 == 0 { c = 4 }
+      if (i + frame() / 12) % 23 == 0 { c = 5 }
       plot(sx, star_y[i], c)
     }
   }
   // moon
-  let mx = (150 - off / 6) & 255
-  if mx < 210 {
-    disc(mx - 8, 16, 7, 4)
-    disc(mx - 6, 14, 6, 5)
-    plot(mx - 9, 18, 4)
+  let mx = (172 - off / 8) & 255
+  if mx < 200 {
+    disc(mx, 28, 7, 4)
+    disc(mx - 1, 27, 6, 5)
+    plot(mx + 2, 30, 4)
+    plot(mx - 3, 25, 4)
+    fill(mx + 1, 26, 2, 1, 4)
   }
-  fill(0, HOR - 6, 192, 6, 1)
+  // a glow along the horizon
+  for r in 0..6 {
+    let y = HOR - 14 + r * 2
+    for q in 0..48 { plot(q * 4 + (r & 1) * 2, y, glow_c) }
+  }
+  fill(0, HOR - 3, 192, 3, glow_c)
   // far mountains (2-pixel columns)
   let o2 = off / 2
   for c in 0..96 {
@@ -1267,10 +1332,21 @@ fn draw_hud() {
     let cx = bx + cp_seg[j] * bw / max(1, finish_seg)
     fill(cx - 1, 11, 1, 5, 5)
   }
-  // speed, bottom left
+  // speed, bottom left, with a bar that warms as it fills
+  fill(2, 113, 58, 13, 0)
+  rect(2, 113, 58, 13, 1)
   let kmh = int(speed * KMH)
-  print_right(kmh, 30, 118, 5)
-  print("KM/H", 32, 118, 3)
+  print_right(kmh, 26, 115, 5)
+  print("KM/H", 30, 115, 3)
+  let bars = int(speed / MAX_SPEED * 13.9)
+  for q in 0..14 {
+    let c = 1
+    if q < bars {
+      c = 6
+      if q >= 11 { c = 8 } else if q >= 8 { c = 7 }
+    }
+    fill(4 + q * 4, 123, 3, 1, c)
+  }
 }
 
 fn draw_player() {
@@ -1318,101 +1394,272 @@ fn draw() {
   if state == TITLE {
     draw_title()
   } else {
-    draw_hud()
+    if state != OVER && state != WIN { draw_hud() }
     for q in 0..MAX_POPS {
       let p = &pops[q]
       if p.t > 0 {
-        let x = print("+", p.x, p.y, 6)
+        let x = print("+", p.x + 1, p.y + 1, 1)
+        print(p.v, x, p.y + 1, 1)
+        x = print("+", p.x, p.y, 6)
         print(p.v, x, p.y, 6)
       }
     }
     if state == COUNT { draw_count() }
-    if state == PLAY && banner_t > 0 { draw_banner() }
+    if state == PLAY { draw_play_msgs() }
     if state == CLEAR { draw_clear() }
     if state == OVER { draw_over() }
     if state == WIN { draw_win() }
     if paused {
-      fill(60, 54, 72, 20, 1)
-      rect(60, 54, 72, 20, 3)
-      print_c("PAUSED", 61, 5)
+      panel(52, 24, 24)
+      print_cs("PAUSED", 56, 5, 1)
+      print_c("START TO DRIVE ON", 66, 3)
     }
   }
-  apply_flash()
+  apply_palette()
+}
+
+// A dark band across the screen that opens from its middle over `open` frames.
+fn panel(y: int, h: int, t: int) {
+  let k = min(1.0, fix(t) / 10)
+  let hh = int(fix(h) * ease_out(k))
+  let y0 = y + (h - hh) / 2
+  fill(0, y0, 192, hh, 0)
+  fill(0, y0, 192, 1, 2)
+  fill(0, y0 + hh - 1, 192, 1, 2)
+}
+
+fn stage_name(s: int) -> str {
+  if s == 0 { return "MEADOW LANE" }
+  if s == 1 { return "MOONLIT HILLS" }
+  return "CINDER PASS"
 }
 
 fn draw_count() {
   let n = 3 - state_t / 40
-  if n >= 1 {
-    big_number(n, 96, 40, 4, 6, 1)
-  }
-  // start lights
+  if n >= 1 { big_number(n, 96, 46, 3, 6, 1) }
+  // start lights: one more red each second, then green
+  fill(70, 30, 52, 14, 1)
   for q in 0..3 {
-    let on = state_t / 40 > q
-    let c = 1
-    if on { c = 8 }
+    let c = 0
+    if state_t / 40 >= q { c = 8 }
     if state_t >= 120 { c = 12 }
-    disc(80 + q * 16, 30, 5, 1)
-    disc(80 + q * 16, 30, 4, c)
+    disc(80 + q * 16, 36, 5, 0)
+    disc(80 + q * 16, 36, 4, c)
+    if c != 0 { plot(79 + q * 16, 34, 5) }
   }
-  if stage == 0 { print_cs("MEADOW LANE", 80, 5, 1) }
-  else if stage == 1 { print_cs("MOONLIT HILLS", 80, 5, 1) }
-  else { print_cs("CINDER PASS", 80, 5, 1) }
+  panel(74, 22, state_t)
+  if state_t > 6 {
+    let x = print("STAGE ", 78, 77, 3)
+    print(stage + 1, x, 77, 3)
+    print_cs(stage_name(stage), 86, 5, 1)
+  }
+  if stage == 0 && state_t > 60 && !held(BTN_A) && (state_t / 15) % 2 == 0 {
+    print_cs("HOLD A TO REV", 100, 6, 0)
+  }
 }
 
-fn draw_banner() {
-  let y = 34
-  if banner_t > 90 { y = 34 - (banner_t - 90) * 3 }
-  print_cs("CHECKPOINT", y, 6, 1)
-  let x = print("+", 80, y + 10, 5)
-  x = print(bonus_shown, x, y + 10, 5)
-  print(" SEC", x, y + 10, 5)
+fn draw_play_msgs() {
+  if state_t < 45 && (state_t / 6) % 2 == 0 {
+    draw_word(lit_go, lit_n, 70, 34, 4, true)
+  }
+  if banner_t > 0 {
+    // slides in from the left, waits, slides out to the right
+    let x = 48
+    if banner_t > 88 { x = 48 - int(ease_in(fix(banner_t - 88) / 12) * 150.0) }
+    else if banner_t < 12 { x = 48 + int(ease_in(fix(12 - banner_t) / 12) * 150.0) }
+    fill(x, 30, 96, 21, 0)
+    rect(x, 30, 96, 21, 6)
+    print("CHECKPOINT", x + 18, 33, 6)
+    let px0 = x + 30
+    if bonus_shown >= 10 { px0 = x + 27 }
+    px0 = print("+", px0, 42, 5)
+    px0 = print(bonus_shown, px0, 42, 5)
+    print(" SEC", px0, 42, 5)
+  }
+  if stage == 0 && state_t > 150 && pos < 20.0 && (state_t / 20) % 2 == 0 {
+    print_cs("HOLD A TO DRIVE", 40, 6, 0)
+  }
 }
 
 fn draw_clear() {
-  if stage >= 2 { print_cs("FINISH!", 36, 6, 1) }
-  else { print_cs("STAGE CLEAR", 36, 6, 1) }
-  let x = print("TIME LEFT ", 56, 50, 4)
-  print((time_left + 59) / 60, x, 50, 5)
+  panel(30, 44, state_t)
+  if state_t < 8 { return }
+  if stage >= 2 { print_cs("FINISH!", 34, 6, 1) }
+  else {
+    let x = print("STAGE ", 57, 34, 6)
+    x = print(stage + 1, x, 34, 6)
+    print(" CLEAR", x, 34, 6)
+  }
+  let x2 = print("TIME LEFT ", 54, 46, 4)
+  x2 = print((time_left + 59) / 60, x2, 46, 5)
+  print(" SEC", x2, 46, 4)
+  if stage < 2 {
+    let w = 6 * (6 + len(stage_name(stage + 1)))
+    let x3 = print("NEXT: ", (192 - w) / 2, 60, 3)
+    print(stage_name(stage + 1), x3, 60, 5)
+  }
 }
 
 fn draw_over() {
-  fill(0, 36, 192, 44, 0)
-  print_cs("OUT OF TIME", 42, 8, 1)
-  let x = print("SCORE ", 60, 56, 4)
-  print(score, x, 56, 5)
-  if new_best && (state_t / 20) % 2 == 0 { print_c("NEW BEST!", 66, 6) }
+  panel(24, 76, state_t)
+  if state_t < 8 { return }
+  print_cs("OUT OF TIME", 30, 8, 1)
+  let x = print("REACHED ", 45, 44, 3)
+  print(stage_name(stage), x, 44, 4)
+  let x2 = print("SCORE ", 60, 56, 3)
+  print(score, x2, 56, 5)
+  let x3 = print("BEST  ", 60, 66, 3)
+  print(best, x3, 66, 4)
+  if new_best && (state_t / 20) % 2 == 0 { print_c("NEW BEST!", 78, 6) }
+  if state_t > 60 && (state_t / 24) % 2 == 0 { print_c("PRESS A", 89, 5) }
 }
 
 fn draw_win() {
-  fill(0, 30, 192, 56, 0)
-  print_cs("YOU MADE IT HOME!", 36, 6, 1)
-  let x = print("SCORE ", 60, 52, 4)
-  print(score, x, 52, 5)
-  if new_best && (state_t / 20) % 2 == 0 { print_c("NEW BEST!", 64, 6) }
+  for q in 0..MAX_SKY {
+    let l = &sky[q]
+    if l.life > 0 {
+      fill(l.x - 1, l.y, 5, 1, 9)
+      fill(l.x - 1, l.y + 1, 5, 4, 7)
+      fill(l.x, l.y + 2, 3, 2, 6)
+      if (frame() + q * 7) % 20 < 10 { plot(l.x + 1, l.y + 3, 5) }
+    }
+  }
+  panel(20, 84, state_t)
+  if state_t < 8 { return }
+  print_cs("YOU MADE IT HOME!", 26, 6, 1)
+  let x = print("TIME BONUS  ", 42, 40, 3)
+  print(win_bonus, x, 40, 5)
+  let x2 = print("CARS PASSED ", 42, 50, 3)
+  print(passes, x2, 50, 5)
+  let x3 = print("SCORE       ", 42, 62, 3)
+  print(score, x3, 62, 6)
+  let x4 = print("BEST        ", 42, 72, 3)
+  print(best, x4, 72, 4)
+  if new_best && (state_t / 20) % 2 == 0 { print_c("NEW BEST!", 84, 6) }
+  if state_t > 60 && (state_t / 24) % 2 == 0 { print_c("PRESS A", 94, 5) }
+}
+
+// ---------------------------------------------------------------- title
+const MAX_LIT = 240
+var lit_x: byte[MAX_LIT]
+var lit_y: byte[MAX_LIT]
+var lit_n = 0
+var lit_split = 0              // lit pixels before this index belong to LUMEN
+var lit_go = 0                 // and from here on to GO!
+var streak_c: int[5] = [5, 6, 7, 7, 8]
+
+fn capture_word(word: str) {
+  clear(0)
+  print(word, 0, 0, 1)
+  for y in 0..8 {
+    for x in 0..6 * len(word) {
+      if point(x, y) != 0 && lit_n < MAX_LIT {
+        lit_x[lit_n] = x
+        lit_y[lit_n] = y
+        lit_n += 1
+      }
+    }
+  }
+  clear(0)
+}
+
+fn capture_logo() {
+  lit_n = 0
+  capture_word("LUMEN")
+  lit_split = lit_n
+  capture_word("RACER")
+  lit_go = lit_n
+  capture_word("GO!")
+}
+
+// Big slanted lettering: each font pixel becomes a sz x sz block, shifted right
+// more the higher it is, with a shadow and a colour per row.
+fn draw_word(a: int, b: int, x0: int, y0: int, sz: int, warm: bool) {
+  for i in a..b {
+    let ly = lit_y[i]
+    let x = x0 + lit_x[i] * sz + (7 - ly)
+    let y = y0 + ly * sz
+    fill(x - 1, y - 1, sz + 2, sz + 2, 1)
+    fill(x + 1, y + 2, sz + 1, sz, 1)
+  }
+  for i in a..b {
+    let ly = lit_y[i]
+    let x = x0 + lit_x[i] * sz + (7 - ly)
+    let c = 4
+    if warm {
+      c = 8
+      if ly < 2 { c = 5 } else if ly < 4 { c = 6 } else if ly < 6 { c = 7 }
+    } else if ly < 3 { c = 5 }
+    fill(x, y0 + ly * sz, sz, sz, c)
+  }
 }
 
 fn draw_title() {
-  print_cs("LUMEN RACER", 20, 6, 1)
-  print_c("A GAS  B BRAKE  <> STEER", 90, 4)
-  let x = print("BEST ", 60, 102, 3)
-  print(best, x, 102, 5)
-  if (state_t / 30) % 2 == 0 { print_c("PRESS A", 112, 5) }
+  // light streaks trailing the logo
+  for q in 0..5 {
+    let len = 6 + ((state_t * 2 + q * 23) % 26)
+    let y = 9 + q * 6
+    line(34 - (6 - q) - len, y, 33 - (6 - q), y, streak_c[q])
+  }
+  draw_word(0, lit_split, 36, 6, 4, true)
+  draw_word(lit_split, lit_go, 70, 38, 3, false)
+  fill(0, 94, 192, 34, 0)
+  fill(0, 94, 192, 1, 2)
+  print_c("REACH EVERY CHECKPOINT IN TIME", 98, 4)
+  print_c("A GAS   B BRAKE   <> STEER", 108, 3)
+  let x = print("BEST ", 4, 119, 3)
+  print(best, x, 119, 6)
+  if best_stage > 0 {
+    let x2 = print("STAGE ", 146, 119, 3)
+    if best_stage >= 4 { print("ALL", x2, 119, 6) } else { print(best_stage, x2, 119, 6) }
+  }
+  if (state_t / 24) % 2 == 0 { print_c("PRESS A", 119, 5) }
 }
 
 // ---------------------------------------------------------------- palette
-fn apply_flash() {
-  if flash > 0 {
-    palette()
-    let t = fix(flash) / 8
-    let r = peek(0x7100 + flash_c * 3)
-    let g = peek(0x7100 + flash_c * 3 + 1)
-    let b = peek(0x7100 + flash_c * 3 + 2)
-    for i in 0..16 {
-      let a = 0x7100 + i * 3
-      palette(i, int(lerp(fix(peek(a)), fix(r), t)), int(lerp(fix(peek(a + 1)), fix(g), t)), int(lerp(fix(peek(a + 2)), fix(b), t)))
-    }
+var pal: byte[48]              // this stage's palette, before flashes
+var glow_c = 1                 // colour of the glow along the horizon
+
+// Each stage has its own ground (entries 14 and 15) and horizon glow.
+fn set_look(s: int) {
+  palette()
+  for i in 0..48 { pal[i] = peek(0x7100 + i) }
+  if s == 0 {
+    set_pal(14, 24, 66, 62)
+    set_pal(15, 18, 50, 52)
+    glow_c = 1
+  } else if s == 1 {
+    set_pal(14, 46, 54, 100)
+    set_pal(15, 34, 40, 78)
+    glow_c = 2
   } else {
-    palette()
+    set_pal(14, 84, 42, 42)
+    set_pal(15, 60, 30, 36)
+    glow_c = 9
+  }
+}
+
+fn set_pal(i: int, r: int, g: int, b: int) {
+  pal[i * 3] = r
+  pal[i * 3 + 1] = g
+  pal[i * 3 + 2] = b
+}
+
+// Present this stage's palette, lerped toward the flash colour while a flash runs.
+fn apply_palette() {
+  let t = 0.0
+  if flash > 0 { t = fix(flash) / 8 }
+  let fade = 1.0
+  if state == COUNT || state == TITLE { fade = min(1.0, fix(state_t) / 24) }
+  if state == CLEAR && state_t > 126 && stage < 2 { fade = max(0.0, fix(150 - state_t) / 24) }
+  let fr = fix(pal[flash_c * 3])
+  let fg = fix(pal[flash_c * 3 + 1])
+  let fb = fix(pal[flash_c * 3 + 2])
+  for i in 0..16 {
+    let r = fix(pal[i * 3])
+    let g = fix(pal[i * 3 + 1])
+    let b = fix(pal[i * 3 + 2])
+    palette(i, int((r + (fr - r) * t) * fade), int((g + (fg - g) * t) * fade), int((b + (fb - b) * t) * fade))
   }
 }
 == sprites ==
@@ -1425,9 +1672,9 @@ fn apply_flash() {
 ..........14555555555555555541..........
 .........14dddddddddddddddddd41.........
 ........14dddddddddddddddddddd41........
-.......14dedddddddddddddddddded41.......
-......14dedddddddddddddddddddded41......
-.....14dedddddddddddddddddddddded41.....
+.......14d4dddddddddddddddddd4d41.......
+......14d4dddddddddddddddddddd4d41......
+.....14d4dddddddddddddddddddddd4d41.....
 ..111444444444444444444444444444444111..
 .14333333333333333333333333333333333341.
 1431111111111111111111111111111111111341
@@ -1451,9 +1698,9 @@ fn apply_flash() {
 ............14555555555555555541........
 ...........14dddddddddddddddddd41.......
 ..........14dddddddddddddddddddd41......
-.........14dedddddddddddddddddded41.....
-........14dedddddddddddddddddddded41....
-.......14dedddddddddddddddddddddded41...
+.........14d4dddddddddddddddddd4d41.....
+........14d4dddddddddddddddddddd4d41....
+.......14d4dddddddddddddddddddddd4d41...
 ...111444444444444444444444444444444111.
 ..14333333333333333333333333333333333341
 1431111111111111111111111111111111111341
