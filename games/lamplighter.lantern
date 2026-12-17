@@ -3,8 +3,8 @@ title: Lamplighter
 author: Lantern Launch Team
 desc: Light every street lamp in town before night falls, while the night watch hunts the "thief" in the shadows.
 genre: Stealth
-poster: 550
-demo: 0:- 31:A 32:- 75:A 76:RIGHT 80:A 81:- 100:RIGHT 101:RIGHT+UP 106:UP 231:- 232:A 233:- 252:DOWN 279:RIGHT+DOWN 284:RIGHT 382:A 383:- 402:RIGHT 448:RIGHT+UP 453:UP 454:RIGHT+UP 459:RIGHT 468:LEFT+UP 472:UP 475:RIGHT+UP 479:RIGHT 480:RIGHT+UP 486:A 487:- 506:LEFT+DOWN 511:LEFT 548:LEFT+DOWN 553:DOWN 572:UP 573:LEFT+UP 578:LEFT 588:LEFT+DOWN 594:DOWN 606:LEFT+DOWN 607:LEFT 611:LEFT+DOWN 616:DOWN 625:LEFT+UP 629:LEFT 632:LEFT+DOWN 637:DOWN 647:RIGHT+DOWN 652:RIGHT 680:RIGHT+DOWN 685:DOWN 721:- 722:A 723:- 742:UP 759:RIGHT+UP 765:RIGHT 837:RIGHT+UP 842:UP 878:A 879:- 898:RIGHT+DOWN 903:RIGHT 931:RIGHT+UP 942:RIGHT 960:A 961:- 1062:A 1063:- 1106:A 1107:- 1108:RIGHT 1113:RIGHT+UP 1118:UP 1145:- 1146:A 1147:- 1166:DOWN 1193:RIGHT+DOWN 1198:RIGHT 1203:LEFT 1207:LEFT+UP 1213:UP 1294:RIGHT+UP 1299:RIGHT 1317:- 1318:A 1319:- 1338:RIGHT 1339:RIGHT+UP 1344:UP 1345:RIGHT+UP 1350:RIGHT 1378:RIGHT+UP 1384:UP 1412:LEFT+UP 1417:LEFT 1426:A 1427:- 1446:LEFT 1447:LEFT+UP 1452:UP 1454:LEFT+UP 1459:LEFT 1496:LEFT+UP 1502:UP 1537:- 1538:A 1539:- 1558:DOWN 1585:RIGHT+DOWN 1589:RIGHT 1653:RIGHT+DOWN 1658:DOWN 1695:RIGHT+DOWN 1701:RIGHT 1783:RIGHT+DOWN 1788:DOWN 1790:RIGHT+DOWN 1794:RIGHT 1796:RIGHT+DOWN 1802:DOWN 1818:RIGHT+UP 1820:RIGHT 1824:RIGHT+DOWN 1828:DOWN 1882:A 1883:- 1902:RIGHT+UP 1907:RIGHT 1914:LEFT 1920:LEFT+UP 1921:RIGHT 1967:RIGHT+UP 1972:UP 1973:RIGHT+UP 1978:RIGHT 1998:RIGHT+UP 2002:UP 2039:- 2040:A 2041:- 2060:RIGHT+DOWN 2065:RIGHT 2076:RIGHT+DOWN 2081:DOWN 2091:RIGHT+DOWN 2097:RIGHT 2151:- 2152:A 2153:- 2172:RIGHT 2182:RIGHT+UP 2187:UP 2249:- 2250:A 2251:- 2270:UP 2289:LEFT+UP 2294:LEFT 2323:LEFT+UP 2328:UP 2366:RIGHT+UP 2370:RIGHT 2371:- 2372:A 2373:- 2512:LEFT 2530:LEFT+DOWN 2535:DOWN 2562:LEFT+DOWN 2568:LEFT 2640:A 2641:- 2742:A 2743:- 2786:A 2787:- 2818:RIGHT 2841:RIGHT+UP 2846:UP 2855:- 2856:A 2857:- 2876:LEFT+DOWN 2881:LEFT 2891:LEFT+UP 2896:UP 2949:- 2950:A 2951:- 2970:UP 3113:- 3114:A 3115:- 3134:DOWN 3161:RIGHT+DOWN 3166:RIGHT 3238:A 3239:- 3258:RIGHT 3259:RIGHT+DOWN 3264:DOWN 3266:RIGHT+DOWN 3270:RIGHT 3325:RIGHT+DOWN 3331:DOWN 3332:RIGHT+DOWN 3337:RIGHT 3346:A 3347:- 3366:RIGHT 3367:RIGHT+UP 3372:UP 3419:RIGHT+UP 3424:RIGHT 3425:- 3426:A 3427:- 3446:LEFT+DOWN 3451:DOWN 3479:RIGHT+DOWN 3484:RIGHT 3566:RIGHT+DOWN 3571:DOWN
+poster: 1346
+demo: 0:- 40:A 42:- 80:A 82:- 100:RIGHT 112:- 120:A 122:- 160:RIGHT 230:- 600:RIGHT 700:- 724:UP 745:- 1290:DOWN 1300:LEFT 1316:- 1318:A 1319:- 1345:RIGHT+B 1400:RIGHT 1401:RIGHT+UP 1407:UP 1443:LEFT+UP 1448:LEFT 1476:LEFT+UP 1481:UP 1508:A 1509:- 1528:RIGHT+DOWN 1532:RIGHT 1560:RIGHT+UP 1571:RIGHT 1589:- 1590:A 1591:- 1610:LEFT 1690:LEFT+UP 1695:UP 1717:DOWN 1738:LEFT+DOWN 1743:LEFT 1789:- 1790:A 1791:- 1810:RIGHT 1827:RIGHT+UP 1832:UP 1851:RIGHT+UP 1855:RIGHT 1867:RIGHT+UP 1871:UP 1881:- 1882:A 1883:- 1902:LEFT+DOWN 1906:LEFT 1996:LEFT+UP 2001:UP 2011:LEFT+UP 2016:LEFT 2070:A 2071:- 2172:A 2173:- 2216:A 2217:- 2218:RIGHT 2223:RIGHT+UP 2228:UP 2255:- 2256:A 2257:- 2276:DOWN 2303:RIGHT+DOWN 2308:RIGHT 2402:LEFT 2413:RIGHT 2491:- 2492:A 2493:- 2512:LEFT 2601:LEFT+UP 2606:UP 2687:LEFT+UP 2693:LEFT 2711:- 2712:A 2713:- 2732:RIGHT 2741:RIGHT+UP 2746:UP 2783:LEFT+UP 2788:LEFT 2797:- 2798:A 2799:- 2818:LEFT 2819:LEFT+UP 2824:UP 2826:LEFT+UP 2830:LEFT 2868:LEFT+UP 2873:UP 2909:- 2910:A 2911:- 2930:DOWN 2956:RIGHT+DOWN 2961:RIGHT 3025:RIGHT+DOWN 3030:DOWN 3050:UP 3051:RIGHT+UP 3057:RIGHT 3085:RIGHT+UP 3090:UP 3091:RIGHT+UP 3097:RIGHT 3162:RIGHT+UP 3164:LEFT+DOWN 3166:LEFT 3169:LEFT+UP 3174:UP 3194:RIGHT+UP 3196:LEFT+UP 3198:UP 3212:RIGHT+UP 3214:LEFT+UP 3216:UP 3222:RIGHT+UP 3227:RIGHT 3254:RIGHT+DOWN 3256:LEFT+UP 3258:LEFT 3388:- 3458:RIGHT 3473:RIGHT+DOWN 3478:DOWN 3487:LEFT+UP 3492:LEFT 3493:LEFT+DOWN 3498:DOWN 3508:RIGHT+DOWN 3513:RIGHT 3523:RIGHT+DOWN 3528:DOWN 3538:RIGHT+DOWN 3544:RIGHT 3633:- 3634:A 3635:- 3658:LEFT+B 3674:RIGHT+UP+B 3677:UP+B 3678:- 3696:UP 3705:LEFT+UP 3706:RIGHT+UP 3707:LEFT+UP 3710:LEFT 3713:LEFT+UP 3717:UP 3728:RIGHT+UP 3733:RIGHT 3787:RIGHT+DOWN 3792:DOWN 3864:RIGHT+DOWN 3869:RIGHT 3897:RIGHT+DOWN 3903:- 3904:A 3905:- 3924:RIGHT+UP 3929:RIGHT 4010:RIGHT+UP 4016:UP 4025:- 4026:A 4027:- 4046:DOWN 4107:- 4108:A 4109:- 4128:UP 4208:LEFT+UP 4214:LEFT 4242:LEFT+UP 4247:UP 4284:RIGHT+UP 4289:- 4290:A 4291:- 4392:A 4393:- 4436:A 4437:- 4500:RIGHT 4523:RIGHT+UP 4528:UP 4537:- 4538:A 4539:- 4558:LEFT+DOWN 4563:LEFT 4573:LEFT+UP 4578:UP 4631:- 4632:A 4633:- 4652:UP 4795:- 4796:A 4797:- 4816:DOWN 4843:RIGHT+DOWN 4848:RIGHT 4920:A 4921:- 4940:RIGHT 4941:RIGHT+DOWN 4946:DOWN 4948:RIGHT+DOWN 4952:RIGHT 5007:RIGHT+DOWN 5013:DOWN 5014:RIGHT+DOWN 5019:RIGHT 5028:A 5029:- 5048:RIGHT 5049:RIGHT+UP 5054:UP 5101:RIGHT+UP 5106:RIGHT 5107:- 5108:A 5109:- 5128:LEFT+DOWN 5133:DOWN 5161:RIGHT+DOWN 5166:RIGHT 5248:RIGHT+DOWN 5253:DOWN 5307:- 5308:A 5309:- 5328:LEFT+UP 5333:LEFT 5352:LEFT+DOWN 5357:DOWN 5437:- 5438:A 5439:- 5458:RIGHT+UP 5463:RIGHT 5464:RIGHT+UP 5469:UP 5488:RIGHT+UP 5494:RIGHT 5583:- 5584:A 5585:- 5604:RIGHT 5605:RIGHT+UP 5610:UP 5620:RIGHT+UP 5625:RIGHT 5626:RIGHT+UP 5632:UP 5660:RIGHT+UP 5665:RIGHT 5675:RIGHT+UP 5680:UP 5717:RIGHT+UP 5722:RIGHT 5723:- 5724:A 5725:- 5744:RIGHT 5798:RIGHT+UP 5804:UP 5840:A 5841:- 5860:RIGHT+DOWN 5866:RIGHT 5867:RIGHT+DOWN 5871:DOWN 5891:RIGHT+DOWN 5896:RIGHT 5907:RIGHT+DOWN 5912:DOWN 6047:LEFT+DOWN 6052:LEFT 6053:- 6054:A 6055:- 6156:A 6157:- 6200:A 6201:- 6259:UP 6275:RIGHT+UP 6277:RIGHT 6281:RIGHT+UP 6285:UP 6304:A 6305:- 6324:UP 6325:RIGHT+UP 6330:RIGHT 6367:RIGHT+UP 6371:RIGHT+DOWN 6374:RIGHT 6378:RIGHT+UP 6383:UP 6393:RIGHT+UP 6398:RIGHT 6409:RIGHT+UP 6414:UP 6450:A 6451:- 6470:LEFT+DOWN 6475:LEFT 6476:LEFT+UP 6481:UP 6500:RIGHT+UP 6505:RIGHT 6506:RIGHT+UP 6511:UP 6557:RIGHT+UP 6562:A 6563:- 6582:LEFT 6590:LEFT+DOWN 6595:DOWN 6605:LEFT+DOWN 6610:LEFT 6665:LEFT+UP 6671:UP 6715:- 6716:A 6717:- 6736:UP 6737:RIGHT+UP 6742:RIGHT 6910:LEFT+UP 6913:UP 6916:RIGHT+UP 6921:RIGHT 6930:A 6931:- 6950:RIGHT 7065:- 7066:A 7067:- 7086:LEFT 7098:RIGHT 7122:LEFT 7160:LEFT+DOWN 7166:DOWN 7211:LEFT+DOWN 7215:LEFT 7218:LEFT+DOWN 7223:DOWN 7277:- 7278:A 7279:- 7298:UP 7315:DOWN 7316:RIGHT+DOWN 7320:RIGHT 7411:RIGHT+DOWN 7416:DOWN 7427:RIGHT+DOWN 7432:RIGHT 7495:- 7496:A 7497:- 7516:RIGHT 7552:RIGHT+DOWN 7557:DOWN 7585:RIGHT+DOWN 7590:RIGHT 7628:RIGHT+DOWN 7632:DOWN 7633:- 7634:A 7635:- 7654:RIGHT+UP 7658:RIGHT 7661:RIGHT+UP 7666:UP 7739:LEFT+UP 7744:LEFT 7745:LEFT+UP 7751:UP 7804:A 7805:- 7824:DOWN 7868:LEFT+DOWN 7873:LEFT 7938:LEFT+UP 7943:UP 7953:LEFT+UP 7958:LEFT 7959:- 7960:A 7961:- 7980:RIGHT+DOWN 7986:DOWN 7995:LEFT+DOWN 8001:LEFT 8008:- 8263:LEFT 8303:LEFT+DOWN 8308:DOWN 8339:- 8372:DOWN 8387:LEFT+DOWN 8392:LEFT 8405:- 8608:RIGHT 8619:RIGHT+DOWN 8625:DOWN 8670:LEFT+DOWN 8676:LEFT 8714:LEFT+DOWN 8719:DOWN 8756:LEFT+DOWN 8761:LEFT 8808:- 8917:LEFT+B 8923:- 8933:LEFT+B 8938:A 8939:- 9040:A 9041:- 9200:A 9202:-
 
 == code ==
 // LAMPLIGHTER — dusk in a walled town.
@@ -70,7 +70,6 @@ const VIEW_HALF = 0.095
 const CHASE_RANGE = 60
 const CHASE_HALF = 0.13
 const CALM_RANGE = 14
-const SUS_MAX = 60
 const SUS_INVEST = 16
 const CATCH_X = 6
 const CATCH_Y = 5
@@ -198,8 +197,11 @@ var night = 0.0
 var respawn = false
 var next_dist = -1         // the district to load when the fade reaches black
 var has_water = false
+var sus_max = 60           // how much suspicion makes a guard give chase
+var d_sus: int[4] = [90, 76, 66, 60]   // the watch grows sharper district by district
 var alarm = false          // some guard is suspicious, searching or chasing
 var spot_cool = 0          // frames before another sighting may freeze the screen
+var grace = 0              // after a respawn the watch does not see you for a moment
 
 var dist = 0
 var ox = 0
@@ -379,6 +381,7 @@ fn go_now(s: int) {
     if respawn {
       respawn = false
       reset_actors()
+      grace = 90                 // a moment to get your bearings after being caught
     }
     set_music(SONG_SNEAK)
   } else if s == ST_CLEAR {
@@ -424,6 +427,7 @@ fn new_game() {
 
 fn load_district(d: int) {
   dist = d
+  sus_max = d_sus[d]
   for k in 0..3 {
     pal[27 + k] = d_pal[d * 9 + k]
     pal[30 + k] = d_pal[d * 9 + 3 + k]
@@ -457,6 +461,7 @@ fn load_district(d: int) {
 
 // Put the lamplighter at the gate and the watch on their rounds.
 fn reset_actors() {
+  grace = 0
   px = fix(d_sx[dist] * 8 + 4)
   py = fix(d_sy[dist] * 8 + 4)
   pface = 1
@@ -665,6 +670,7 @@ fn update_lamps() {
 // ---- the lamplighter ----
 
 fn update_player() {
+  if grace > 0 { grace -= 1 }
   if lighting > 0 {
     lighting -= 1
     // a flame climbs the pole to the lamp
@@ -836,7 +842,7 @@ fn move_box(x: fix, y: fix, dx: fix, dy: fix) {
       mv_blocked = true
       if dy == 0.0 {
         let s = min(abs(dx), 1.0)
-        for k in 1..5 {
+        for k in 1..8 {
           if !box_hits(x + dx, y - k) && !box_hits(x, y - s) {
             y -= s
             break
@@ -856,7 +862,7 @@ fn move_box(x: fix, y: fix, dx: fix, dy: fix) {
       mv_blocked = true
       if dx == 0.0 {
         let s = min(abs(dy), 1.0)
-        for k in 1..5 {
+        for k in 1..8 {
           if !box_hits(x - k, y + dy) && !box_hits(x - s, y) {
             x -= s
             break
@@ -921,7 +927,7 @@ fn view_half(g: ref Guard) -> fix {
 
 // Is the lamplighter in this guard's lantern light, with nothing in the way?
 fn can_see(g: ref Guard) -> bool {
-  if hidden { return false }
+  if hidden || grace > 0 { return false }
   let dx = px - g.x
   let dy = py - g.y
   let adx = abs(dx)
@@ -985,8 +991,8 @@ fn update_guard(g: ref Guard, i: int) {
     g.tx = px
     g.ty = py
     // out of his reach (across water, behind a hedge): he glares but cannot come
-    if g.unreach > 0 { g.sus = min(g.sus, SUS_MAX - 1) }
-    if g.sus >= SUS_MAX {
+    if g.unreach > 0 { g.sus = min(g.sus, sus_max - 1) }
+    if g.sus >= sus_max {
       start_chase(g)
       return
     }
@@ -1119,7 +1125,7 @@ fn start_invest(g: ref Guard, x: fix, y: fix) {
 fn start_chase(g: ref Guard) {
   if g.st == G_PATROL || g.st == G_CALM { set_home(g) }
   g.st = G_CHASE
-  g.sus = SUS_MAX
+  g.sus = sus_max
   g.stuck = 0
   g.detour = 0
   g.bubble = 50
@@ -1203,7 +1209,7 @@ fn chase_go(g: ref Guard, tx: fix, ty: fix, sp: fix) -> bool {
   }
   let arrived = guard_go(g, tx, ty, sp)
   if !arrived && g.stuck >= 3 {
-    g.detour = 90
+    g.detour = 150
     g.nx = -1
     g.stuck = 0
   }
@@ -1666,6 +1672,7 @@ fn draw_player() {
   if pmoving && (pwalk / 8) % 2 == 1 { spr += 1 }
   if lighting > 0 { spr = SPR_P_LIGHT }
   if state == ST_CAUGHT { spr = SPR_P_CAUGHT }
+  if grace > 0 && (anim / 3) % 2 == 0 { return }
   if hidden {
     // inside the doorway only a pair of eyes shows, blinking now and then
     let dx = (int(px) >> 3) * 8
@@ -1742,7 +1749,7 @@ fn draw_bubble(g: ref Guard) {
   } else if g.sus > 0 || g.st == G_INVEST || g.st == G_SEARCH {
     sprite(SPR_B_SUS, x, y)
     // the "?" fills as suspicion grows
-    let h = g.sus * 6 / SUS_MAX
+    let h = g.sus * 6 / sus_max
     if h > 0 { fill(x + 7, y + 7 - h, 1, h, 12) }
   } else if g.st == G_CALM && (g.t > CALM_TIME - 60 || (anim / 30) % 2 == 0) {
     sprite(SPR_B_CALM, x, y + 1 + int(sin(fix(anim) / 40)))
@@ -2263,20 +2270,20 @@ aaaaaaaa
 44444444
 33333333
 11111111
+11dddd11
+dd1111dd
 dddddddd
-ddd11ddd
-dddddddd
-dddddddd
-1ddddddd
+111dd111
+1dd11dd1
 # 18
 dddddddd
+dd1111dd
+11dddd11
+11111111
 dddddddd
-dd11dddd
-dddddddd
-dddddddd
-dddddd11
-dddddddd
-dddddddd
+111dd111
+1dd11dd1
+11111111
 ; 19: tree
 # 19
 21111112
@@ -3458,6 +3465,75 @@ E-4 b b
 ...
 G-4 b 9
 ...
+; ---- "Evening Round" B section: a softer answer over the same chords ----
+# 33 speed=8
+F-5 a 9
+...
+...
+...
+E-5 a 8
+...
+D-5 a 8
+...
+A-4 a 9
+...
+...
+...
+off
+...
+D-5 a 7
+...
+# 34 speed=8
+D-5 a 9
+...
+...
+...
+F-5 a 8
+...
+D-5 a 8
+...
+A#4 a 9
+...
+...
+...
+off
+...
+F-4 a 7
+...
+# 35 speed=8
+E-5 a 9
+...
+...
+...
+G-5 a 8
+...
+E-5 a 8
+...
+C-5 a 9
+...
+...
+...
+off
+...
+G-4 a 7
+...
+# 36 speed=8
+E-5 a 9
+...
+C#5 a 8
+...
+A-4 a 8
+...
+...
+...
+E-4 a 9
+...
+...
+...
+off
+...
+...
+...
 ; ---- sound effects (patterns 16-30) ----
 ; 16 a lamp catches: a rising chime
 # 16 speed=3
@@ -3561,11 +3637,15 @@ D-6 5 e
 ...
 off
 == order ==
-; rows 0-3 "Evening Round"; 4-7 the same without drums (title); 8-11 "The Watch!"
+; rows 0-7 "Evening Round" (A, then the B answer); 8-11 without drums (title); 12-15 "The Watch!"
 00 04 08 --
 01 05 08 --
 02 06 08 --
 03 07 08 --
+33 04 08 --
+34 05 08 --
+35 06 08 --
+36 07 08 --
 00 04 -- --
 01 05 -- --
 02 06 -- --
@@ -3575,6 +3655,6 @@ off
 10 13 15 --
 32 14 15 --
 == songs ==
-0: start=0 end=3 loop=0
-1: start=8 end=11 loop=8
-2: start=4 end=7 loop=4
+0: start=0 end=7 loop=0
+1: start=12 end=15 loop=12
+2: start=8 end=11 loop=8
