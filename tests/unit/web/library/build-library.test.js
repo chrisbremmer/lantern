@@ -118,6 +118,12 @@ describe('checkCart', () => {
     const poster = checkCart('x.lantern', cart({ ...FULL, poster: 'later' }))
     assert.match(poster.errors[0], /poster is "later"/)
 
+    // A poster far in the future is refused before a single tick is run.
+    const started = process.hrtime.bigint()
+    const far = checkCart('x.lantern', cart({ ...FULL, poster: 9999999 }))
+    assert.match(far.errors[0], /poster is tick 9999999, but the latest allowed is 3600/)
+    assert.ok(Number(process.hrtime.bigint() - started) < 2e9, 'it must not play ten million ticks to find out')
+
     const demo = checkCart('x.lantern', cart({ ...FULL, demo: '0:- 10:JUMP' }))
     assert.equal(demo.entry, null)
     assert.match(demo.errors[0], /^x\.lantern: the demo script in the header is not a valid input script: .*JUMP/)
@@ -297,20 +303,20 @@ describe('the command line', () => {
 
   test('run as a script: exit status and streams', () => {
     const dir = gamesDir({ 'good.lantern': cart(FULL) })
-    const ok = spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encoding: 'utf8' })
+    const ok = spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' })
     assert.equal(ok.status, 0, ok.stderr)
     assert.match(ok.stdout, /wrote .*index\.json \(1 game\)\./)
     assert.equal(ok.stderr, '')
 
     fs.writeFileSync(path.join(dir, 'worse.lantern'), cart({ ...FULL, title: 'Worse' }, 'nope()'))
-    const bad = spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encoding: 'utf8' })
+    const bad = spawnSync(process.execPath, [SCRIPT, '--dir', dir], { encoding: 'utf8', timeout: 60000, killSignal: 'SIGKILL' })
     assert.equal(bad.status, 1)
     assert.match(bad.stderr, /error: .*worse\.lantern:11:\d+: E_/)
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')).map((e) => e.slug), ['good'])
   })
 
   test('the index committed in games/ is what the script generates from the carts there', () => {
-    const r = spawnSync(process.execPath, [SCRIPT, '--check', '--quiet'], { encoding: 'utf8', cwd: REPO })
+    const r = spawnSync(process.execPath, [SCRIPT, '--check', '--quiet'], { encoding: 'utf8', cwd: REPO, timeout: 120000, killSignal: 'SIGKILL' })
     assert.equal(r.status, 0, `games/index.json is stale or a cart in games/ fails:\n${r.stderr}`)
   })
 })

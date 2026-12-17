@@ -99,9 +99,11 @@ same with `src/host/input.js`.)
   not (the next call retries). A game whose code does not compile still returns its
   `text`, so the studio can open it to fix it.
 - `scripts/build-library.js` also plays each cart to its poster tick on its demo
-  script and treats a fault as an error (the card would show a fault). Warnings:
-  missing author/desc/genre, a flat-colour poster frame, a poster tick beyond 1800,
-  two carts with one title. `--check` validates and compares without writing;
+  script and treats a fault as an error (the card would show a fault). A poster tick
+  beyond 3600 (one minute) is an error too: every tick up to the poster has to be run,
+  by this script and by the library card, so the limit is what bounds that work.
+  Warnings: missing author/desc/genre, a flat-colour poster frame, two carts with one
+  title. `--check` validates and compares without writing;
   `--keep-going` writes the carts that pass.
 - `tests/unit/web/library/build-library.test.js` runs `--check` on the real `games/`:
   **it fails when a cart is added or its header changed without regenerating the

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_POSTER_TICK,
+  MAX_POSTER_TICK,
   isSlug,
   slugFromFile,
   parsePosterTick,
@@ -85,11 +86,15 @@ test('a cart that cannot be listed says why, in words', () => {
   assert.equal(all.errors.length, 3, 'every problem is reported at once')
 })
 
-test('a very late poster tick is a warning, not an error', () => {
-  const late = entryFromCart('glow-worm.lantern', { ...META, poster: '5000' })
-  assert.equal(late.entry.poster, 5000)
-  assert.equal(late.warnings.length, 1)
-  assert.match(late.warnings[0], /poster is tick 5000/)
+test('a poster tick later than one minute is refused, because every tick before it has to be run', () => {
+  assert.equal(MAX_POSTER_TICK, 3600)
+  const last = entryFromCart('glow-worm.lantern', { ...META, poster: '3600' })
+  assert.deepEqual(last.errors, [])
+  assert.equal(last.entry.poster, 3600)
+  const late = entryFromCart('glow-worm.lantern', { ...META, poster: '3601' })
+  assert.equal(late.entry, null)
+  assert.match(late.errors[0], /poster is tick 3601, but the latest allowed is 3600/)
+  assert.equal(entryFromCart('glow-worm.lantern', { ...META, poster: '9999999' }).entry, null)
 })
 
 test('normalizeEntry fills in what an index entry leaves out', () => {
@@ -102,6 +107,9 @@ test('normalizeEntry fills in what an index entry leaves out', () => {
   assert.equal(normalizeEntry({ ...full, poster: '240' }).entry.poster, 120)
   assert.equal(normalizeEntry({ ...full, poster: -3 }).entry.poster, 120)
   assert.equal(normalizeEntry({ ...full, poster: 0 }).entry.poster, 0)
+  assert.equal(normalizeEntry({ ...full, poster: 3600 }).entry.poster, 3600)
+  assert.equal(normalizeEntry({ ...full, poster: 1e9 }).entry.poster, 120, 'an index cannot make the library run for ever')
+  assert.equal(normalizeEntry({ ...full, poster: 2.5 }).entry.poster, 120)
   assert.equal(normalizeEntry({ ...full, title: 7, demo: null }).entry.title, 'glow-worm')
   assert.equal(normalizeEntry({ ...full, title: 7, demo: null }).entry.demo, '')
 })

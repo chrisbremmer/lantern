@@ -6,8 +6,12 @@
 /** The poster tick of a game that does not name one (08-web.md §6). */
 export const DEFAULT_POSTER_TICK = 120
 
-/** Above this the library card takes noticeably long to build; build-library warns. */
-export const LONG_POSTER_TICK = 1800
+/**
+ * The latest tick a poster may name: one minute of play. The library (and
+ * build-library) runs every tick up to the poster before it can show the card, so
+ * this is also what bounds that work.
+ */
+export const MAX_POSTER_TICK = 3600
 
 /** The cart header keys that go into the index, besides `title`, `author`, `desc`. */
 export const EXTRA_KEYS = Object.freeze(['genre', 'poster', 'demo'])
@@ -23,7 +27,7 @@ const CART_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.lantern$/
  * @property {string} author
  * @property {string} desc
  * @property {string} genre   '' when the cart names none
- * @property {number} poster  tick whose frame is the card's picture
+ * @property {number} poster  tick whose frame is the card's picture, 0 … MAX_POSTER_TICK
  * @property {string} demo    input script (07-interfaces.md §8); '' when the cart has none
  */
 
@@ -93,14 +97,13 @@ export function entryFromCart(file, meta) {
     const tick = parsePosterTick(text('poster'))
     if (tick === null) {
       errors.push(`poster is "${text('poster')}", but it must be a whole number of ticks, for example "poster: 240"`)
+    } else if (tick > MAX_POSTER_TICK) {
+      errors.push(
+        `poster is tick ${tick}, but the latest allowed is ${MAX_POSTER_TICK} (one minute): the library runs every tick ` +
+          'up to the poster before it can show the card'
+      )
     } else {
       poster = tick
-      if (tick > LONG_POSTER_TICK) {
-        warnings.push(
-          `poster is tick ${tick}; the library runs every tick up to the poster before it can show the card, ` +
-            `so keep it under ${LONG_POSTER_TICK} (30 seconds)`
-        )
-      }
     }
   }
 
@@ -135,7 +138,8 @@ export function normalizeEntry(raw) {
     return fail(`the entry "${slug}" names the file ${JSON.stringify(file)}, which is not a plain .lantern file name`)
   }
   const text = (key, fallback = '') => (typeof r[key] === 'string' ? /** @type {string} */ (r[key]) : fallback)
-  const poster = Number.isInteger(r.poster) && /** @type {number} */ (r.poster) >= 0 ? /** @type {number} */ (r.poster) : DEFAULT_POSTER_TICK
+  const given = /** @type {number} */ (r.poster)
+  const poster = Number.isInteger(given) && given >= 0 && given <= MAX_POSTER_TICK ? given : DEFAULT_POSTER_TICK
   return {
     entry: {
       slug,
