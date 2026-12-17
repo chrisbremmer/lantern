@@ -32,6 +32,8 @@ const TOOL_MODULES = {
 }
 
 /** The first tool is given this long to start before the studio is shown without it. */
+/** The tool area's width that the first layout protects (the tabs need about 520 px). */
+const MIN_TOOL_WIDTH = 568
 const FIRST_TOOL_WAIT_MS = 1500
 
 /**
@@ -54,16 +56,25 @@ export async function mount(el, ctx) {
   // shown first and then asks.
 
   /**
-   * Fetch a library game and put it in the workspace.
+   * Fetch a library game's cart text. A game whose code does not compile still
+   * counts: the studio is where it gets fixed.
    * @param {string} slug
-   * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
+   * @returns {Promise<{ ok: true, text: string, title: string } | { ok: false, message: string }>}
    */
-  async function loadFromLibrary(slug) {
+  async function fetchGame(slug) {
     const game = await library.game(slug)
-    if (gone) return { ok: false, message: '' }
-    // A game whose code does not compile still opens: the studio is where it gets fixed.
-    const text = game.ok ? game.text : game.stage === 'compile' ? game.text : undefined
+    const text = game.ok || game.stage === 'compile' ? game.text : undefined
     if (typeof text !== 'string') return { ok: false, message: game.ok ? `${slug} could not be read.` : game.message }
+    return { ok: true, text, title: game.entry?.title ?? slug }
+  }
+
+  /**
+   * Put a fetched library game in the workspace and keep it across a reload.
+   * @param {string} slug
+   * @param {string} text
+   * @returns {{ ok: true } | { ok: false, message: string }}
+   */
+  function putGame(slug, text) {
     try {
       workspace.load(text, { slug })
     } catch (error) {
@@ -81,7 +92,8 @@ export async function mount(el, ctx) {
     if (isUnexported()) {
       pendingSlug = firstSlug
     } else {
-      const loaded = await loadFromLibrary(firstSlug)
+      const game = await fetchGame(firstSlug)
+      const loaded = game.ok ? putGame(firstSlug, game.text) : game
       if (!loaded.ok) startProblem = loaded.message
     }
   }
@@ -98,8 +110,10 @@ export async function mount(el, ctx) {
   preview.onBuild((summary) => tabs.setBadge('code', summary.codeErrors > 0 ? summary.codeErrors : null, 'error'))
 
   // ── the layout ─────────────────────────────────────────────────────────────────
-  // The preview starts just wide enough for a 2× screen, 3× on a wide window.
-  const startWidth = (globalThis.innerWidth ?? 1280) >= 1560 ? 624 : 432
+  // The preview starts just wide enough for a 2× screen (3× on a wide window), but
+  // never so wide that the tool area falls below the width its five tabs need.
+  const windowWidth = globalThis.innerWidth ?? 1280
+  const startWidth = windowWidth >= 1560 ? 624 : Math.max(288, Math.min(432, windowWidth - MIN_TOOL_WIDTH))
   const layout = ui.split({
     first: work,
     second: preview.el,
@@ -363,21 +377,22 @@ export async function mount(el, ctx) {
   async function openSlug(slug) {
     if (!slug || gone || workspace.slug === slug) return
     const request = ++slugRequest
-    const entry = await library.entry(slug)
-    if (gone || request !== slugRequest) return
-    const incoming = entry ? `“${entry.title}” from the library` : `the library game “${slug}”`
-    if (!(await askBeforeReplacing(incoming)) || gone || request !== slugRequest) {
-      if (!gone && request === slugRequest) settleRoute()
-      return
-    }
-    root.dataset.state = 'loading'
-    const loaded = await loadFromLibrary(slug)
-    if (gone) return
-    root.dataset.state = 'ready'
-    if (!loaded.ok) {
-      ui.toast(`${loaded.message} The studio is still showing “${displayTitle(workspace.cart)}”.`, 'error')
+    const stale = () => gone || request !== slugRequest
+    const refuse = (message) => {
+      ui.toast(`${message} The studio is still showing “${displayTitle(workspace.cart)}”.`, 'error')
       settleRoute()
     }
+    // Fetch before asking: there is no point in a question about a game that is not there.
+    root.dataset.state = 'loading'
+    const game = await fetchGame(slug)
+    if (stale()) return
+    root.dataset.state = 'ready'
+    if (!game.ok) return refuse(game.message)
+    const agreed = await askBeforeReplacing(`“${game.title}” from the library`)
+    if (stale()) return
+    if (!agreed) return settleRoute()
+    const loaded = putGame(slug, game.text)
+    if (!loaded.ok) refuse(loaded.message)
   }
 
   // ── the top bar ────────────────────────────────────────────────────────────────
@@ -394,6 +409,8 @@ export async function mount(el, ctx) {
   const showTitle = () => app.setTitle(`${displayTitle(workspace.cart)} · Studio`)
 
   // ── following the workspace ────────────────────────────────────────────────────
+  /** @type {{ dismiss(): void } | null} */
+  let historyToast = null
   const onChange = (event) => {
     bar.refresh()
     const detail = event.detail ?? {}
@@ -401,7 +418,11 @@ export async function mount(el, ctx) {
     // An undo or redo of something the tool on screen does not show would go unseen.
     if ((detail.kind === 'undo' || detail.kind === 'redo') && detail.section === detail.sections?.[0]) {
       const visible = (detail.sections ?? []).some((section) => toolForSection(section) === deck.active)
-      if (!visible) ui.toast(`${detail.kind === 'undo' ? 'Undid' : 'Redid'}: ${detail.label}`)
+      if (!visible) {
+        // One note at a time: holding mod+Z must not pile them up.
+        historyToast?.dismiss()
+        historyToast = ui.toast(`${detail.kind === 'undo' ? 'Undid' : 'Redid'}: ${detail.label}`, 'info', { duration: 2000 })
+      }
     }
   }
   const onLoad = () => {

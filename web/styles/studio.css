@@ -6,6 +6,7 @@
 /* ── Frame ─────────────────────────────────────────────────────────────── */
 
 .studio {
+  position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100%;
@@ -14,6 +15,20 @@
 
 .studio[data-state='loading'] {
   cursor: progress;
+}
+
+/* A file held over the studio: one frame around all of it, above the panes. */
+.studio.is-drop-target {
+  outline: none;
+}
+
+.studio.is-drop-target::after {
+  content: '';
+  position: absolute;
+  inset: var(--sp-1);
+  z-index: 5;
+  border: 2px dashed var(--accent);
+  pointer-events: none;
 }
 
 .studio-work {
@@ -394,6 +409,24 @@ button.studio-problem:focus-visible {
 
 .studio-title__mark[hidden] {
   display: none;
+}
+
+/* Where the bar is short of room (its actions are icons there, see bar.js) the
+ * word "edited" becomes a lantern-coloured pip, so the title keeps its letters. */
+@media (max-width: 1239px) {
+  .studio-title {
+    min-width: 120px;
+  }
+
+  .studio-title__mark {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: var(--accent);
+    font-size: 0;
+  }
 }
 
 /* ── Dialogs ───────────────────────────────────────────────────────────── */

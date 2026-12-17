@@ -135,6 +135,7 @@ export function createPreview({ ui, workspace, onReveal }) {
     summary = summarizeBuild(result)
     status.dataset.kind = summary.kind
     el.dataset.build = summary.kind
+    if (summary.kind !== 'error') status.classList.remove('is-flashing')
     ui.replaceChildren(statusIcon, ui.icon(STATUS_ICONS[summary.kind], { scale: 1 }))
     statusText.textContent = summary.text
     ui.replaceChildren(problemList, summary.problems.map(problemRow))
@@ -182,7 +183,8 @@ export function createPreview({ ui, workspace, onReveal }) {
   }
   const showCpu = () => {
     const stats = runtime.stats
-    cpu.set(Math.max(stats.peakCycles, stats.cycles), stats.budget)
+    // A console that is off uses nothing, whatever its last tick cost.
+    cpu.set(runtime.state === 'off' ? 0 : Math.max(stats.peakCycles, stats.cycles), stats.budget)
     const fps = runtime.state === 'running' && stats.fps > 0 ? ` · ${stats.fps} fps` : ''
     const text = stateLabel(runtime.state, runtime.pauseReason) + fps
     if (lampText.textContent !== text) lampText.textContent = text
@@ -210,12 +212,7 @@ export function createPreview({ ui, workspace, onReveal }) {
     hint.hidden = state !== 'off'
     stopButton.disabled = state === 'off'
     resetButton.disabled = runtime.machine.rom === null || state === 'off'
-    if (state === 'off') {
-      screen.setGlow(null)
-      cpu.set(0, runtime.stats.budget)
-    } else {
-      screen.setGlow(runtime.averageColor(glow))
-    }
+    screen.setGlow(state === 'off' ? null : runtime.averageColor(glow))
     showCpu()
     showFault()
   }
