@@ -87,6 +87,7 @@
 .sound-area {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
 }
@@ -156,6 +157,7 @@
 @container sound (max-width: 640px) {
   .sound-area {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .sound-side,
@@ -295,8 +297,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(150px, 1fr));
   gap: var(--sp-2) var(--sp-4);
-  flex: 1 1 320px;
   min-width: 0;
+}
+
+.sound-env-row > .sound-sliders {
+  flex: 1 1 320px;
 }
 
 .sound-sliders--three {

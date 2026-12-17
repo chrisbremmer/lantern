@@ -19,6 +19,21 @@ export default async (page) => {
         return root.scrollWidth - root.clientWidth
       })
       check(overflow <= 0, `${area} at ${w}px overflows sideways by ${overflow}px`)
+      // The panes scroll inside the tool; the tool's own box never scrolls.
+      const panes = await page.eval((name) => {
+        const area = document.querySelector(`.sound-area[data-area=${name}]`)
+        const tool = document.querySelector('.studio-tool[data-tool=sound]')
+        const box = area.getBoundingClientRect()
+        const scrollers = [...area.querySelectorAll('.lt-scroll, [class*=scroll]')].filter((e) => getComputedStyle(e).overflowY !== 'visible')
+        return {
+          fits: box.bottom <= tool.getBoundingClientRect().bottom + 1,
+          scrolls: scrollers.some((e) => e.scrollHeight > e.clientHeight + 4),
+          toolScroll: tool.scrollTop,
+        }
+      }, area)
+      check(panes.fits, `${area} at ${w}px is taller than the tool`)
+      check(panes.toolScroll === 0, `${area}: the tool element itself was scrolled`)
+      if (area !== 'instruments' || hgt < 800) check(panes.scrolls, `${area} at ${w}px: the long list scrolls inside its pane`)
     }
   }
 }

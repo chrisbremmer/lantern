@@ -78,7 +78,7 @@ export function mount(el, ctx) {
     const ok = player.unlock()
     if (!ok && !warnedRefused) {
       warnedRefused = true
-      ui.toast('Sound did not start: the browser refused it. Playback still runs and the rows still light up; click Play again to retry.', 'error')
+      ui.toast('Sound did not start: the browser refused it. Playback runs silently; the rows still light up.', 'error')
     } else if (ok && player.soundState !== 'running') {
       later(() => {
         if (player.soundState !== 'running' && !warnedSuspended && active) {

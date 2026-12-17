@@ -66,15 +66,14 @@ export function instrumentsView(S) {
   })
 
   const sliders = {}
-  // Read-outs are monospace: pad them to one width so the slider tracks line up.
-  const READOUT = 18
-  const slider = (key, label, min, max, format) => {
+  // Read-outs are monospace: pad each group's to one width so the slider tracks line up.
+  const slider = (key, label, min, max, format, width) => {
     const s = ui.slider({
       label,
       min,
       max,
       value: 0,
-      format: (v) => format(v).padStart(READOUT, '\u00a0'),
+      format: (v) => format(v).padStart(width, '\u00a0'),
       onInput: (v) => setField(key, v, `Set ${label.toLowerCase()}`, true),
       onChange: () => S.workspace.breakMerge(),
     })
@@ -84,7 +83,7 @@ export function instrumentsView(S) {
     return s.el
   }
   const level = (v) => `${v} of 15`
-  const signed = (v) => (v > 0 ? `+${v}` : String(v)) + (v === 0 ? '' : ' /16 st per tick')
+  const signed = (v) => (v === 0 ? 'off' : `${v > 0 ? '+' : ''}${v} /16 st`)
 
   const envCanvas = h('canvas.sound-env', { 'aria-hidden': 'true' })
   const envCaption = h('span.sound-caption.lt-dim')
@@ -160,10 +159,10 @@ export function instrumentsView(S) {
         h(
           'div.sound-sliders',
           null,
-          slider('attack', 'Attack', 0, 255, ticksText),
-          slider('decay', 'Decay', 0, 255, ticksText),
-          slider('sustain', 'Sustain', 0, 15, level),
-          slider('release', 'Release', 0, 255, ticksText)
+          slider('attack', 'Attack', 0, 255, ticksText, 18),
+          slider('decay', 'Decay', 0, 255, ticksText, 18),
+          slider('sustain', 'Sustain', 0, 15, level, 18),
+          slider('release', 'Release', 0, 255, ticksText, 18)
         ),
         h('div.sound-figure.sound-figure--env', null, envCanvas, envCaption)
       )
@@ -175,9 +174,9 @@ export function instrumentsView(S) {
       h(
         'div.sound-sliders.sound-sliders--three',
         null,
-        slider('vibrato', 'Vibrato depth', 0, 255, (v) => (v === 0 ? 'off' : `${v} /16 st`)),
-        slider('vibspeed', 'Vibrato speed', 0, 255, String),
-        slider('sweep', 'Sweep', -128, 127, signed)
+        slider('vibrato', 'Vibrato depth', 0, 255, (v) => (v === 0 ? 'off' : `${v} /16 st`), 11),
+        slider('vibspeed', 'Vibrato speed', 0, 255, String, 11),
+        slider('sweep', 'Sweep', -128, 127, signed, 11)
       )
     ),
     h(
