@@ -59,7 +59,8 @@ const B_CENTRE = 0x6A
 const B_WAX = 0x55
 const B_MOLTEN = 0x65
 const B_FIRE = 0x66
-const B_EMBER = 0x86            // poured fire: falls until it lands
+const B_EMBER = 0x86            // poured fire: hangs where it was poured for a moment
+const B_DROP = 0x68             // ... then drops until it lands
 const B_BLOOMWHITE = 0x5F       // the petals of the lantern flower in challenge 5
 
 const NCX = 6                   // chunk columns (16 cells each)
@@ -164,6 +165,7 @@ const P_PETAL = 2
 const P_GLINT = 3
 const P_FLY = 4
 const P_BUBBLE = 5             // a splash of water: hops up and falls back
+const P_SOAK = 6               // a drop sinking into the soil
 struct Part { x: fix, y: fix, vx: fix, vy: fix, life: int, kind: int, c: int }
 const MAXP = 56
 var parts: Part[MAXP]
@@ -185,6 +187,8 @@ var flower_cells = 0            // challenge 5: cells of the white flower at the
 var flower_x = 0
 var flower_y = 0
 var weed_cells = 0
+var hud_w = 0                   // the challenge name plate, in cells (0 outside challenges)
+var hud_h = 0
 var fail_why = 0                // which fail card: 0 the flower burned, 1 no seeds, 2 no water
 var fail_title: str[3] = ["THE FLOWER BURNED", "THE SEEDS BURNED", "THE WATER IS GONE"]
 var fail_hint: str[3] = ["Wet plants do not burn.", "Melt the wax, not seeds.", "Fire and water make steam."]
@@ -229,13 +233,14 @@ fn init() {
   setk(0xA5, K_SEED); setk(0x5A, K_SEED)
   setk(0xEE, K_WATER); setk(0xFE, K_WATER); setk(0xEF, K_WATER); setk(0xDE, K_WATER)
   setk(0x65, K_MOLTEN); setk(0x56, K_MOLTEN)
-  setk(0x66, K_FIRE); setk(0x76, K_FIRE); setk(0x77, K_FIRE); setk(0x87, K_FIRE); setk(0x88, K_FIRE); setk(0x98, K_FIRE); setk(0x86, K_FIRE)
-  fnext[0x86] = 0x76; fnext[0x66] = 0x76; fnext[0x76] = 0x77; fnext[0x77] = 0x87; fnext[0x87] = 0x88; fnext[0x88] = 0x98
+  setk(0x66, K_FIRE); setk(0x76, K_FIRE); setk(0x77, K_FIRE); setk(0x87, K_FIRE); setk(0x88, K_FIRE); setk(0x98, K_FIRE); setk(0x86, K_FIRE); setk(0x68, K_FIRE)
+  fnext[0x86] = 0x76; fnext[0x68] = 0x76; fnext[0x66] = 0x76; fnext[0x76] = 0x77; fnext[0x77] = 0x87; fnext[0x87] = 0x88; fnext[0x88] = 0x98
   for i in 0..48 { base_pal[i] = peek(0x7100 + i) }
   capture_title()
   unlocked = load(SLOT_UNLOCK)
   best_time = load(SLOT_BEST)
   total_blooms = load(SLOT_BLOOMS)
+  state = -1
   enter(ST_TITLE)
   music(0)
 }
@@ -531,7 +536,10 @@ fn do_fire(i: int, x: int, y: int, c: int) {
   wake(x, y)
   fire_n += 1
   let b = i + GW
-  if c == B_EMBER && grid[b] == 0 { mv(i, b, x, y, 0, 1); return }
+  if grid[b] == 0 {
+    if c == B_DROP { mv(i, b, x, y, 0, 1); return }
+    if c == B_EMBER && rnd(20) == 0 { grid[i] = B_DROP; return }
+  }
   // every fourth frame (staggered across cells) reach into all eight neighbours
   if ((x + y + sim_t) & 3) == 0 {
     for r in 0..8 {
@@ -551,7 +559,7 @@ fn do_fire(i: int, x: int, y: int, c: int) {
     }
   }
   if rnd(30) == 0 { spawn(fix(x * 2 + 1), fix(y * 2), P_SPARK) }
-  if rnd(3) == 0 {
+  if rnd(3) == 0 && (c != B_EMBER || grid[b] != 0) {
     let nc = fnext[c]
     if nc == 0 && rnd(4) == 0 { nc = 0x22 + rnd(2) * 0x10 }    // a little ash
     grid[i] = nc
@@ -665,6 +673,7 @@ fn try_grow(g: ref Grow, dx: int, dy: int) -> bool {
   let nx = g.x + dx
   let ny = g.y + dy
   if !inside(nx, ny) { return false }
+  if nx < hud_w && ny <= hud_h && mode == MODE_CHAL { return false }
   let ni = idx(nx, ny)
   let c = grid[ni]
   if c != 0 && kindt[c] != K_WATER { return false }
@@ -762,6 +771,8 @@ fn spawn(x: fix, y: fix, kind: int) {
         let a = rndf()
         let v = 0.6 + rndf() * 1.6
         p.vx = cos(a) * v; p.vy = sin(a) * v; p.life = 30 + rnd(20); p.c = 6
+      } else if kind == P_SOAK {
+        p.vx = 0.0; p.vy = 0.2; p.life = 12; p.c = 14
       } else if kind == P_BUBBLE {
         p.vx = (rndf() - 0.5) * 0.5; p.vy = -0.5 - rndf() * 0.5; p.life = 10 + rnd(8); p.c = 15
       } else {
@@ -807,6 +818,9 @@ fn draw_parts() {
         if p.life > 14 { plot(p.x + 1, p.y, c) }
       } else if p.kind == P_PETAL {
         if p.life < 10 { c = 9 }
+        plot(p.x, p.y, c)
+      } else if p.kind == P_SOAK {
+        if p.life < 6 { c = 2 }
         plot(p.x, p.y, c)
       } else if p.kind == P_BUBBLE {
         if p.life < 6 { c = 14 }
@@ -867,15 +881,18 @@ fn scene_title() {
 fn scene_free() {
   wipe()
   hills(49, 3.0, 0.016, 0.55)
-  // a small wax-lined pond in the left dip and two stones
-  for x in 12..34 {
-    let top = hill_y(x, 49, 3.0, 0.016, 0.55)
-    for y in top - 1..top + 2 { put(x, y, 0x45) }
+  // a wax-lined pond dug into the left dip (wax does not drink, so it stays), a wax
+  // rim on its low left side, and a stone
+  for x in 3..30 {
+    let u = x - 16
+    let bed = 54 - u * u / 34
+    for y in 40..bed { put(x, y, 0) }
+    soil_col(x, bed + 1)
+    put(x, bed, 0x45)
+    for y in 48..bed { put_k(x, y, K_WATER); wdir[idx(x, y)] = x & 1 }
   }
-  for x in 13..33 {
-    let top = hill_y(x, 49, 3.0, 0.016, 0.55)
-    for y in 45..top - 1 { put_k(x, y, K_WATER) }
-  }
+  box_b(2, 47, 1, 4, 0x45)
+  box_b(1, 47, 1, 4, 0x54)
   box_k(60, 44, 3, 2, K_WAX)
   // seeds waiting on the hill to the right
   put(72, 44, 0xA5); put(76, 45, 0x5A); put(80, 46, 0xA5)
@@ -1031,13 +1048,15 @@ fn count_water(x0: int, y0: int, x1: int, y1: int) -> int {
 // =====================================================================
 
 fn enter(s: int) {
+  let was = state
   state = s
   state_t = 0
   paused = false
   if s == ST_TITLE {
     scene_title()
     mode = MODE_FREE
-    title_chal = min(unlocked, NCHAL - 1)
+    // a fresh title (not the attract garden replanting itself) starts on the furthest challenge
+    if was != ST_TITLE { title_chal = min(unlocked, NCHAL - 1) }
   } else if s == ST_INTRO {
     scene_chal(chal)
     tools_mask = chal_tools[chal]
@@ -1048,6 +1067,11 @@ fn enter(s: int) {
     chal_time = 0
     prog = 0
     prog_max = 1
+    // the plate behind the name, in cells: plants stop growing under it
+    let w = name_end() + 6
+    if chal == 0 { w += 58 } else if chal == 3 || chal == 5 { w += 2 + chal_goal_n() * 9 }
+    hud_w = w / 2
+    hud_h = 6
   }
 }
 
@@ -1116,9 +1140,12 @@ fn update_fade() {
   }
 }
 
+const ATTRACT_RESET = 2700       // the title's garden replants itself after 45 s
+
 fn update_title() {
   attract()
   sim_step()
+  if attract_t >= ATTRACT_RESET { go(ST_TITLE) }
   if pressed(BTN_UP) || pressed(BTN_DOWN) { title_sel = 1 - title_sel; play(29) }
   if title_sel == 1 {
     if pressed(BTN_LEFT) && title_chal > 0 { title_chal -= 1; play(29) }
@@ -1163,7 +1190,12 @@ fn soak() {
   let x = 1 + rnd(GW - 2)
   for y in 20..GH - 1 {
     let i = idx(x, y)
-    if kindt[grid[i]] == K_WATER && kindt[grid[i + GW]] == K_WALL { grid[i] = 0; wake(x, y); return }
+    if kindt[grid[i]] == K_WATER && kindt[grid[i + GW]] == K_WALL {
+      grid[i] = 0
+      wake(x, y)
+      if state == ST_PLAY && rnd(2) == 0 { spawn(fix(x * 2 + rnd(2)), fix(y * 2 + 2), P_SOAK) }
+      return
+    }
   }
 }
 
@@ -1540,10 +1572,15 @@ fn draw_cursor() {
   let py = int(cur_y) * 2 + 1
   let c = tool_col[tool]
   let pulse = (state_t >> 3) & 1
+  // a dark edge on both sides of the ring keeps it readable on any material
   if r == 0 {
+    rect(px - 3, py - 3, 6, 6, 0)
     rect(px - 2, py - 2, 4, 4, c)
   } else {
-    ring(px, py, r * 2 + 1 + pulse, c)
+    let rr = r * 2 + 1 + pulse
+    ring(px, py, rr + 1, 0)
+    ring(px, py, rr - 1, 0)
+    ring(px, py, rr, c)
   }
   plot(px - 1, py - 1, 5)
   // the tool's name next to the cursor for a moment after it changes
@@ -1602,7 +1639,7 @@ fn draw_hud() {
     rect(124, 119, w + 2, 6, 3)
     fill(125, 120, f, 4, 12)
     if f > 0 { fill(125, 120, f, 1, 15) }
-    print_time(run_time, 160, 120, 5)
+    print_time(chal_time, 160, 120, 5)
   } else {
     sprite(7, 152, 118)
     print(blooms, 162, 120, 6)
@@ -1620,19 +1657,34 @@ fn draw_chal_marks() {
     // the white flower glows
     if blink == 0 && state != ST_FAIL { ring(flower_x * 2 + 1, flower_y * 2 + 1, 8, 6) }
   }
+  if paused { return }
+  // a plate behind the name and the goal counter, so plants never hide them
+  // (plants also stop growing under it)
+  fill(0, 0, hud_w * 2, hud_h * 2, 1)
+  line(0, hud_h * 2, hud_w * 2 - 1, hud_h * 2, 2)
+  line(hud_w * 2, 0, hud_w * 2, hud_h * 2, 2)
   say(chal_names[chal], 4, 3, 6)
+  let x = name_end() + 6
   if chal == 0 {
-    let x = say("TALLEST ", 4, 12, 3)
-    x = say("", x, 12, 4)
-    print(tallest, x, 12, 4)
+    x = say("TALLEST ", x, 3, 3)
+    say_n(tallest, x, 3, 4)
   } else if chal == 3 || chal == 5 {
-    let x = 4
-    for k in 0..prog_max {
+    for k in 0..chal_goal_n() {
       let s = 23
       if k < prog { s = 7 }
-      sprite(s, x + k * 9, 12)
+      sprite(s, x + k * 9, 2)
     }
   }
+}
+
+fn name_end() -> int { return 4 + len(chal_names[chal]) * 6 }
+
+// how many flowers the counter on the plate shows
+fn chal_goal_n() -> int { if chal == 3 { return 3 } return 10 }
+
+fn say_n(n: int, x: int, y: int, c: int) -> int {
+  print(n, x + 1, y + 1, 0)
+  return print(n, x, y, c)
 }
 
 fn draw_intro() {
