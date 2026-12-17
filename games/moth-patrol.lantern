@@ -25,6 +25,7 @@ const S_WIN = 4
 
 const SLOT_BEST = 0
 const SLOT_WON = 1
+const SLOT_HARD = 2          // set once the new-moon night has been survived
 
 // --- pools and limits -------------------------------------------------------
 const MAX_EN = 24
@@ -100,6 +101,7 @@ var k_hp: int[6] = [2, 1, 3, 12, 4, 6]
 var k_pts: int[6] = [10, 10, 30, 80, 50, 60]
 var k_col: int[6] = [4, 8, 7, 8, 3, 12]
 var k_dim: int[6] = [10, 6, 14, 25, 10, 10]   // light lost when one reaches the lantern
+var pu_col: int[3] = [7, 6, 5]                 // pick-ups: power orange, oil gold, spark white
 
 // --- the wave script ----------------------------------------------------------
 // kind, count, y, gap between spawns (frames), arg (spread / step / x), drop (-1 none),
@@ -110,7 +112,7 @@ const ACT3 = 25            // first wave of "the darkest hour"
 var w_kind: int[WAVES] = [0, 0, 0, 1, 1, 0, 2, 1, 1, 0, 2, 0, 0, 3, 1, 4, 0, 5, 2, 3, 1, 4, 0, 5, 2, 3, 1, 0, 4, 2, 5, 1, 3, 0, 2, 1, 5]
 var w_n: int[WAVES] = [3, 4, 4, 5, 5, 6, 2, 6, 6, 8, 3, 6, 6, 1, 8, 2, 8, 2, 4, 2, 10, 3, 10, 3, 5, 3, 10, 12, 4, 6, 4, 12, 2, 14, 8, 12, 3]
 var w_y: int[WAVES] = [64, 40, 88, 30, 98, 64, 0, 60, 60, 64, 0, 30, 96, 52, 24, 40, 64, 40, 0, 30, 100, 36, 64, 30, 0, 26, 40, 64, 30, 0, 24, 20, 40, 64, 0, 106, 40]
-var w_gap: int[WAVES] = [50, 34, 34, 9, 9, 22, 60, 9, 9, 18, 45, 20, 20, 1, 7, 70, 14, 80, 40, 120, 6, 60, 12, 70, 30, 90, 6, 10, 50, 25, 50, 6, 60, 9, 20, 5, 40]
+var w_gap: int[WAVES] = [36, 34, 34, 9, 9, 22, 60, 9, 9, 18, 45, 20, 20, 1, 7, 70, 14, 80, 40, 120, 6, 60, 12, 70, 30, 90, 6, 10, 50, 25, 50, 6, 60, 9, 20, 5, 40]
 var w_arg: int[WAVES] = [4, 8, 8, 0, 0, 24, 0, 6, -6, 34, 0, 10, 10, 0, 5, 110, 40, 50, 0, 60, -5, 96, 40, 34, 0, 36, 4, 44, 80, 0, 26, 7, 50, 46, 0, -7, 30]
 var w_drop: int[WAVES] = [-1, -1, 0, -1, -1, -1, -1, -1, 1, -1, 2, -1, -1, 0, -1, -1, -1, 0, -1, 1, -1, -1, -1, 2, -1, 0, -1, -1, -1, 1, -1, -1, -1, 2, -1, -1, 1]
 var w_next: int[WAVES] = [230, 190, 200, 120, 180, 170, 200, 60, 200, 150, 220, 40, 240, 260, 160, 280, 180, 300, 200, 200, 200, 120, 260, 240, 200, 160, 120, 200, 100, 220, 200, 80, 200, 180, 200, 60, 300]
@@ -124,6 +126,8 @@ var score = 0
 var best = 0
 var new_best = false
 var won_before = 0
+var won_hard = 0
+var hard = false           // the new-moon night: unlocked by a first win, chosen on the title
 var light = LIGHT_MAX
 var bursts = 3
 var power = 1
@@ -161,6 +165,25 @@ var dawn = 0.0             // 0 night .. 1 dawn (the win screen)
 
 var banner: str = nil
 var banner_t = 0
+
+// teaching: a one-off tip under the HUD the first time something happens after power-on
+var tip: str = nil
+var tip_t = 0
+var taught_hit = false
+var taught_pass = false
+var runs = 0               // games started since power-on (retries get a shorter breath)
+
+// a word that floats up from a collected pick-up ("+LIGHT", "+500")
+var pop: str = nil
+var pop_x = 0
+var pop_y = 0
+var pop_t = 0
+var pop_c = 5
+
+var threat = 0             // light the nearest creature by the lantern would take (0 none)
+var shot_n = 0             // shots fired, so the blip plays on every other one
+var boss_hits = 0
+var boss_max = BOSS_HP     // the dragonfly's hit points this night
 
 var moon_x = 46
 var scroll = 0.0           // world scroll in pixels (fix)
@@ -242,6 +265,7 @@ fn init() {
   for i in 0..48 { base[i] = peek(0x7100 + i) }
   best = load(SLOT_BEST)
   won_before = load(SLOT_WON)
+  won_hard = load(SLOT_HARD)
   capture("MOTH", 0)
   capture("PATROL", 1)
   for i in 0..MAX_STARS {
@@ -308,10 +332,20 @@ fn new_game() {
   for i in 0..MAX_PU { pickups[i].alive = false }
   boss.on = false
   boss.dying = 0
+  boss_hits = 0
+  boss_max = BOSS_HP
+  if hard { boss_max = BOSS_HP * 4 / 3 }
+  threat = 0
+  shot_n = 0
+  tip_t = 0
+  pop_t = 0
   wave_i = 0
   start_wave(0)
-  w_wait = 90                     // a breath before the first moths arrive
-  w_cd = 90
+  // a breath before the first moths arrive: enough to read the banner, shorter on a retry
+  w_wait = 60
+  if runs > 0 { w_wait = 36 }
+  w_cd = w_wait
+  runs += 1
   song(SONG_PLAY)
 }
 
@@ -360,10 +394,18 @@ fn aim(x: fix, y: fix) -> fix { return atan2(py - y, px - x) }
 
 // bullets get a little faster in each act of the night
 fn bullet_speed(v: fix) -> fix {
-  if wave_i >= ACT3 { return v * 1.2 }
-  if wave_i >= ACT2 { return v * 1.1 }
-  return v
+  return v * (1.0 + fix(act()) * 0.1)
 }
+
+// how hard the night is now: 0 dusk, 1 midnight, 2 the darkest hour; one more on a new moon
+fn act_of(i: int) -> int {
+  let a = 0
+  if i >= ACT3 { a = 2 } else if i >= ACT2 { a = 1 }
+  if hard { a += 1 }
+  return a
+}
+
+fn act() -> int { return act_of(wave_i) }
 
 fn new_shot(x: fix, y: fix, vy: fix) {
   for i in 0..MAX_SH {
@@ -391,8 +433,7 @@ fn spawn_enemy(kind: int, x: fix, y: fix) -> ref Enemy {
       e.vy = 0.0
       e.t = 0
       e.hp = k_hp[kind]
-      if wave_i >= ACT3 { e.hp = (k_hp[kind] * 18 + 9) / 10 }
-      else if wave_i >= ACT2 { e.hp = (k_hp[kind] * 14 + 9) / 10 }
+      e.hp = (k_hp[kind] * (10 + act() * 4) + 9) / 10     // x1, x1.4, x1.8, x2.2
       e.flash = 0
       e.mode = 0
       e.drop = -1
@@ -427,11 +468,13 @@ fn start_wave(i: int) {
   if i == ACT2 { banner = "MIDNIGHT"; banner_t = 150 }
   if i == ACT3 { banner = "THE DARKEST HOUR"; banner_t = 150 }
   w_left = w_n[i]
-  if i >= ACT3 { w_left = w_n[i] * 4 / 3 } else if i >= ACT2 { w_left = w_n[i] * 5 / 4 }
+  let a = act_of(i)
+  if hard { a -= 1 }                                 // a new moon: tougher, not more
+  if a >= 2 { w_left = w_n[i] * 4 / 3 } else if a == 1 { w_left = w_n[i] * 5 / 4 }
   w_idx = 0
   w_cd = 0
   w_wait = w_next[i]
-  if i >= ACT2 { w_wait = w_next[i] * 3 / 4 }      // later waves overlap more
+  if a >= 1 { w_wait = w_next[i] * 3 / 4 }         // later waves overlap more
 }
 
 // keep a spawn height inside the play area, wrapping round
@@ -530,7 +573,8 @@ fn update_player() {
       new_shot(px + 2, py + 2, 0.4)
     }
     cooldown = 8
-    play(SND_SHOT)
+    shot_n += 1
+    if shot_n % 2 == 1 { play(SND_SHOT) }     // every other shot: present, not nagging
   }
   if pressed(BTN_B) { light_burst() }
   // the firefly's tail leaves a faint trail of light
@@ -580,8 +624,22 @@ fn player_hit() {
   freeze = 8
   shake = 14
   whiten = 3
+  dim_flash = 24                 // the lantern sputters: a hit costs its light
   burst_sparks(px, py, 24, 2.0, 6)
+  // a streak of embers from the firefly to the lantern shows where the hit went
+  for k in 0..10 {
+    let s = new_spark()
+    if s == nil { break }
+    let f = 0.075 + rndf() * 0.02
+    s.x = px
+    s.y = py
+    s.vx = (10.0 - px) * f
+    s.vy = (62.0 - py) * f + rndf() - 0.5
+    s.life = 30
+    s.c = 8
+  }
   play(SND_HURT)
+  if !taught_hit { taught_hit = true; show_tip("HITS DIM THE LANTERN") }
   // mercy: clear the bullets right around the firefly
   for i in 0..MAX_EB {
     let b = &ebul[i]
@@ -597,14 +655,35 @@ fn lantern_hit(e: ref Enemy) {
   e.alive = false
   burst_sparks(10, e.y, 12, 1.4, k_col[e.kind])
   if state != S_PLAY { return }
-  let cost = k_dim[e.kind]
-  if wave_i < ACT2 { cost = cost * 6 / 10 }        // dusk is forgiving while you learn
-  light -= cost
+  light -= dim_cost(e.kind)
   break_chain()
   dim_flash = 24
   shake = 8
   play(SND_DIM)
+  if !taught_pass { taught_pass = true; show_tip("DON'T LET THEM PASS") }
   if light <= 0 { lantern_out() }
+}
+
+// light lost when a creature of this kind reaches the lantern
+fn dim_cost(kind: int) -> int {
+  let cost = k_dim[kind]
+  if wave_i < ACT2 {                                // dusk is forgiving while you learn
+    if hard { cost = cost * 8 / 10 } else { cost = cost * 6 / 10 }
+  }
+  return cost
+}
+
+fn show_tip(s: str) {
+  tip = s
+  tip_t = 150
+}
+
+fn show_pop(s: str, x: fix, y: fix, c: int) {
+  pop = s
+  pop_x = clamp(int(x), 3 * len(s) + 2, SCREEN_W - 3 * len(s) - 2)
+  pop_y = clamp(int(y) - 10, 16, 100)
+  pop_t = 45
+  pop_c = c
 }
 
 fn lantern_out() {
@@ -672,7 +751,7 @@ fn update_enemy(e: ref Enemy) {
     if e.x < 70 { e.by = lerp(e.by, 64.0, 0.03) }     // drawn to the lantern's light
     e.y = e.by + sin(fix(e.t) / 90) * 13
     // from midnight on, some moths spit a slow spark of dust
-    if wave_i >= ACT2 && e.t % 150 == 75 && e.x > 70 && e.x < 180 && rnd(3) == 0 {
+    if act() >= 1 && e.t % 150 == 75 && e.x > 70 && e.x < 180 && rnd(3) == 0 {
       fire_bullet(e.x - 4, e.y, aim(e.x, e.y), bullet_speed(0.95))
     }
   } else if kind == K_GNAT {
@@ -688,7 +767,7 @@ fn update_enemy(e: ref Enemy) {
         let a = aim(e.x, e.y)
         e.vx = cos(a) * 2.7
         e.vy = sin(a) * 2.7
-        if wave_i >= ACT2 { fire_bullet(e.x - 4, e.y, a, bullet_speed(1.5)) }
+        if act() >= 1 { fire_bullet(e.x - 4, e.y, a, bullet_speed(1.5)) }
         play(SND_DIVE)
       }
     } else {
@@ -703,11 +782,11 @@ fn update_enemy(e: ref Enemy) {
       let a = aim(e.x, e.y)
       let v = bullet_speed(1.25)
       fire_bullet(e.x - 6, e.y, a, v)
-      if wave_i >= ACT2 {
+      if act() >= 1 {
         fire_bullet(e.x - 6, e.y, a - 0.05, v)
         fire_bullet(e.x - 6, e.y, a + 0.05, v)
       }
-      if wave_i >= ACT3 {
+      if act() >= 2 {
         fire_bullet(e.x - 6, e.y, a - 0.1, v)
         fire_bullet(e.x - 6, e.y, a + 0.1, v)
       }
@@ -722,7 +801,7 @@ fn update_enemy(e: ref Enemy) {
       if e.t % 70 == 35 {
         let a = aim(e.x, e.y + 3)
         fire_bullet(e.x, e.y + 3, a, bullet_speed(1.35))
-        if wave_i >= ACT3 {
+        if act() >= 2 {
           fire_bullet(e.x, e.y + 3, a - 0.07, bullet_speed(1.35))
           fire_bullet(e.x, e.y + 3, a + 0.07, bullet_speed(1.35))
         }
@@ -746,11 +825,22 @@ fn update_enemy(e: ref Enemy) {
 }
 
 fn update_enemies() {
+  threat = 0
   for i in 0..MAX_EN {
     let e = &enemies[i]
     if !e.alive { continue }
     update_enemy(e)
     if !e.alive { continue }
+    // close to the lantern: the HUD shows how much light it would take
+    if e.x < 64 {
+      let c = dim_cost(e.kind)
+      if c > threat { threat = c }
+    }
+    // a beetle is the heaviest threat: it sounds a warning as it nears
+    if e.kind == K_BEETLE && e.mode == 0 && e.x < 104 {
+      e.mode = 1
+      play(SND_WARN)
+    }
     // player contact
     let hw = k_hw[e.kind]
     let hh = k_hh[e.kind]
@@ -764,7 +854,7 @@ fn start_boss() {
   boss.x = 236.0
   boss.y = 64.0
   boss.vx = 0.0
-  boss.hp = BOSS_HP
+  boss.hp = boss_max
   boss.t = 0
   boss.mode = 0
   boss.mt = 0
@@ -782,10 +872,15 @@ fn hurt_boss(dmg: int) {
   if state != S_PLAY { return }
   boss.hp -= dmg
   boss.flash = 2
+  // every hit scores, and steady hits keep the chain growing (one link per four hits)
+  boss_hits += 1
+  if boss_hits % 4 == 0 { chain += 1; best_mult = max(best_mult, mult()) }
+  chain_t = 120
+  score += 3 * mult()
   if boss.t % 4 == 0 { play(SND_BOSSHIT) }
   let ph = 1
-  if boss.hp <= BOSS_HP * 2 / 3 { ph = 2 }
-  if boss.hp <= BOSS_HP / 3 { ph = 3 }
+  if boss.hp <= boss_max * 2 / 3 { ph = 2 }
+  if boss.hp <= boss_max / 3 { ph = 3 }
   if ph != boss.phase && boss.hp > 0 {
     boss.phase = ph
     boss.mode = 1
@@ -824,6 +919,12 @@ fn clear_bullets() {
       burst_sparks(b.x, b.y, 2, 0.6, 5)
     }
   }
+}
+
+// the dragonfly's bullets, a little faster on a new moon
+fn boss_speed(v: fix) -> fix {
+  if hard { return v * 1.12 }
+  return v
 }
 
 fn update_boss() {
@@ -868,18 +969,18 @@ fn update_boss() {
     if boss.phase == 1 {
       if boss.mt % 48 == 0 {
         let a = aim(boss.x - 12, boss.y)
-        for k in -2..3 { fire_bullet(boss.x - 12, boss.y, a + fix(k) * 0.045, 1.3) }
+        for k in -2..3 { fire_bullet(boss.x - 12, boss.y, a + fix(k) * 0.045, boss_speed(1.3)) }
       }
-      if boss.mt % 48 == 24 { fire_bullet(boss.x - 12, boss.y, aim(boss.x - 12, boss.y), 1.7) }
+      if boss.mt % 48 == 24 { fire_bullet(boss.x - 12, boss.y, aim(boss.x - 12, boss.y), boss_speed(1.7)) }
     } else if boss.phase == 2 {
-      if boss.mt % 32 == 0 { fire_bullet(boss.x - 12, boss.y, aim(boss.x - 12, boss.y), 1.6) }
+      if boss.mt % 32 == 0 { fire_bullet(boss.x - 12, boss.y, aim(boss.x - 12, boss.y), boss_speed(1.6)) }
       if boss.mt >= 160 { boss.mode = 2; boss.mt = 0; play(SND_WARN) }
     } else {
       if boss.mt % 6 == 0 {
         boss.ang += 0.071
-        fire_bullet(boss.x - 20, boss.y, boss.ang, 1.1)
-        fire_bullet(boss.x - 20, boss.y, boss.ang + 0.3333, 1.1)
-        fire_bullet(boss.x - 20, boss.y, boss.ang + 0.6667, 1.1)
+        fire_bullet(boss.x - 20, boss.y, boss.ang, boss_speed(1.1))
+        fire_bullet(boss.x - 20, boss.y, boss.ang + 0.3333, boss_speed(1.1))
+        fire_bullet(boss.x - 20, boss.y, boss.ang + 0.6667, boss_speed(1.1))
       }
       if boss.mt % 170 == 85 {
         for k in 0..3 {
@@ -898,8 +999,8 @@ fn update_boss() {
     boss.vx = max(boss.vx - 0.35, -4.2)
     boss.x += boss.vx
     if boss.mt % 5 == 0 {
-      fire_bullet(boss.x + 6, boss.y, 0.25, 1.1)
-      fire_bullet(boss.x + 6, boss.y, 0.75, 1.1)
+      fire_bullet(boss.x + 6, boss.y, 0.25, boss_speed(1.1))
+      fire_bullet(boss.x + 6, boss.y, 0.75, boss_speed(1.1))
     }
     if boss.x < 34 { boss.mode = 4; boss.mt = 0 }
   } else {
@@ -961,14 +1062,19 @@ fn update_pickups() {
     if p.x < 4 { p.alive = false; continue }
     if near(p.x, p.y, px, py, 9, 9) {
       p.alive = false
+      let full = false
       if p.kind == PU_POWER {
-        if power < POWER_MAX { power += 1 } else { score += 500 }
+        if power < POWER_MAX { power += 1; show_pop("POWER UP", p.x, p.y, 7) } else { full = true }
       } else if p.kind == PU_OIL {
-        if light < LIGHT_MAX { light = min(light + OIL_GAIN, LIGHT_MAX) } else { score += 500 }
+        if light < LIGHT_MAX { light = min(light + OIL_GAIN, LIGHT_MAX); show_pop("+LIGHT", p.x, p.y, 6) } else { full = true }
       } else {
-        if bursts < BURST_MAX { bursts += 1 } else { score += 500 }
+        if bursts < BURST_MAX { bursts += 1; show_pop("+BURST", p.x, p.y, 5) } else { full = true }
       }
-      burst_sparks(p.x, p.y, 12, 1.2, 15)
+      if full {
+        score += 500
+        show_pop("+500", p.x, p.y, 6)
+      }
+      burst_sparks(p.x, p.y, 12, 1.2, pu_col[p.kind])
       play(SND_PICK)
     }
   }
@@ -1012,8 +1118,14 @@ fn update() {
   if whiten > 0 { whiten -= 1 }
   if dim_flash > 0 { dim_flash -= 1 }
   if banner_t > 0 { banner_t -= 1 }
+  if tip_t > 0 { tip_t -= 1 }
+  if pop_t > 0 { pop_t -= 1 }
   if state == S_TITLE {
     update_world()
+    if won_before > 0 && (pressed(BTN_LEFT) || pressed(BTN_RIGHT)) {
+      hard = !hard
+      play(SND_PICK)
+    }
     if state_t > 20 && (pressed(BTN_A) || pressed(BTN_START)) {
       moon_x = 160
       srand(frame())
@@ -1021,6 +1133,7 @@ fn update() {
       new_game()
       go(S_PLAY)
       banner = "GUARD THE LANTERN"
+      if hard { banner = "THE NEW MOON" }
       banner_t = 110
     }
   } else if state == S_PLAY {
@@ -1078,10 +1191,15 @@ fn finish(won: bool) {
   bonus = 0
   if won {
     bonus = light * 50 + bursts * 300
+    if hard { bonus = bonus * 2 }
     score += bonus
     if won_before == 0 {
       won_before = 1
       save(SLOT_WON, 1)
+    }
+    if hard && won_hard == 0 {
+      won_hard = 1
+      save(SLOT_HARD, 1)
     }
   }
   if score > best {
@@ -1158,6 +1276,10 @@ fn draw_sky() {
     plot(stars_x[i], stars_y[i], c)
   }
   // the moon
+  if hard {
+    ring(moon_x, 28, 6, 1)
+    return
+  }
   disc(moon_x, 28, 6, 2)
   disc(moon_x + 2, 26, 5, 3)
   disc(moon_x - 2, 30, 1, 2)
@@ -1213,6 +1335,7 @@ fn draw_lantern() {
     let c = 6
     if frame() / 6 % 4 == 0 { c = 7 }
     if dim_flash > 0 && dim_flash % 4 < 2 { c = 8 }     // the flame sputters
+    if threat >= 20 && frame() % 10 < 3 { c = 8 }       // and shivers when a beetle is close
     fill(5, 60, 6, 6, c)
     fill(6, 58, 4, 9, c)
     fill(7, 61, 2, 3, 5)
@@ -1239,6 +1362,12 @@ fn draw_enemy(e: ref Enemy) {
     sprite(20 + anim * 2, x - 8, y - 8, 0, 2, 2)
   } else if kind == K_BEETLE {
     sprite(24 + anim * 2, x - 8, y - 8, 0, 2, 2)
+    // nearing the lantern: a red pulse that quickens as it closes in
+    if e.mode == 1 {
+      let period = 16
+      if x < 64 { period = 8 }
+      if frame() % period < period / 2 { ring(x, y, 11, 8) }
+    }
   } else if kind == K_SPIDER {
     line(x, 11, x, y - 3, 3)
     sprite(13 + anim, x - 4, y - 4)
@@ -1292,6 +1421,7 @@ fn draw_bullets() {
   for i in 0..MAX_EB {
     let b = &ebul[i]
     if b.alive {
+      if b.x < 44 { ring(b.x, b.y, 3, 0) }        // a dark edge against the red glow
       disc(b.x, b.y, 2, 8)
       fill(b.x - 1 + pulse, b.y - 1 + pulse, 2 - pulse, 2 - pulse, 5)
     }
@@ -1303,7 +1433,10 @@ fn draw_pickups() {
     let p = &pickups[i]
     if p.alive {
       let bob = sin(fix(p.t) / 30) * 1.5
-      if p.t % 20 < 10 { ring(p.x, p.y + bob, 7, 15) }
+      // the bubble is always there, glinting between ice and the pick-up's own colour
+      let rc = 15
+      if p.t % 20 >= 10 { rc = pu_col[p.kind] }
+      ring(p.x, p.y + bob, 7, rc)
       sprite(7 + p.kind, p.x - 4, p.y - 4 + bob)
     }
   }
@@ -1343,18 +1476,25 @@ fn draw_hud() {
   fill(10, 4, 34, 4, 1)
   let w = light * 34 / LIGHT_MAX
   if w > 0 { fill(10, 4, w, 4, bc); fill(10, 4, w, 1, 5) }
-  for i in 0..bursts { sprite(12, 47 + i * 7, 2) }
-  // power pips
+  // a creature near the lantern: the light it would take blinks at the end of the bar
+  if threat > 0 && w > 0 && frame() / 5 % 2 == 0 {
+    let tw = min(threat * 34 / LIGHT_MAX + 1, w)
+    fill(10 + w - tw, 4, tw, 4, 8)
+  }
+  // light-bursts, labelled with their button so they do not read as lives
+  print("B", 47, 2, 3)
+  for i in 0..bursts { sprite(12, 53 + i * 7, 2) }
+  // power pips, in the power pick-up's orange
   for i in 0..POWER_MAX {
     let c = 2
     if i < power { c = 7 }
-    fill(86 + i * 3, 4, 2, 4, c)
+    fill(90 + i * 3, 4, 2, 4, c)
   }
   if boss.on && boss.mode > 0 {
-    fill(102, 4, 34, 4, 1)
-    let w = boss.hp * 34 / BOSS_HP
-    if w > 0 { fill(102, 4, w, 4, 8) }
-    rect(101, 3, 36, 6, 3)
+    fill(105, 4, 32, 4, 1)
+    let w = boss.hp * 32 / boss_max
+    if w > 0 { fill(105, 4, w, 4, 8) }
+    rect(104, 3, 34, 6, 3)
   }
   print_padded(score, 6, 155, 2, 6)
   let m = mult()
@@ -1380,6 +1520,26 @@ fn draw_banner() {
   }
 }
 
+// the one-off teaching tip, under the light bar it is about
+fn draw_tip() {
+  if tip_t <= 0 || tip == nil { return }
+  if tip_t > 120 && tip_t % 8 < 4 { return }          // blinks in, then holds
+  let x = 4
+  print(tip, x - 1, 15, 0)
+  print(tip, x + 1, 15, 0)
+  print(tip, x, 14, 0)
+  print(tip, x, 16, 0)
+  print(tip, x, 15, 8)
+}
+
+fn draw_pop() {
+  if pop_t <= 0 || pop == nil { return }
+  let y = pop_y - (45 - pop_t) / 3
+  let c = pop_c
+  if pop_t < 10 { c = 9 }
+  print_at_center(pop, pop_x, y, c, 0)
+}
+
 fn draw_scene() {
   if shake > 0 && !paused {
     shake -= 1
@@ -1397,9 +1557,9 @@ fn draw_scene() {
     if e.alive { draw_enemy(e) }
   }
   draw_boss()
+  draw_reeds()               // creatures pass behind the reeds; the firefly flies in front
   draw_shots()
   draw_player()
-  draw_reeds()
   draw_sparks()
   draw_bullets()
   draw_burst()
@@ -1450,11 +1610,34 @@ fn draw_title() {
   let fy = 50 + sin(fa) * 34
   sprite(1 + (state_t / 3 % 2) * 2, fx - 8, fy - 4, 0, 2, 1)
   print_outlined("HOLD A FIRE  B LIGHT-BURST", 90, 4, 0)
-  fill(62, 100, 70, 9, 0)
-  let x = print("BEST ", 64, 101, 3)
-  print_padded(best, 6, x, 101, 6)
+  if won_before > 0 {
+    // a night has been survived: its spark sits by the best score, and LEFT / RIGHT
+    // choose between the full-moon night and the harder new-moon night
+    fill(12, 100, 168, 9, 0)
+    let x = print("BEST ", 16, 101, 3)
+    x = print_padded(best, 6, x, 101, 6)
+    sprite(12, x + 2, 101)
+    if won_hard > 0 {
+      remap(5, 8)
+      remap(6, 7)
+      sprite(12, x + 10, 101)
+      remap()
+    }
+    let name = "FULL MOON"
+    let c = 6
+    if hard { name = "NEW MOON"; c = 4 }
+    let mx = 143
+    print_at_center(name, mx, 101, c, 0)
+    if state_t / 15 % 2 == 0 {
+      print("<", mx - 3 * len(name) - 9, 101, 3)
+      print(">", mx + 3 * len(name) + 3, 101, 3)
+    }
+  } else {
+    fill(62, 100, 70, 9, 0)
+    let x = print("BEST ", 64, 101, 3)
+    print_padded(best, 6, x, 101, 6)
+  }
   if state_t / 20 % 2 == 0 { print_outlined("PRESS A", 114, 5, 9) }
-  if won_before > 0 { sprite(12, 140, 101) }
 }
 
 // the game-over screen: the dark scenery only; the creatures have flown off
@@ -1491,7 +1674,7 @@ fn draw_win() {
   fill(44, 6, 140, 56, 1)
   rect(44, 6, 140, 56, 6)
   print_at_center("DAWN BREAKS", 114, 11, 6, 9)
-  print_at_center("THE LANTERN HOLDS", 114, 22, 5, 1)
+  if hard { print_at_center("THROUGH THE NEW MOON", 114, 22, 5, 1) } else { print_at_center("THE LANTERN HOLDS", 114, 22, 5, 1) }
   let x = print("LIGHT BONUS ", 54, 34, 4)
   print_padded(bonus, 6, x, 34, 6)
   x = print("SCORE       ", 54, 44, 4)
@@ -1508,6 +1691,8 @@ fn draw() {
     draw_scene()
     draw_hud()
     draw_banner()
+    draw_tip()
+    draw_pop()
     if paused {
       fill(66, 56, 60, 16, 0)
       rect(66, 56, 60, 16, 2)
@@ -1522,7 +1707,7 @@ fn draw() {
 == sprites ==
 ; Palette in use: night 0, plum 1 (outlines), dusk 2, lavender 3, mist 4, paper 5,
 ; lantern 6, flame 7, ember 8, wine 9, bark 10, clay 11, moss 12, teal 13, ice 15
-; (pick-ups only). Colour 14 is repainted at run time as the lantern's warm glow.
+; (the pick-ups' bubble and the dragonfly's head). Colour 14 is repainted at run time as the lantern's warm glow.
 ;
 ; 1, 3: the firefly, wings up and wings down (16 x 8, facing right, glowing tail)
 # 1 2x1
@@ -1562,34 +1747,35 @@ fn draw() {
 .199991.
 .144441.
 ..1..1..
-; 7, 8, 9: pick-ups inside an ice bubble: power, oil, spark
+; 7, 8, 9: pick-ups (drawn inside a blinking ice bubble): power is an orange arrow,
+; oil a gold drop, spark the same star as the HUD's light-bursts
 # 7
-..1ff1..
-.1f55f1.
-1f5155f1
-f566615f
-f566615f
-1f5155f1
-.1f55f1.
-..1ff1..
+...11...
+...161..
+1111661.
+16666661
+17777771
+1111771.
+...171..
+...11...
 # 8
-..1ff1..
-.1f66f1.
-1f6776f1
-f677776f
-f677776f
-1f6776f1
-.1f66f1.
-..1ff1..
+...11...
+..1661..
+..1661..
+.165661.
+16566661
+16667761
+.167771.
+..1111..
 # 9
-..1ff1..
-.1f15f1.
-1f1551f1
-f555555f
-f155551f
-1f5115f1
-.1f11f1.
-..1ff1..
+...5....
+...5....
+.5.6.5..
+..666...
+5567655.
+..666...
+.5.6.5..
+...5....
 ; 10, 11: HUD lantern, lit and out; 12: HUD light-burst
 # 10
 ...11...
@@ -2202,6 +2388,24 @@ C-6 3 c
 C-6 3 c
 C-6 3 c
 C-6 3 c
+; B lead over Bb F
+# 9 speed=7
+D-5 0 b
+...
+...
+F-5 0 b
+A#5 0 b
+...
+F-5 0 b
+...
+A-5 0 b
+...
+...
+C-6 0 b
+A-5 0 b
+...
+F-5 0 b
+...
 ; boss lead Dm
 # 10 speed=5
 D-5 5 a
@@ -2526,9 +2730,45 @@ C#5 0 7
 ...
 off
 ...
-; sfx: shot
+; B bass Bb F
+# 28 speed=7
+A#2 1 d
+...
+A#3 1 d
+...
+A#2 1 d
+...
+F-2 1 d
+...
+F-2 1 d
+...
+F-3 1 d
+...
+F-2 1 d
+...
+C-3 1 d
+...
+; B lead over C Dm
+# 29 speed=7
+G-5 0 b
+...
+...
+E-5 0 b
+C-5 0 b
+...
+E-5 0 b
+G-5 0 b
+F-5 0 b
+...
+...
+D-5 0 b
+A-4 0 b
+...
+D-5 0 b
+...
+; sfx: shot (quiet; the cart plays it on every other shot)
 # 30 speed=1
-A-6 7 3
+A-6 7 2
 ...
 ...
 ; sfx: hit
@@ -2594,23 +2834,99 @@ C-5 8 8
 # 42 speed=1
 C-7 8 5
 ...
+; B bass C Dm
+# 43 speed=7
+C-3 1 d
+...
+C-2 1 d
+...
+C-3 1 d
+...
+G-2 1 d
+...
+D-2 1 d
+...
+D-3 1 d
+...
+D-2 1 d
+...
+A-2 1 d
+...
+; B lead over Bb F, higher
+# 44 speed=7
+F-5 0 b
+...
+D-5 0 b
+F-5 0 b
+A#5 0 b
+...
+D-6 0 b
+...
+C-6 0 b
+...
+A-5 0 b
+...
+F-5 0 b
+...
+C-5 0 b
+...
+; B lead over Gm A, home
+# 45 speed=7
+A#5 0 b
+...
+A-5 0 b
+G-5 0 b
+D-5 0 b
+...
+G-5 0 b
+...
+A-5 0 b
+...
+E-5 0 b
+...
+C#5 0 b
+...
+A-4 0 b
+...
+; B drums, busier
+# 46 speed=7
+C-3 2 f
+C-7 4 4
+C-6 3 7
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-3 2 f
+C-6 3 7
+C-3 2 f
+C-7 4 4
+C-6 3 7
+C-7 4 4
+C-6 3 c
+C-7 4 4
+C-3 2 f
+C-7 4 4
 == order ==
-; song 0: night patrol (rows 0-3)
+; song 0: night patrol (rows 0-7: A section, then B)
 00 04 07 --
 01 05 07 --
 02 04 07 --
 03 06 08 --
-; song 1: the dragonfly (rows 4-7)
+09 28 46 --
+29 43 46 --
+44 28 46 --
+45 06 08 --
+; song 1: the dragonfly (rows 8-11)
 10 14 18 --
 11 15 18 --
 12 16 18 --
 13 17 18 --
-; song 2: title (rows 8-11)
+; song 2: title (rows 12-15)
 21 19 23 --
 22 20 24 --
 21 19 23 --
 27 25 26 --
 == songs ==
-0: start=0 end=3 loop=0
-1: start=4 end=7 loop=4
-2: start=8 end=11 loop=8
+0: start=0 end=7 loop=0
+1: start=8 end=11 loop=8
+2: start=12 end=15 loop=12
