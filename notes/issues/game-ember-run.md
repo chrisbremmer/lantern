@@ -6,8 +6,8 @@
 not FROM plus a whole number of STEPs, the name uses the last tick actually drawn.
 
 ```bash
-node src/cli/lantern.js run examples/hello.lantern --ticks 60 --strip 10:46:3 --out /tmp/s
-ls /tmp/s        # strip-10-45.png, not strip-10-46.png
+node src/cli/lantern.js run examples/hello.lantern --ticks 60 --strip 10:45:3 --out /tmp/s
+ls /tmp/s        # strip-10-43.png, not strip-10-45.png (10 + 3k never reaches 45)
 ```
 
 Harmless, but a script that builds the expected path from its own arguments finds
