@@ -137,7 +137,7 @@ test('fuzz: tiles matches the model (map edges, masks, key, remap)', () => {
 })
 
 test('fuzz: print matches the model (newlines, odd characters, clipping)', () => {
-  const alphabet = 'ABC xyz 0189 gjpqy,;_\n\n\t\u0000\u007fé☃~!|'
+  const alphabet = 'ABC xyz 0189 gjpqy,;_\n\n\t\u0000\u007f\u00e9\u2603\ud83d\ude00~!|'
   fuzz(26, 1200, (r) => {
     let text = ''
     const n = r.int(0, 24)

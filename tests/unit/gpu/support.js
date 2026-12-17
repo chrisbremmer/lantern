@@ -256,8 +256,8 @@ export class SlowGpu {
     const startX = clampCoord(x)
     let penX = startX
     let penY = clampCoord(y)
-    for (const ch of text) {
-      const code = ch.charCodeAt(0)
+    for (let k = 0; k < text.length; k++) {
+      const code = text.charCodeAt(k) // one cell per UTF-16 code unit
       if (code === 10) {
         penX = startX
         penY += 8
