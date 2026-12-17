@@ -21,8 +21,9 @@ const HOVER = 'rgba(201, 195, 217, 0.85)'
  * @param {() => { sprite: number, size: number, numbers: boolean, frames: number[] }} o.state
  * @param {(sprite: number) => void} o.onPick
  * @param {(sprite: number) => void} o.onHover  -1 when the pointer leaves
+ * @param {() => void} [o.onFit]  after the canvas changed size
  */
-export function sheetView({ sheet, rgb, state, onPick, onHover }) {
+export function sheetView({ sheet, rgb, state, onPick, onHover, onFit }) {
   const canvas = /** @type {HTMLCanvasElement} */ (
     h('canvas.sprites-sheet__canvas', { tabIndex: 0, role: 'application', 'aria-roledescription': 'sprite sheet', width: 128, height: 128 })
   )
@@ -61,6 +62,7 @@ export function sheetView({ sheet, rgb, state, onPick, onHover }) {
     cell = f.cell
     fittedRatio = dpr()
     draw()
+    onFit?.()
     return true
   }
 
@@ -89,8 +91,6 @@ export function sheetView({ sheet, rgb, state, onPick, onHover }) {
       ctx.fillRect(0, i * sprite, 128 * cell, thin)
     }
 
-    if (st.numbers) numbers(sprite)
-
     // The animation run: small ticks under each frame after the first.
     ctx.fillStyle = 'rgba(255, 216, 102, 0.55)'
     for (const f of st.frames.slice(1)) {
@@ -104,6 +104,7 @@ export function sheetView({ sheet, rgb, state, onPick, onHover }) {
     outline(block, NIGHT, thick + 2 * thin)
     outline(block, LANTERN, thick)
     if (st.size > 1) outline(blockFor(st.sprite, 1), PAPER, thin)
+    if (st.numbers) numbers(sprite)
   }
 
   function outline(b, color, width) {
@@ -118,11 +119,13 @@ export function sheetView({ sheet, rgb, state, onPick, onHover }) {
 
   /** Every sprite's number in its top-left corner, when the cells are big enough for three digits. */
   function numbers(sprite) {
-    const scale = Math.floor((sprite - 2) / 18)
+    // Inset past the selection outline (2 CSS px) so no digit hides under it.
+    const inset = Math.max(2, Math.round(2 * dpr())) + 1
+    const scale = Math.floor((sprite - inset - 1) / 17)
     if (scale < 1) return
     for (let n = 0; n < 256; n++) {
-      const x0 = (n % 16) * sprite + 1
-      const y0 = (n >> 4) * sprite + 1
+      const x0 = (n % 16) * sprite + inset
+      const y0 = (n >> 4) * sprite + inset
       const text = String(n)
       ctx.fillStyle = 'rgba(13, 11, 26, 0.72)'
       ctx.fillRect(x0, y0, text.length * 6 * scale, 7 * scale)
@@ -141,7 +144,7 @@ export function sheetView({ sheet, rgb, state, onPick, onHover }) {
 
   /** Can numbers be shown at the current size? */
   function numbersFit() {
-    return Math.floor((8 * cell - 2) / 18) >= 1
+    return Math.floor((8 * cell - Math.max(2, Math.round(2 * dpr())) - 2) / 17) >= 1
   }
 
   const pick = (e) => {

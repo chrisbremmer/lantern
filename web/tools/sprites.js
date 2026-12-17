@@ -262,6 +262,7 @@ export function mount(el, ctx) {
       hoverSprite = n
       updateSheetFoot()
     },
+    onFit: () => updateSheetFoot(),
   })
   const numbersToggle = ui.toggle({
     label: 'Numbers',
@@ -334,7 +335,7 @@ export function mount(el, ctx) {
     },
   })
   ui.tooltip(speedStepper.el, 'How long each frame stays up, in 1/60 s ticks: lower is faster')
-  const animCaption = h('span.sprites-preview__caption')
+  const animCaption = h('span.sprites-anim__caption')
   const previewPanel = ui.panel({
     title: 'Preview',
     icon: 'eye',
