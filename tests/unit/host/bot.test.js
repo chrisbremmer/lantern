@@ -35,7 +35,8 @@ test('recordScript: a bot that reads globals by name; its script replays the run
   assert.equal(seen[0], 0)
   assert.equal(typeof seen[1], 'number', 'fix globals are read as numbers')
   assert.doesNotThrow(() => parseInputScript(script))
-  assert.match(script, /^0:RIGHT /)
+  // On tick 0 the bot sees the machine before init() has run: goal is still 0.
+  assert.match(script, /^0:- 1:RIGHT /)
   assert.match(script, / 100:2\.UP /)
   const replay = runCart(CHASE, { ticks: 200, input: script, seed: 5 })
   assert.deepEqual(replay.machine.ram, machine.ram)
