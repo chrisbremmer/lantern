@@ -1234,7 +1234,7 @@ fn update_bright() {
     if section == 5 { target = target * 0.82 }
     if paused { target = target * 0.6 }
   } else if state == DYING {
-    target = max(0.3, 1.0 - fix(state_t) / 120)
+    target = max(0.25, 0.5 - fix(state_t) / 300)
   } else if state == OVER {
     target = 0.45
   }
@@ -1281,6 +1281,7 @@ fn draw() {
   draw_water()
   draw_banks()
   draw_decos()
+  draw_best_line()
   draw_whirls()
   draw_rocks()
   draw_logs()
@@ -1329,6 +1330,22 @@ fn draw_halo(cx: int, cy: int, r: int) {
     x0 = cx + hi + 1 + ((cx + hi + 1 + y) & 1)
     for x in x0..cx + hw + 1 step 2 { plot(x, y, 2) }
   }
+}
+
+// A dashed line across the water where your best run ended.
+fn draw_best_line() {
+  if state != PLAY || best <= 0 || passed_best { return }
+  let w = start_px + best * PX_PER_M + 126 - BOAT_Y
+  let y = 126 - w + cam_px
+  if y < HUD_H || y > 127 { return }
+  let k = row_at(y)
+  let a = bl[k] + 2
+  let b = br[k] - 2
+  let ph = (state_t >> 2) & 3
+  for x in a..b step 4 {
+    if (x + ph) & 4 == 0 { fill(x, y, 3, 1, 6) }
+  }
+  print_sh("BEST", a + 2, y - 9, 6)
 }
 
 fn draw_bridge() {
