@@ -770,8 +770,23 @@ export function mount(el, ctx) {
     }
     return false
   })
-  // Undo while pixels float takes the floating selection back first.
-  bind(root, 'mod+z', () => (model.float ? (cancelFloat(), undefined) : false), { whileTyping: false })
+  // Undo while pixels float takes the floating selection back first; undo with the
+  // button still down takes back the stroke in progress (not yet in the cart) only.
+  bind(
+    root,
+    'mod+z',
+    () => {
+      if (model.busy) {
+        model.cancelGesture()
+        editor.release()
+        afterChange()
+        return
+      }
+      return model.float ? (cancelFloat(), undefined) : false
+    },
+    { whileTyping: false }
+  )
+  bind(root, 'mod+shift+z', () => (model.busy ? undefined : false))
   // Floating pixels are only on screen, not in the cart. Before anything outside the
   // tool can read or rewind the cart (Run, Save, the top bar's Undo, the preview),
   // put them down, so what runs is what the editor shows and an outside Undo takes

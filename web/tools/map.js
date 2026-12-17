@@ -656,6 +656,14 @@ export function mount(el, ctx) {
     if (editor.selection) return editor.select(null)
     return false
   })
+  // Undo with the button still down takes back the stroke in progress (nothing of it is
+  // in the cart yet), not the step before it as well.
+  bind(root, 'mod+z', () => {
+    if (!editor.busy) return false
+    painting = null
+    editor.cancel()
+  })
+  bind(root, 'mod+shift+z', () => (editor.busy ? undefined : false))
 
   function doCopy() {
     const copied = editor.copy()
