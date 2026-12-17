@@ -46,3 +46,24 @@ here contradicts the spec text. Each reading is covered by a test in `tests/unit
 - A folder URL without the trailing slash redirects (301) so that relative URLs in its
   `index.html` resolve inside the folder. A folder without `index.html` is a 404; there
   is no directory listing.
+
+## Seen in another module (not blocking the host tools)
+
+- `src/cart/text.js`: an **indented** look-alike of a section line inside the code
+  section ends the code. `06-cart.md` §1 says a section starts with a line of *exactly*
+  `== name ==` and that code is taken verbatim, so `   == map ==` inside a block comment
+  should stay code. Reproduction (also `tests/spec/cart/structure.test.js`, “an indented
+  look-alike is code”):
+
+  ```
+  lantern cart v1
+  == code ==
+  /* layout notes
+     == map ==
+     the map is 128 x 64 tiles
+  */
+  fn draw() { }
+  ```
+
+  `node src/cli/lantern.js check` on that file reports four `E_CART` errors starting at
+  line 4 instead of building it.
