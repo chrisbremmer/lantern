@@ -259,6 +259,11 @@
   text-align: right;
 }
 
+.sprites-sheet--tight .sprites-sheet__cols > span:nth-child(even),
+.sprites-sheet--tight .sprites-sheet__rows > span:nth-child(even) {
+  visibility: hidden;
+}
+
 .sprites-sheet__canvas {
   display: block;
   grid-column: 2;

@@ -113,11 +113,16 @@ export function editorView({ model, colors, options, onDown, onMove, onUp, onHov
     if (sel) marquee(sel, Boolean(m.float))
     const spot = showCursor ? cursor : hover
     if (spot && spot.x >= 0 && spot.y >= 0 && spot.x < n && spot.y < n && !m.busy) {
+      // Paper outside, night inside: visible on light and dark pixels alike.
       const w = Math.max(1, Math.round(dpr()))
-      ctx.strokeStyle = '#fff8e7'
       ctx.lineWidth = w
       ctx.setLineDash([])
+      ctx.strokeStyle = '#fff8e7'
       ctx.strokeRect(spot.x * cell + w / 2, spot.y * cell + w / 2, cell - w, cell - w)
+      if (cell > 4 * w) {
+        ctx.strokeStyle = '#0d0b1a'
+        ctx.strokeRect(spot.x * cell + 1.5 * w, spot.y * cell + 1.5 * w, cell - 3 * w, cell - 3 * w)
+      }
     }
   }
 

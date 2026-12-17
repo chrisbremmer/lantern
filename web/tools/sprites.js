@@ -772,6 +772,24 @@ export function mount(el, ctx) {
   })
   // Undo while pixels float takes the floating selection back first.
   bind(root, 'mod+z', () => (model.float ? (cancelFloat(), undefined) : false), { whileTyping: false })
+  // Floating pixels are only on screen, not in the cart. Before anything outside the
+  // tool can read or rewind the cart (Run, Save, the top bar's Undo, the preview),
+  // put them down, so what runs is what the editor shows and an outside Undo takes
+  // back the move instead of discarding it together with the step before.
+  bind(root, 'mod+enter', () => (dropFloat(), false), { whileTyping: true })
+  bind(root, 'mod+s', () => (dropFloat(), false), { whileTyping: true })
+  listen(
+    document,
+    'pointerdown',
+    (e) => {
+      if (model.float && !root.contains(/** @type {Node} */ (e.target))) dropFloat()
+    },
+    true
+  )
+  listen(root, 'focusout', (e) => {
+    const next = /** @type {Node | null} */ (e.relatedTarget)
+    if (model.float && next && !root.contains(next)) dropFloat()
+  })
 
   // The editor's keyboard cursor and the sheet's arrow keys.
   const cursorKeys = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }

@@ -827,7 +827,9 @@ export function mount(el, ctx) {
       render()
     },
     deactivate() {
-      if (editor.busy) editor.cancel()
+      // A stroke still under the button when the tool goes away is kept, as the
+      // Sprites tool keeps its: what the user saw painted is what the cart gets.
+      if (editor.busy) editor.pointerUp()
       painting = null
       pan = null
       spaceHeld = false
@@ -851,10 +853,10 @@ export function mount(el, ctx) {
       schedule('view', 'status')
     },
     unmount() {
+      if (editor.busy) editor.pointerUp()
       if (frame) cancelAnimationFrame(frame)
       frame = 0
       active = false
-      if (editor.busy) editor.cancel()
       if (saveTimer) saveNow()
       for (const off of cleanups.splice(0).reverse()) off()
       root.remove()

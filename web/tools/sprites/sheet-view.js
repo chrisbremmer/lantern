@@ -58,6 +58,8 @@ export function sheetView({ sheet, rgb, state, onPick, onHover, onFit }) {
     canvas.style.width = `${f.css}px`
     canvas.style.height = `${f.css}px`
     el.style.setProperty('--sheet-cell', `${f.css / 16}px`)
+    // Below about 14 px a sprite is narrower than a two-digit number: label every other one.
+    el.classList.toggle('sprites-sheet--tight', f.css / 16 < 14)
     canvas.dataset.scale = String(f.cssCell)
     cell = f.cell
     fittedRatio = dpr()
