@@ -627,6 +627,15 @@
   }
 }
 
+/* A small phone on its side (568 × 320): a step smaller, so the pad does not touch the screen. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
+  .play-pad {
+    --pad-arm: 44px;
+    --pad-key: 54px;
+    --pad-reach: 24px;
+  }
+}
+
 /* ── The screenshot and controls dialogs ───────────────────────────────── */
 
 .play-shot__stage {

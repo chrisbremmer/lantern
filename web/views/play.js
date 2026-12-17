@@ -124,6 +124,7 @@ export function mount(el, ctx) {
     sep.classList.add('play-controls__sep')
     return sep
   }
+  const studioSeparator = separator()
   const toolbar = ui.toolbar(
     { label: 'Console controls', class: 'play-controls' },
     pauseButton,
@@ -135,7 +136,7 @@ export function mount(el, ctx) {
     shotButton,
     fullButton,
     legendButton,
-    separator(),
+    studioSeparator,
     studioButton,
     studioIcon
   )
@@ -472,6 +473,7 @@ export function mount(el, ctx) {
     problem = null
     studioButton.setAttribute('href', studioHref())
     studioIcon.setAttribute('href', studioHref())
+    setStudioLinks(true)
     setTitle(slug ? 'Loading' : cartTitle(), '')
     render()
 
@@ -482,6 +484,8 @@ export function mount(el, ctx) {
         const missing = game.stage === 'index' || game.stage === 'fetch'
         const errors = buildErrorLines(game.errors)
         setTitle(game.entry?.title ?? 'No such game', '')
+        // There is nothing to open in the studio: the cart is not there.
+        if (missing) setStudioLinks(false)
         problem = {
           heading: missing ? 'NO CART IN THE SLOT' : 'THE CART HAS ERRORS',
           text: missing ? game.message : `${game.entry?.title ?? 'This game'} cannot run until ${game.errors.length === 1 ? 'this is' : 'these are'} fixed:`,
@@ -522,6 +526,12 @@ export function mount(el, ctx) {
       return
     }
     load(built.rom, { title, code: workspace.cart?.code ?? null }, workspace.slug ? `${workspace.slug}.draft` : 'draft')
+  }
+
+  function setStudioLinks(on) {
+    studioButton.hidden = !on
+    studioIcon.hidden = !on
+    studioSeparator.hidden = !on
   }
 
   function cartTitle() {
