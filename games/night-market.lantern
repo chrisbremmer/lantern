@@ -3,8 +3,8 @@ title: Night Market
 author: Lantern Launch Team
 desc: Swap paper lanterns into lines of three; they light up and float away, and chains multiply your sales. Five nights, sixty seconds each.
 genre: Puzzle
-poster: 676
-demo: 0:- 60:A 62:- 136:LEFT 138:- 140:LEFT 141:A 142:- 144:RIGHT 145:- 232:LEFT 233:DOWN 234:- 236:DOWN 237:A 238:- 240:RIGHT 241:- 313:RIGHT 314:- 316:RIGHT 318:- 320:RIGHT 321:UP 322:- 324:A 325:RIGHT 326:- 417:LEFT 418:- 420:DOWN 421:A 422:- 424:DOWN 425:- 548:LEFT 549:UP 550:- 552:A 553:DOWN 554:- 792:LEFT 793:A 794:- 796:RIGHT 797:- 901:RIGHT 902:- 904:UP 906:- 908:UP 910:- 912:UP 913:A 914:- 916:DOWN 917:- 984:LEFT 986:- 988:LEFT 990:- 992:LEFT 993:UP 994:- 996:UP 998:- 1000:UP 1001:A 1002:- 1004:RIGHT 1005:- 1116:LEFT 1118:- 1120:LEFT 1121:UP 1122:- 1124:A 1125:DOWN 1126:- 1236:RIGHT 1237:DOWN 1238:- 1240:A 1241:RIGHT 1242:- 1392:DOWN 1393:A 1394:- 1396:RIGHT 1397:- 1524:LEFT 1526:- 1528:LEFT 1529:A 1530:- 1532:DOWN 1533:- 1632:RIGHT 1633:UP 1634:- 1636:UP 1638:- 1640:UP 1642:- 1644:UP 1645:A 1646:- 1648:RIGHT 1649:- 1792:RIGHT 1793:DOWN 1794:- 1796:DOWN 1798:- 1800:DOWN 1802:- 1804:DOWN 1805:A 1806:- 1808:DOWN 1809:- 1984:RIGHT 1985:UP 1986:- 1988:A 1989:DOWN 1990:- 2117:UP 2118:- 2120:A 2121:RIGHT 2122:- 2216:LEFT 2217:DOWN 2218:- 2220:DOWN 2221:A 2222:- 2224:RIGHT 2225:-
+poster: 674
+demo: 0:- 60:A 62:- 136:LEFT 138:- 140:LEFT 141:A 142:- 144:RIGHT 145:- 212:LEFT 213:DOWN 214:- 216:DOWN 217:A 218:- 220:RIGHT 221:- 320:RIGHT 322:- 324:RIGHT 326:- 328:RIGHT 329:UP 330:- 332:A 333:RIGHT 334:- 488:LEFT 489:A 490:- 492:DOWN 493:- 580:RIGHT 581:UP 582:- 584:A 585:RIGHT 586:- 736:LEFT 737:DOWN 738:- 740:A 741:RIGHT 742:- 848:LEFT 850:- 852:LEFT 854:- 856:LEFT 857:UP 858:- 860:UP 862:- 864:UP 865:A 866:- 868:RIGHT 869:- 1004:DOWN 1005:A 1006:- 1008:DOWN 1009:- 1088:LEFT 1089:UP 1090:- 1092:UP 1094:- 1096:UP 1097:A 1098:- 1100:DOWN 1101:- 1232:RIGHT 1234:- 1236:RIGHT 1237:DOWN 1238:- 1240:DOWN 1241:A 1242:- 1244:RIGHT 1245:- 1309:LEFT 1310:- 1312:LEFT 1314:- 1316:LEFT 1318:- 1320:LEFT 1321:DOWN 1322:- 1324:DOWN 1325:A 1326:- 1328:RIGHT 1329:- 1432:RIGHT 1434:- 1436:RIGHT 1437:A 1438:- 1440:RIGHT 1441:- 1520:LEFT 1522:- 1524:LEFT 1526:- 1528:LEFT 1530:- 1532:LEFT 1534:- 1536:LEFT 1538:- 1540:LEFT 1541:UP 1542:- 1544:A 1545:RIGHT 1546:- 1609:DOWN 1610:- 1612:A 1613:RIGHT 1614:- 1677:RIGHT 1678:- 1680:UP 1682:- 1684:UP 1685:A 1686:- 1688:DOWN 1689:- 1769:LEFT 1770:- 1772:LEFT 1774:- 1776:LEFT 1777:UP 1778:- 1780:UP 1782:- 1784:UP 1785:A 1786:- 1788:DOWN 1789:- 1848:RIGHT 1850:- 1852:RIGHT 1853:UP 1854:- 1856:A 1857:RIGHT 1858:- 1921:LEFT 1922:- 1924:LEFT 1926:- 1928:LEFT 1929:DOWN 1930:- 1932:DOWN 1933:A 1934:- 1936:DOWN 1937:- 2016:RIGHT 2017:DOWN 2018:- 2020:A 2021:RIGHT 2022:- 2152:LEFT 2153:UP 2154:- 2156:UP 2158:- 2160:UP 2161:A 2162:- 2164:DOWN 2165:- 2249:UP 2250:- 2252:A 2253:RIGHT 2254:- 2357:LEFT 2358:- 2360:LEFT 2361:DOWN 2362:- 2364:DOWN 2365:A 2366:- 2368:DOWN 2369:-
 
 == code ==
 // NIGHT MARKET
@@ -167,6 +167,8 @@ var beam_cell: int[MAX_BEAM]
 var beam_life: int[MAX_BEAM]
 
 var shake = 0
+var fx_seed = 12345         // effects have their own generator, so that particles,
+                            // sky lanterns and shake never change the board's rnd()
 var freeze = 0
 var flash = 0
 var banner_t = 0
@@ -936,6 +938,14 @@ fn shuffle_board() {
 
 // ================================================================== effects
 
+// Random numbers for effects only: 0 .. n-1, and 0 .. <1.
+fn fx_rnd(n: int) -> int {
+  fx_seed = (fx_seed * 1103515245 + 12345) & 0x7fffffff
+  return (fx_seed >> 8) % n
+}
+
+fn fx_rndf() -> fix { return fix(fx_rnd(1024)) / 1024 }
+
 fn clear_fx() {
   for i in 0..MAX_FLOAT { floats[i].life = 0 }
   for i in 0..MAX_PART { parts[i].life = 0 }
@@ -954,17 +964,17 @@ fn add_float(x: int, y: int, k: int) {
     if f.life <= 0 {
       f.x = fix(x + 4)
       f.y = fix(y + 4)
-      f.vy = -0.8 - rndf() * 0.6
+      f.vy = -1.3 - fx_rndf() * 0.6
       f.k = k
       f.life = 120
-      f.ph = rndf()
+      f.ph = fx_rndf()
       return
     }
   }
 }
 
 fn title_lantern() {
-  add_float(4 + rnd(SCREEN_W - 20), SCREEN_H + 4, 1 + rnd(6))
+  add_float(4 + fx_rnd(SCREEN_W - 20), SCREEN_H + 4, 1 + fx_rnd(6))
 }
 
 fn burst(x: int, y: int, c: int, n: int) {
@@ -972,13 +982,13 @@ fn burst(x: int, y: int, c: int, n: int) {
     for i in 0..MAX_PART {
       let p = &parts[i]
       if p.life <= 0 {
-        let a = rndf()
-        let v = 0.6 + rndf() * 1.6
+        let a = fx_rndf()
+        let v = 0.6 + fx_rndf() * 1.6
         p.x = fix(x)
         p.y = fix(y)
         p.vx = cos(a) * v
         p.vy = sin(a) * v - 0.8
-        p.life = 16 + rnd(14)
+        p.life = 16 + fx_rnd(14)
         p.c = c
         break
       }
@@ -1014,7 +1024,7 @@ fn update_fx() {
     let f = &floats[i]
     if f.life > 0 {
       f.life -= 1
-      f.vy = max(f.vy - 0.06, -2.5)
+      f.vy = max(f.vy - 0.09, -3.0)
       f.y += f.vy
       f.ph += 0.02
       if f.y < -20 { f.life = 0 }
@@ -1426,8 +1436,8 @@ fn draw_play() {
   let sy = 0
   if shake > 0 {
     let a = shake / 4 + 1
-    sx = rnd(a * 2 + 1) - a
-    sy = rnd(a * 2 + 1) - a
+    sx = fx_rnd(a * 2 + 1) - a
+    sy = fx_rnd(a * 2 + 1) - a
   }
   draw_awning()
   camera(sx, sy)
