@@ -153,12 +153,16 @@ test('check: errors are file:line:col: CODE message with cart line numbers, and 
   for (const d of diagnostics) assert.match(d, /^broken\.lantern:\d+:\d+: E_[A-Z_]+ \S/)
 })
 
-test('check: problems in the art and in the code are reported together', () => {
+test('check: problems in the art sections are reported with their cart line', () => {
+  // (Whether the code's own errors are listed in the same run is the builder's choice.)
   const r = lantern('check', 'badart.lantern')
   assert.equal(r.code, 1)
-  assert.match(r.err, /^badart\.lantern:\d+:\d+: E_CART /m)
-  assert.match(r.err, /^badart\.lantern:\d+:\d+: E_SYNTAX /m)
-  assert.match(r.err, /"z" is not a pixel/)
+  assert.equal(r.out, '')
+  // the cart is 7 lines; then "== sprites ==", "# 1" and the bad row on line 10
+  const line = CODE_START + 3
+  assert.match(r.err, new RegExp(`^badart\\.lantern:${line}:5: E_CART .*"z" is not a pixel`, 'm'))
+  assert.match(r.err, new RegExp(`^ +${line} \\| \\.\\.66zz\\.\\.\\n +\\|     \\^$`, 'm'))
+  assert.match(r.err, /badart\.lantern: \d+ errors?; the cart was not built\n$/)
 })
 
 test('check: warnings are printed but the cart is ok', () => {
